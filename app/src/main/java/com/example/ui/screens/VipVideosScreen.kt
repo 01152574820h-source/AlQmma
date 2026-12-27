@@ -82,6 +82,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.UiState
 import com.example.data.AccessLevel
+import com.example.data.BaccalaureateTrack
+import com.example.data.CurriculumFilter
+import com.example.data.EducationSystem
 import com.example.data.Lesson
 import com.example.data.LocalSocialStore
 import com.example.data.UserProfile
@@ -190,6 +193,8 @@ fun VideosHubContent(
     authorName: String = "طالب القمة",
     authorUsername: String = "student",
     authorVerified: Boolean = false,
+    system: EducationSystem = EducationSystem.THANAWEya,
+    bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onOpenPlans: () -> Unit = onOpenRedeemCode,
 ) {
     val context = LocalContext.current
@@ -223,6 +228,8 @@ fun VideosHubContent(
                     bookmarkedIds = bookmarkedIds,
                     watchedIds = watchedIds,
                     commentCounts = commentCounts,
+                    system = system,
+                    bacTrack = bacTrack,
                     onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
@@ -235,6 +242,8 @@ fun VideosHubContent(
                     lessons = allLessons,
                     bookmarkedIds = bookmarkedIds,
                     commentCounts = commentCounts,
+                    system = system,
+                    bacTrack = bacTrack,
                     onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
@@ -266,6 +275,8 @@ private fun VipHierarchicalVideosScreen(
     bookmarkedIds: Set<String>,
     watchedIds: Set<String>,
     commentCounts: Map<String, Int>,
+    system: EducationSystem = EducationSystem.THANAWEya,
+    bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
@@ -276,7 +287,7 @@ private fun VipHierarchicalVideosScreen(
     var level by rememberSaveable { mutableIntStateOf(0) }
     var selectedSubject by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTeacher by rememberSaveable { mutableStateOf<String?>(null) }
-    var filterMyGrade by rememberSaveable { mutableStateOf(false) }
+    var filterMyGrade by rememberSaveable { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
 
     BackHandler(enabled = level > 0) {
@@ -293,11 +304,17 @@ private fun VipHierarchicalVideosScreen(
         }
     }
 
-    val userGrade = profile?.grade
-    val scopedLessons = remember(lessons, filterMyGrade, userGrade) {
-        if (filterMyGrade && userGrade != null) {
-            val match = lessons.filter { it.grade == userGrade }
-            if (match.isNotEmpty()) match else lessons
+    val userGrade = profile?.gradeEnum
+    val userTrack = profile?.trackEnum
+    val gradeTrackLabel = remember(profile, system, bacTrack) {
+        if (profile != null) {
+            CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
+        } else "الثانوية العامة"
+    }
+    val scopedLessons = remember(lessons, filterMyGrade, userGrade, userTrack, system, bacTrack) {
+        if (filterMyGrade && userGrade != null && userTrack != null) {
+            val strict = lessons.filter { CurriculumFilter.matchesLesson(it, system, userGrade, userTrack, bacTrack) }
+            if (strict.isNotEmpty()) strict else lessons.filter { it.grade == userGrade.name }
         } else lessons
     }
 
@@ -351,7 +368,7 @@ private fun VipHierarchicalVideosScreen(
     ) { step ->
         when (step) {
             0 -> VipYearHeroStep(
-                trackLabel = profile?.trackEnum?.labelAr ?: "الثانوية العامة",
+                trackLabel = gradeTrackLabel,
                 totalSubjects = scopedLessons.map { it.subject }.distinct().size,
                 totalTeachers = scopedLessons.map { it.teacherName.ifBlank { "معلم القمة" } }.distinct().size,
                 totalLessons = scopedLessons.size,
@@ -363,6 +380,7 @@ private fun VipHierarchicalVideosScreen(
                 searchQuery = searchQuery,
                 onSearchChange = { searchQuery = it },
                 filterMyGrade = filterMyGrade,
+                gradeTrackLabel = gradeTrackLabel,
                 onToggleMyGrade = { filterMyGrade = !filterMyGrade },
                 hasGrade = userGrade != null,
                 onBackToYear = { level = 0 },
@@ -558,6 +576,7 @@ private fun VipSubjectsGridStep(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     filterMyGrade: Boolean,
+    gradeTrackLabel: String,
     onToggleMyGrade: () -> Unit,
     hasGrade: Boolean,
     onBackToYear: () -> Unit,
@@ -620,7 +639,7 @@ private fun VipSubjectsGridStep(
                     FilterChip(
                         selected = filterMyGrade,
                         onClick = onToggleMyGrade,
-                        label = { Text(if (filterMyGrade) "صفي فقط ✓" else "عرض كل الصفوف") },
+                        label = { Text(if (filterMyGrade) "$gradeTrackLabel ✓" else "عرض كل الصفوف") },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
@@ -1287,6 +1306,8 @@ private fun FreeYouTubeVideosScreen(
     lessons: List<Lesson>,
     bookmarkedIds: Set<String>,
     commentCounts: Map<String, Int>,
+    system: EducationSystem = EducationSystem.THANAWEya,
+    bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
@@ -1297,12 +1318,26 @@ private fun FreeYouTubeVideosScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedSubject by remember { mutableStateOf("الكل") }
     var onlySaved by remember { mutableStateOf(false) }
-    val subjects = remember(lessons) {
-        listOf("الكل") + lessons.map { it.subject }.distinct().sorted()
+    var filterMyGrade by rememberSaveable { mutableStateOf(true) }
+    val userGrade = profile?.gradeEnum
+    val userTrack = profile?.trackEnum
+    val gradeTrackLabel = remember(profile, system, bacTrack) {
+        if (profile != null) {
+            CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
+        } else "صفي فقط"
+    }
+    val gradeScoped = remember(lessons, filterMyGrade, userGrade, userTrack, system, bacTrack) {
+        if (filterMyGrade && userGrade != null && userTrack != null) {
+            val strict = lessons.filter { CurriculumFilter.matchesLesson(it, system, userGrade, userTrack, bacTrack) }
+            if (strict.isNotEmpty()) strict else lessons.filter { it.grade == userGrade.name }
+        } else lessons
+    }
+    val subjects = remember(gradeScoped) {
+        listOf("الكل") + gradeScoped.map { it.subject }.distinct().sorted()
     }
     val q = searchQuery.trim()
-    val filtered = remember(lessons, selectedSubject, onlySaved, bookmarkedIds, q) {
-        lessons.filter {
+    val filtered = remember(gradeScoped, selectedSubject, onlySaved, bookmarkedIds, q) {
+        gradeScoped.filter {
             (!onlySaved || it.id in bookmarkedIds) &&
                 (selectedSubject == "الكل" || it.subject == selectedSubject) &&
                 (q.isEmpty() || it.title.contains(q, true) || it.subject.contains(q, true) || it.teacherName.contains(q, true))
@@ -1399,6 +1434,19 @@ private fun FreeYouTubeVideosScreen(
 
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (userGrade != null) {
+                    item {
+                        FilterChip(
+                            selected = filterMyGrade,
+                            onClick = {
+                                filterMyGrade = !filterMyGrade
+                                selectedSubject = "الكل"
+                            },
+                            label = { Text(if (filterMyGrade) "$gradeTrackLabel ✓" else "كل الصفوف") },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
                 item {
                     FilterChip(
                         selected = onlySaved,

@@ -102,16 +102,20 @@ import com.example.core.configureAppCheck
 import com.example.core.signOutUser
 import com.example.data.AlQimmaRepository
 import com.example.data.Community
+import com.example.data.CurriculumFilter
 import com.example.data.Exam
+import com.example.data.Grade
 import com.example.data.GuestProfile
 import com.example.data.Lesson
 import com.example.data.LocalSocialStore
 import com.example.data.NibrasAiViewModel
 import com.example.data.OWNER_USERNAME
 import com.example.data.PlanTier
+import com.example.data.Track
 import com.example.data.UserRole
 import com.example.data.VerificationStatus
 import com.example.data.openTelegramSupport
+import com.example.ui.components.AcademicSetupDialog
 import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.GuestEntryDialog
 import com.example.ui.components.SubscriptionPlansSheet
@@ -677,6 +681,7 @@ private fun AuthenticatedShell(
     var localMeta by remember(uid, isAdmin) {
         mutableStateOf(LocalSocialStore.loadAccountMeta(context, uid, isAdmin))
     }
+    var dismissedSetupThisSession by remember(uid) { mutableStateOf(false) }
     val effectiveUsername = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" }
     val effectiveVerified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED
     val effectiveAuthorName = profile?.displayName?.ifBlank { displayName } ?: displayName
@@ -789,6 +794,8 @@ private fun AuthenticatedShell(
                         authorName = effectiveAuthorName,
                         authorUsername = effectiveUsername,
                         authorVerified = effectiveVerified,
+                        system = localMeta.system,
+                        bacTrack = localMeta.baccalaureateTrack,
                         onOpenPlans = { showPlansSheet = true },
                     )
                 }
@@ -874,6 +881,10 @@ private fun AuthenticatedShell(
                                             announcementsState = announcementsState,
                                             tasksState = tasksState,
                                             attemptsState = attemptsState,
+                                            username = effectiveUsername,
+                                            isVerified = effectiveVerified,
+                                            system = localMeta.system,
+                                            bacTrack = localMeta.baccalaureateTrack,
                                             onOpenLearn = { selectedTab = TAB_VIDEOS },
                                             onOpenNibras = { selectedTab = TAB_NIBRAS },
                                             onOpenCommunities = { selectedTab = TAB_COMMUNITIES },
@@ -911,6 +922,8 @@ private fun AuthenticatedShell(
                                             authorName = effectiveAuthorName,
                                             authorUsername = effectiveUsername,
                                             authorVerified = effectiveVerified,
+                                            system = localMeta.system,
+                                            bacTrack = localMeta.baccalaureateTrack,
                                             onOpenPlans = { showPlansSheet = true },
                                         )
 
@@ -960,8 +973,9 @@ private fun AuthenticatedShell(
                                             onSignOut = onSignOut,
                                             localMeta = localMeta,
                                             onSaveMeta = { newMeta ->
-                                                LocalSocialStore.saveAccountMeta(context, uid, newMeta)
-                                                localMeta = newMeta
+                                                val saved = newMeta.copy(onboardingCompleted = true)
+                                                LocalSocialStore.saveAccountMeta(context, uid, saved, isOwner = isAdmin)
+                                                localMeta = saved
                                             },
                                             onOpenPlans = { showPlansSheet = true },
                                         )
@@ -999,16 +1013,49 @@ private fun AuthenticatedShell(
     }
 
     if (showPlansSheet) {
+        val gradeLabel = if (profile != null) {
+            CurriculumFilter.gradeTrackTitle(localMeta.system, profile.gradeEnum, profile.trackEnum, localMeta.baccalaureateTrack)
+        } else ""
         SubscriptionPlansSheet(
             currentPlan = profile?.planEnum ?: PlanTier.FREE,
             studentName = effectiveAuthorName,
             username = effectiveUsername,
-            gradeLabel = "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
+            gradeLabel = gradeLabel,
             onOpenRedeemCode = {
                 showPlansSheet = false
                 showRedeemDialog = true
             },
             onDismiss = { showPlansSheet = false },
+        )
+    }
+
+    if (profile != null && !localMeta.onboardingCompleted && !dismissedSetupThisSession) {
+        AcademicSetupDialog(
+            initialName = effectiveAuthorName,
+            initialUsername = if (isAdmin) OWNER_USERNAME else localMeta.username,
+            initialSystem = localMeta.system,
+            initialGrade = profile.gradeEnum,
+            initialTrack = profile.trackEnum,
+            initialBacTrack = localMeta.baccalaureateTrack,
+            ownerKey = uid,
+            isOwner = isAdmin,
+            onSave = { name, handle, sys, grade, track, bacTrack ->
+                vm.updateOwnProfile(name, grade, track, profile.school)
+                val updatedMeta = localMeta.copy(
+                    username = handle,
+                    system = sys,
+                    baccalaureateTrack = bacTrack,
+                    verificationStatus = if (isAdmin) VerificationStatus.VERIFIED else localMeta.verificationStatus,
+                    onboardingCompleted = true,
+                )
+                LocalSocialStore.saveAccountMeta(context, uid, updatedMeta, isOwner = isAdmin)
+                localMeta = updatedMeta
+                dismissedSetupThisSession = true
+                scope.launch {
+                    snackbarHostState.showSnackbar("تم حفظ صفك ومسارك بنجاح — المحتوى مخصص لك الآن!")
+                }
+            },
+            onDismiss = { dismissedSetupThisSession = true },
         )
     }
 }

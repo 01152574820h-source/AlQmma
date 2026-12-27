@@ -746,4 +746,19 @@ object CurriculumSeed {
             linkUrl = m["linkUrl"] as? String ?: "",
         )
     }
+
+    fun localBundledCommunities(): List<Community> = sampleCommunities("local").map { (id, m) ->
+        Community(
+            id = id,
+            name = m["name"] as? String ?: "",
+            description = m["description"] as? String ?: "",
+            communityType = m["communityType"] as? String ?: CommunityType.GROUP.name,
+            grade = m["grade"] as? String ?: GradeScope.ALL.name,
+            subject = m["subject"] as? String ?: "عام",
+            pinnedNotice = m["pinnedNotice"] as? String ?: "",
+            accessLevel = m["accessLevel"] as? String ?: AccessLevel.FREE.name,
+            visibility = m["visibility"] as? String ?: "PUBLIC",
+            memberCount = (m["memberCount"] as? Number)?.toLong() ?: 1L,
+        )
+    }
 }

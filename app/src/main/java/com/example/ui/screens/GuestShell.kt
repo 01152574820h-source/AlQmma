@@ -50,6 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
+import com.example.data.Community
+import com.example.data.CommunityMessage
 import com.example.data.CurriculumSeed
 import com.example.data.Exam
 import com.example.data.ExamAttempt
@@ -59,6 +61,7 @@ import com.example.data.LocalAccountMeta
 import com.example.data.LocalSocialStore
 import com.example.data.PlanTier
 import com.example.data.StudyTask
+import com.example.data.UserRole
 import com.example.data.VerificationStatus
 import com.example.data.openTelegramSupport
 import com.example.ui.components.AlQimmaCard
@@ -96,11 +99,21 @@ fun GuestModeContent(
     val shorts = remember { CurriculumSeed.localBundledShorts() }
     val library = remember { CurriculumSeed.localBundledLibrary() }
     val announcements = remember { CurriculumSeed.localBundledAnnouncements() }
+    val bundledCommunities = remember { CurriculumSeed.localBundledCommunities() }
 
-    val localTasks = remember { mutableStateListOf<StudyTask>() }
-    val localAttempts = remember { mutableStateListOf<ExamAttempt>() }
+    val localTasks = remember {
+        mutableStateListOf<StudyTask>().apply {
+            addAll(LocalSocialStore.loadGuestTasks(context))
+        }
+    }
+    val localAttempts = remember {
+        mutableStateListOf<ExamAttempt>().apply {
+            addAll(LocalSocialStore.loadGuestAttempts(context))
+        }
+    }
     var activeExam by remember { mutableStateOf<Exam?>(null) }
     var activeLesson by remember { mutableStateOf<Lesson?>(null) }
+    var activeCommunity by remember { mutableStateOf<Community?>(null) }
     var localShorts by remember { mutableStateOf(shorts) }
 
     val asUserProfile = remember(guestProfile) { guestProfile.toUserProfile() }
@@ -134,6 +147,8 @@ fun GuestModeContent(
             authorName = guestProfile.displayName,
             authorUsername = guestProfile.username,
             authorVerified = false,
+            system = guestProfile.system,
+            bacTrack = guestProfile.baccalaureateTrack,
             onOpenPlans = { onSetPlansSheet(true) },
         )
     } else if (showParentMode) {
@@ -204,6 +219,10 @@ fun GuestModeContent(
                             announcementsState = UiState.Success(announcements),
                             tasksState = UiState.Success(localTasks.toList()),
                             attemptsState = UiState.Success(localAttempts.toList()),
+                            username = guestProfile.username,
+                            isVerified = false,
+                            system = guestProfile.system,
+                            bacTrack = guestProfile.baccalaureateTrack,
                             onOpenLearn = { onSelectTab(1) },
                             onOpenNibras = { onSelectTab(2) },
                             onOpenCommunities = { onSelectTab(3) },
@@ -263,6 +282,7 @@ fun GuestModeContent(
                                     passed = pct >= exam.passPercent,
                                 )
                                 localAttempts.add(0, attempt)
+                                LocalSocialStore.saveGuestAttempts(context, localAttempts.toList())
                                 val updated = guestProfile.copy(
                                     xp = guestProfile.xp + 40L,
                                     examsTaken = guestProfile.examsTaken + 1L,
@@ -275,6 +295,8 @@ fun GuestModeContent(
                             authorName = guestProfile.displayName,
                             authorUsername = guestProfile.username,
                             authorVerified = false,
+                            system = guestProfile.system,
+                            bacTrack = guestProfile.baccalaureateTrack,
                             onOpenPlans = { onSetPlansSheet(true) },
                         )
 
@@ -288,15 +310,38 @@ fun GuestModeContent(
                             },
                         )
 
-                        3 -> CloudSignInRequiredCard(
-                            icon = Icons.Rounded.Groups,
-                            title = "مجتمعات الطلاب المباشرة",
-                            description = "للانضمام إلى غرف الشرح والدردشة المباشرة مع زملائك والمعلمين، سجّل الدخول بحساب Google.",
-                            onSignIn = onExitToLogin,
-                            onContactTelegram = {
-                                openTelegramSupport(context, "السلام عليكم، أستفسر عن مجتمعات منصة القمة.")
-                            },
-                        )
+                        3 -> {
+                            val welcomeMessages = remember(activeCommunity?.id) {
+                                if (activeCommunity?.id == "ch_alqimma_official") {
+                                    listOf(
+                                        CommunityMessage(
+                                            id = "official_welcome_1",
+                                            authorUid = "owner_hamo",
+                                            authorName = "إدارة القمة (@Hamo)",
+                                            authorRole = UserRole.ADMIN.name,
+                                            body = "أهلاً بك في قناة القمة الرسمية الموثّقة! هنا تصلك أحدث المراجعات النهائية، جداول المذاكرة، وتحديثات الباقات مباشرة. النشر في القناة للمالك فقط.",
+                                        )
+                                    )
+                                } else emptyList()
+                            }
+                            CommunitiesScreen(
+                                profile = asUserProfile,
+                                isAdmin = false,
+                                communitiesState = UiState.Success(bundledCommunities),
+                                activeCommunity = activeCommunity,
+                                messagesState = UiState.Success(welcomeMessages),
+                                onOpenCommunity = { activeCommunity = it },
+                                onJoinCommunity = {
+                                    onNotify("للانضمام والتفاعل في المجموعات سحابياً، سجّل الدخول بـ Google.")
+                                },
+                                onSendMessage = { _, _ ->
+                                    onNotify("سجّل الدخول بحساب Google للمشاركة في النقاش.")
+                                },
+                                onOpenRedeemCode = { onSetPlansSheet(true) },
+                                isGuestMode = true,
+                                onRequireSignIn = onExitToLogin,
+                            )
+                        }
 
                         4 -> AccountScreen(
                             profile = asUserProfile,
@@ -339,12 +384,19 @@ fun GuestModeContent(
                                         priority = priority.name,
                                     ),
                                 )
+                                LocalSocialStore.saveGuestTasks(context, localTasks.toList())
                             },
                             onToggleTask = { id, done ->
                                 val idx = localTasks.indexOfFirst { it.id == id }
-                                if (idx >= 0) localTasks[idx] = localTasks[idx].copy(completed = done)
+                                if (idx >= 0) {
+                                    localTasks[idx] = localTasks[idx].copy(completed = done)
+                                    LocalSocialStore.saveGuestTasks(context, localTasks.toList())
+                                }
                             },
-                            onDeleteTask = { id -> localTasks.removeAll { it.id == id } },
+                            onDeleteTask = { id ->
+                                localTasks.removeAll { it.id == id }
+                                LocalSocialStore.saveGuestTasks(context, localTasks.toList())
+                            },
                             onSignOut = onExitToLogin,
                             localMeta = localMeta,
                             onSaveMeta = { newMeta ->

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,6 +68,7 @@ import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 
@@ -80,12 +83,16 @@ fun CommunitiesScreen(
     onJoinCommunity: (String) -> Unit,
     onSendMessage: (Community, String) -> Unit,
     onOpenRedeemCode: () -> Unit,
+    isGuestMode: Boolean = false,
+    onRequireSignIn: (() -> Unit)? = null,
 ) {
     if (activeCommunity != null) {
         CommunityChatScreen(
             community = activeCommunity,
             currentUid = profile?.userId.orEmpty(),
             isAdmin = isAdmin,
+            isGuestMode = isGuestMode,
+            onRequireSignIn = onRequireSignIn,
             messagesState = messagesState,
             onBack = { onOpenCommunity(null) },
             onJoin = { onJoinCommunity(activeCommunity.id) },
@@ -131,6 +138,12 @@ fun CommunitiesScreen(
                     }
                     val queryOk = q.isEmpty() || it.name.contains(q, true) || it.subject.contains(q, true) || it.description.contains(q, true)
                     tabOk && queryOk
+                }.sortedBy {
+                    when {
+                        it.id == "ch_alqimma_official" -> 0
+                        it.typeEnum == CommunityType.CHANNEL -> 1
+                        else -> 2
+                    }
                 }
                 if (filtered.isEmpty()) {
                     Box(Modifier.padding(16.dp)) {
@@ -142,15 +155,16 @@ fun CommunitiesScreen(
                     }
                 } else {
                     LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(filtered, key = { it.id }) { comm ->
                             val isChannel = comm.typeEnum == CommunityType.CHANNEL
-                            val accent = if (isChannel) QimmaGold else AccentCyan
+                            val isOfficial = comm.id == "ch_alqimma_official" || isChannel
+                            val accent = if (isOfficial) QimmaGold else AccentCyan
                             val locked = comm.accessLevel == AccessLevel.PRO.name && !hasPro
                             AlQimmaCard(
-                                borderColor = accent.copy(alpha = 0.35f),
+                                borderColor = accent.copy(alpha = if (comm.id == "ch_alqimma_official") 0.65f else 0.35f),
                                 onClick = {
                                     if (locked) onOpenRedeemCode() else onOpenCommunity(comm)
                                 },
@@ -179,7 +193,7 @@ fun CommunitiesScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             AlQimmaBadge(
-                                                text = comm.typeEnum.labelAr,
+                                                text = if (comm.id == "ch_alqimma_official") "قناة رسمية" else comm.typeEnum.labelAr,
                                                 containerColor = accent.copy(0.18f),
                                                 contentColor = accent,
                                             )
@@ -193,7 +207,22 @@ fun CommunitiesScreen(
                                             }
                                         }
                                         Spacer(Modifier.height(6.dp))
-                                        Text(comm.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                comm.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            if (isOfficial) {
+                                                TelegramVerifiedCircle(size = 18.dp)
+                                            }
+                                        }
                                         Text(
                                             comm.description,
                                             style = MaterialTheme.typography.bodySmall,
@@ -219,10 +248,30 @@ fun CommunitiesScreen(
 }
 
 @Composable
+private fun TelegramVerifiedCircle(size: androidx.compose.ui.unit.Dp = 18.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(QimmaGold),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Verified,
+            contentDescription = "توثيق رسمي",
+            tint = NavyDeep,
+            modifier = Modifier.size(size * 0.72f),
+        )
+    }
+}
+
+@Composable
 private fun CommunityChatScreen(
     community: Community,
     currentUid: String,
     isAdmin: Boolean,
+    isGuestMode: Boolean = false,
+    onRequireSignIn: (() -> Unit)? = null,
     messagesState: UiState<List<CommunityMessage>>,
     onBack: () -> Unit,
     onJoin: () -> Unit,
@@ -232,7 +281,7 @@ private fun CommunityChatScreen(
     var text by remember { mutableStateOf("") }
     var joined by remember { mutableStateOf(false) }
     val isChannel = community.typeEnum == CommunityType.CHANNEL
-    val canPost = isAdmin || !isChannel
+    val canPost = !isGuestMode && (isAdmin || !isChannel)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
@@ -246,10 +295,17 @@ private fun CommunityChatScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(community.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isChannel) {
-                            Icon(Icons.Rounded.Verified, contentDescription = "قناة رسمية", tint = QimmaGold, modifier = Modifier.size(16.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            community.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isChannel || community.id == "ch_alqimma_official") {
+                            TelegramVerifiedCircle(size = 17.dp)
                         }
                     }
                     Text(
@@ -370,7 +426,7 @@ private fun CommunityChatScreen(
                                                     },
                                                 )
                                                 if (isAdminMsg) {
-                                                    Icon(Icons.Rounded.Verified, contentDescription = "إدارة", tint = QimmaGold, modifier = Modifier.size(13.dp))
+                                                    TelegramVerifiedCircle(size = 15.dp)
                                                 }
                                             }
                                             Spacer(Modifier.height(4.dp))
@@ -430,21 +486,56 @@ private fun CommunityChatScreen(
                         )
                     }
                 }
+            } else if (isChannel) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TelegramVerifiedCircle(size = 18.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "قناة بث رسمية موثّقة — النشر للمالك فقط",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        "هنا تصلك أحدث المراجعات، الجداول، وتحديثات القمة VIP مباشرة.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             } else {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.Center,
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Campaign, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
                     Text(
-                        "قناة بث رسمية — النشر متاح للمالك والمشرفين فقط",
+                        text = "للمشاركة في النقاش سجّل الدخول بـ Google",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (onRequireSignIn != null) {
+                        TextButton(
+                            onClick = onRequireSignIn,
+                            colors = ButtonDefaults.textButtonColors(contentColor = QimmaGold),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("تسجيل الدخول", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
                 }
             }
         }

@@ -221,6 +221,7 @@ fun AuthScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (errorMessage != null) {
+                        var copiedErr by remember(errorMessage) { mutableStateOf(false) }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
@@ -229,13 +230,32 @@ fun AuthScreen(
                                 .fillMaxWidth()
                                 .padding(bottom = 14.dp),
                         ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center,
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.padding(12.dp),
-                            )
+                            ) {
+                                Text(
+                                    text = errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center,
+                                )
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("AlQimmaAuthError", errorMessage))
+                                        copiedErr = true
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = if (copiedErr) "تم نسخ رسالة الخطأ ✓" else "نسخ رسالة الخطأ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                         }
                     }
 

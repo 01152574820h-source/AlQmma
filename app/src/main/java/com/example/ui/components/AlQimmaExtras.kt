@@ -83,11 +83,12 @@ fun VerifiedHandleBadge(
     username: String,
     verified: Boolean,
     modifier: Modifier = Modifier,
+    proBadge: Boolean = false,
 ) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
             text = "@${username.ifBlank { "student" }}",
@@ -98,10 +99,25 @@ fun VerifiedHandleBadge(
             overflow = TextOverflow.Ellipsis,
         )
         if (verified) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(QimmaGold),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Verified,
+                    contentDescription = "حساب موثّق رسمياً",
+                    tint = Color.Black,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        } else if (proBadge) {
             Icon(
                 imageVector = Icons.Rounded.Verified,
-                contentDescription = "حساب موثّق",
-                tint = QimmaGold,
+                contentDescription = "حساب مشترك موثّق",
+                tint = QimmaElectric,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -666,12 +682,17 @@ fun GuestEntryDialog(
     onEnter: (GuestProfile) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var system by remember { mutableStateOf(EducationSystem.THANAWEya) }
     var grade by remember { mutableStateOf(Grade.THIRD) }
     var track by remember { mutableStateOf(Track.SCIENCE) }
     var bacTrack by remember { mutableStateOf(BaccalaureateTrack.MEDICINE_LIFE) }
+    var usernameError by remember { mutableStateOf<String?>(null) }
+
+    val cleanHandle = LocalSocialStore.sanitizeUsername(username)
+    val canSubmit = name.trim().length >= 2 && cleanHandle.length >= 3 && usernameError == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -681,7 +702,7 @@ fun GuestEntryDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Icons.Rounded.School, contentDescription = null, tint = QimmaElectric)
-                Text("الدخول المباشر بالاسم والصف")
+                Text("إنشاء ملفك الدراسي")
             }
         },
         text = {
@@ -690,7 +711,7 @@ fun GuestEntryDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "تصفّح الدروس، الامتحانات، البكالوريا، والمؤقت فوراً بدون حساب. يمكنك تسجيل الدخول بـ Google لاحقاً لمزامنة تقدمك سحابياً.",
+                    text = "اختر صفك ومسارك بدقة لتظهر لك فقط دروس وملفات وامتحانات سنتك الدراسية — وكل بياناتك ومهامك تُحفظ تلقائياً على جهازك.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -705,79 +726,52 @@ fun GuestEntryDialog(
                 )
                 OutlinedTextField(
                     value = username,
-                    onValueChange = { username = LocalSocialStore.sanitizeUsername(it) },
-                    label = { Text("اسم المستخدم (@username بالإنجليزية)") },
+                    onValueChange = { raw ->
+                        val cleaned = LocalSocialStore.sanitizeUsername(raw)
+                        username = cleaned
+                        usernameError = when {
+                            cleaned.isBlank() -> null
+                            cleaned.length < 3 -> "اسم المستخدم يجب أن يكون 3 أحرف على الأقل"
+                            !LocalSocialStore.isUsernameAvailable(context, cleaned, "guest_local", false) ->
+                                "هذا اليوزر محجوز لطالب آخر أو للمالك — اختر اسماً مختلفاً"
+                            else -> null
+                        }
+                    },
+                    isError = usernameError != null,
+                    supportingText = usernameError?.let { msg -> { Text(msg) } },
+                    label = { Text("اسم المستخدم الفريد (@username)") },
                     placeholder = { Text("مثال: ahmed_2027") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("guest_username_input"),
                 )
-                Text("النظام الدراسي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(EducationSystem.entries) { sys ->
-                        FilterChip(
-                            selected = system == sys,
-                            onClick = { system = sys },
-                            label = { Text(sys.labelAr) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                    }
-                }
-                Text("الصف الدراسي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(Grade.entries) { g ->
-                        val label = if (system == EducationSystem.BACCALAUREATE) {
-                            when (g) {
-                                Grade.FIRST -> "أولى بكالوريا"
-                                Grade.SECOND -> "ثانية بكالوريا"
-                                Grade.THIRD -> "ثالثة بكالوريا"
-                            }
-                        } else g.labelAr
-                        FilterChip(
-                            selected = grade == g,
-                            onClick = { grade = g },
-                            label = { Text(label) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                    }
-                }
-                if (system == EducationSystem.THANAWEya) {
-                    Text("الشعبة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(Track.entries) { t ->
-                            FilterChip(
-                                selected = track == t,
-                                onClick = { track = t },
-                                label = { Text(t.labelAr) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
-                        }
-                    }
-                } else {
-                    Text("مسار البكالوريا المصرية", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(BaccalaureateTrack.entries) { bt ->
-                            FilterChip(
-                                selected = bacTrack == bt,
-                                onClick = { bacTrack = bt },
-                                label = { Text(bt.labelAr) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
-                        }
-                    }
-                }
+                AcademicSelectorsBlock(
+                    system = system,
+                    grade = grade,
+                    track = track,
+                    bacTrack = bacTrack,
+                    onSystemChange = { system = it },
+                    onGradeChange = { grade = it },
+                    onTrackChange = { track = it },
+                    onBacTrackChange = { bacTrack = it },
+                )
             }
         },
         confirmButton = {
             AlQimmaGradientButton(
-                text = "دخول الآن",
-                enabled = name.trim().length >= 2,
+                text = "ابدأ المذاكرة الآن",
+                enabled = canSubmit,
                 onClick = {
+                    val finalHandle = cleanHandle
+                    if (!LocalSocialStore.isUsernameAvailable(context, finalHandle, "guest_local", false)) {
+                        usernameError = "هذا اليوزر مستخدم بالفعل — اختر اسماً آخر"
+                        return@AlQimmaGradientButton
+                    }
                     onEnter(
                         GuestProfile(
                             displayName = name.trim(),
-                            username = LocalSocialStore.sanitizeUsername(username).ifBlank { "student" },
+                            username = finalHandle,
                             system = system,
                             grade = grade,
                             track = track,
@@ -792,4 +786,194 @@ fun GuestEntryDialog(
             TextButton(onClick = onDismiss) { Text("إلغاء") }
         },
     )
+}
+
+@Composable
+fun AcademicSetupDialog(
+    initialName: String,
+    initialUsername: String,
+    initialSystem: EducationSystem,
+    initialGrade: Grade,
+    initialTrack: Track,
+    initialBacTrack: BaccalaureateTrack,
+    ownerKey: String,
+    isOwner: Boolean,
+    onSave: (String, String, EducationSystem, Grade, Track, BaccalaureateTrack) -> Unit,
+    onDismiss: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf(initialName) }
+    var username by remember { mutableStateOf(if (isOwner) "Hamo" else initialUsername) }
+    var system by remember { mutableStateOf(initialSystem) }
+    var grade by remember { mutableStateOf(initialGrade) }
+    var track by remember { mutableStateOf(initialTrack) }
+    var bacTrack by remember { mutableStateOf(initialBacTrack) }
+    var usernameError by remember { mutableStateOf<String?>(null) }
+
+    val cleanHandle = if (isOwner) "Hamo" else LocalSocialStore.sanitizeUsername(username)
+    val canSubmit = name.trim().length >= 2 && cleanHandle.length >= 3 && usernameError == null
+
+    AlertDialog(
+        onDismissRequest = { onDismiss?.invoke() },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.School, contentDescription = null, tint = QimmaGold)
+                Text("حدّد صفك ومسارك الدراسي")
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "سنعرض لك فقط الدروس والملفات والامتحانات المناسبة لسنتك وتخصصك بدون أي تشتيت.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("الاسم") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { raw ->
+                        if (isOwner) return@OutlinedTextField
+                        val cleaned = LocalSocialStore.sanitizeUsername(raw)
+                        username = cleaned
+                        usernameError = when {
+                            cleaned.isBlank() -> null
+                            cleaned.length < 3 -> "3 أحرف على الأقل"
+                            !LocalSocialStore.isUsernameAvailable(context, cleaned, ownerKey, isOwner) ->
+                                "اليوزر محجوز — اختر اسماً مختلفاً"
+                            else -> null
+                        }
+                    },
+                    enabled = !isOwner,
+                    isError = usernameError != null,
+                    supportingText = if (isOwner) {
+                        { Text("معرّف المالك الرسمي الموثّق") }
+                    } else usernameError?.let { msg -> { Text(msg) } },
+                    label = { Text("اسم المستخدم (@username)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AcademicSelectorsBlock(
+                    system = system,
+                    grade = grade,
+                    track = track,
+                    bacTrack = bacTrack,
+                    onSystemChange = { system = it },
+                    onGradeChange = { grade = it },
+                    onTrackChange = { track = it },
+                    onBacTrackChange = { bacTrack = it },
+                )
+            }
+        },
+        confirmButton = {
+            AlQimmaGradientButton(
+                text = "حفظ ومتابعة",
+                enabled = canSubmit,
+                onClick = {
+                    if (!isOwner && !LocalSocialStore.isUsernameAvailable(context, cleanHandle, ownerKey, false)) {
+                        usernameError = "اليوزر مستخدم بالفعل"
+                        return@AlQimmaGradientButton
+                    }
+                    onSave(name.trim(), cleanHandle, system, grade, track, bacTrack)
+                },
+            )
+        },
+        dismissButton = onDismiss?.let { dismiss ->
+            { TextButton(onClick = dismiss) { Text("لاحقاً") } }
+        },
+    )
+}
+
+@Composable
+private fun AcademicSelectorsBlock(
+    system: EducationSystem,
+    grade: Grade,
+    track: Track,
+    bacTrack: BaccalaureateTrack,
+    onSystemChange: (EducationSystem) -> Unit,
+    onGradeChange: (Grade) -> Unit,
+    onTrackChange: (Track) -> Unit,
+    onBacTrackChange: (BaccalaureateTrack) -> Unit,
+) {
+    Text("النظام الدراسي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(EducationSystem.entries) { sys ->
+            FilterChip(
+                selected = system == sys,
+                onClick = { onSystemChange(sys) },
+                label = { Text(sys.labelAr) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
+    Text("الصف الدراسي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(Grade.entries) { g ->
+            val label = if (system == EducationSystem.BACCALAUREATE) {
+                when (g) {
+                    Grade.FIRST -> "أولى بكالوريا"
+                    Grade.SECOND -> "ثانية بكالوريا"
+                    Grade.THIRD -> "ثالثة بكالوريا"
+                }
+            } else g.labelAr
+            FilterChip(
+                selected = grade == g,
+                onClick = { onGradeChange(g) },
+                label = { Text(label) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
+    if (grade != Grade.FIRST) {
+        if (system == EducationSystem.THANAWEya) {
+            Text("الشعبة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(Track.entries) { t ->
+                    FilterChip(
+                        selected = track == t,
+                        onClick = { onTrackChange(t) },
+                        label = { Text(t.labelAr) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
+            }
+        } else {
+            Text("مسار البكالوريا المصرية (المواد التخصصية)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(BaccalaureateTrack.entries) { bt ->
+                    FilterChip(
+                        selected = bacTrack == bt,
+                        onClick = { onBacTrackChange(bt) },
+                        label = { Text(bt.labelAr) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = QimmaPrimary.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (grade == Grade.SECOND) "مواد المسار: ${bacTrack.grade2Choices}"
+                    else "مواد التخصص: ${bacTrack.grade3Subjects}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+        }
+    }
 }

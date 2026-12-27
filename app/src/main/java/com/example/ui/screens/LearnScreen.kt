@@ -64,6 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
 import com.example.data.AccessLevel
+import com.example.data.BaccalaureateTrack
+import com.example.data.CurriculumFilter
+import com.example.data.EducationSystem
 import com.example.data.Exam
 import com.example.data.ExamAttempt
 import com.example.data.Lesson
@@ -104,6 +107,8 @@ fun LearnScreen(
     authorName: String = "طالب القمة",
     authorUsername: String = "student",
     authorVerified: Boolean = false,
+    system: EducationSystem = EducationSystem.THANAWEya,
+    bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onOpenPlans: () -> Unit = onOpenRedeemCode,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -112,7 +117,13 @@ fun LearnScreen(
     var filterMyGrade by remember { mutableStateOf(true) }
     var embeddedVideoUrl by remember { mutableStateOf<String?>(null) }
     val hasPro = (profile?.hasProAccess == true) && !forceFreePreview
-    val userGrade = profile?.grade
+    val userGrade = profile?.gradeEnum
+    val userTrack = profile?.trackEnum
+    val gradeTrackLabel = remember(profile, system, bacTrack) {
+        if (profile != null) {
+            CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
+        } else "صفي فقط"
+    }
 
     if (activeExam != null) {
         ExamRunnerScreen(
@@ -126,8 +137,12 @@ fun LearnScreen(
     val lessons = (lessonsState as? UiState.Success)?.data.orEmpty()
     val exams = (examsState as? UiState.Success)?.data.orEmpty()
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
-    val subjects = remember(lessons, exams) {
-        listOf("الكل") + (lessons.map { it.subject } + exams.map { it.subject }).distinct().sorted()
+    val subjects = remember(exams, filterMyGrade, userGrade, userTrack, system, bacTrack) {
+        val baseExams = if (filterMyGrade && userGrade != null && userTrack != null) {
+            val strict = exams.filter { CurriculumFilter.matchesExam(it, system, userGrade, userTrack, bacTrack) }
+            if (strict.isNotEmpty()) strict else exams.filter { it.grade == userGrade.name }
+        } else exams
+        listOf("الكل") + baseExams.map { it.subject }.distinct().sorted()
     }
     val q = searchQuery.trim()
 
@@ -151,7 +166,7 @@ fun LearnScreen(
                 AlQimmaSearchBar(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    placeholder = if (selectedTab == 0) "ابحث عن درس أو مدرس..." else "ابحث عن امتحان أو مادة...",
+                    placeholder = "ابحث عن امتحان أو مادة...",
                 )
             }
             LazyRow(
@@ -162,8 +177,11 @@ fun LearnScreen(
                     item {
                         FilterChip(
                             selected = filterMyGrade,
-                            onClick = { filterMyGrade = !filterMyGrade },
-                            label = { Text(if (filterMyGrade) "صفي فقط ✓" else "كل الصفوف") },
+                            onClick = {
+                                filterMyGrade = !filterMyGrade
+                                selectedSubject = "الكل"
+                            },
+                            label = { Text(if (filterMyGrade) "$gradeTrackLabel ✓" else "كل الصفوف") },
                             modifier = Modifier.heightIn(min = 48.dp),
                         )
                     }
@@ -192,6 +210,8 @@ fun LearnScreen(
                     authorName = authorName,
                     authorUsername = authorUsername,
                     authorVerified = authorVerified,
+                    system = system,
+                    bacTrack = bacTrack,
                     onOpenPlans = onOpenPlans,
                 )
             }
@@ -201,16 +221,19 @@ fun LearnScreen(
                     is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل الامتحانات...")
                     is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(examsState.message) }
                     is UiState.Success -> {
-                        val filtered = exams.filter {
+                        val gradeScoped = if (filterMyGrade && userGrade != null && userTrack != null) {
+                            val strict = exams.filter { CurriculumFilter.matchesExam(it, system, userGrade, userTrack, bacTrack) }
+                            if (strict.isNotEmpty()) strict else exams.filter { it.grade == userGrade.name }
+                        } else exams
+                        val filtered = gradeScoped.filter {
                             (selectedSubject == "الكل" || it.subject == selectedSubject) &&
-                                (!filterMyGrade || userGrade == null || it.grade == userGrade) &&
                                 (q.isEmpty() || it.title.contains(q, true) || it.subject.contains(q, true))
                         }
                         if (filtered.isEmpty()) {
                             Box(Modifier.padding(16.dp)) {
                                 AlQimmaEmptyState(
-                                    title = "لا توجد امتحانات متاحة",
-                                    message = "ستظهر هنا اختبارات كل مادة فور نشرها أو تغيير البحث.",
+                                    title = "لا توجد امتحانات متاحة لصفك",
+                                    message = "ستظهر هنا اختبارات كل مادة فور نشرها أو اضغط «كل الصفوف» للتصفح.",
                                     icon = Icons.Rounded.Quiz,
                                 )
                             }

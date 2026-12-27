@@ -86,6 +86,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.core.UiState
 import com.example.data.AccessLevel
+import com.example.data.BaccalaureateTrack
+import com.example.data.CurriculumFilter
+import com.example.data.EducationSystem
+import com.example.data.Grade
 import com.example.data.LibraryItem
 import com.example.data.LocalSocialStore
 import com.example.data.StudyShort
@@ -123,6 +127,8 @@ fun StudyToolsScreen(
     authorName: String = "طالب القمة",
     authorUsername: String = "student",
     authorVerified: Boolean = false,
+    system: EducationSystem = EducationSystem.THANAWEya,
+    bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onOpenPlans: () -> Unit = onOpenRedeemCode,
 ) {
     BackHandler(onBack = onBack)
@@ -164,11 +170,16 @@ fun StudyToolsScreen(
             0 -> LibraryTab(
                 libraryState = libraryState,
                 hasPro = hasPro,
+                userGrade = profile?.gradeEnum,
+                gradeLabel = if (profile != null) {
+                    CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
+                } else "صفي فقط",
                 onOpenNote = { activeNote = it },
                 onOpenRedeemCode = onOpenPlans,
             )
             1 -> ShortsTab(
                 shortsState = shortsState,
+                userGrade = profile?.gradeEnum,
                 onLike = onLikeShort,
                 onWatchUrl = { videoPlayerUrl = it },
                 authorName = authorName,
@@ -248,19 +259,24 @@ fun StudyToolsScreen(
 private fun LibraryTab(
     libraryState: UiState<List<LibraryItem>>,
     hasPro: Boolean,
+    userGrade: Grade?,
+    gradeLabel: String,
     onOpenNote: (LibraryItem) -> Unit,
     onOpenRedeemCode: () -> Unit,
 ) {
     var selectedSubject by remember { mutableStateOf("الكل") }
     var searchQuery by remember { mutableStateOf("") }
+    var filterMyGrade by remember { mutableStateOf(true) }
     when (libraryState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المذكرات...")
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(libraryState.message) }
         is UiState.Success -> {
-            val itemsList = libraryState.data
-            val subjects = remember(itemsList) { listOf("الكل") + itemsList.map { it.subject }.distinct().sorted() }
+            val gradeScoped = if (filterMyGrade && userGrade != null) {
+                libraryState.data.filter { CurriculumFilter.matchesGradeScope(it.grade, userGrade) }
+            } else libraryState.data
+            val subjects = remember(gradeScoped) { listOf("الكل") + gradeScoped.map { it.subject }.distinct().sorted() }
             val q = searchQuery.trim()
-            val filtered = itemsList.filter {
+            val filtered = gradeScoped.filter {
                 (selectedSubject == "الكل" || it.subject == selectedSubject) &&
                     (q.isEmpty() || it.title.contains(q, true) || it.subject.contains(q, true) || it.teacherName.contains(q, true))
             }
@@ -276,6 +292,19 @@ private fun LibraryTab(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (userGrade != null) {
+                        item {
+                            FilterChip(
+                                selected = filterMyGrade,
+                                onClick = {
+                                    filterMyGrade = !filterMyGrade
+                                    selectedSubject = "الكل"
+                                },
+                                label = { Text(if (filterMyGrade) "$gradeLabel ✓" else "كل الصفوف") },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
                     items(subjects) { s ->
                         FilterChip(
                             selected = selectedSubject == s,
@@ -288,8 +317,8 @@ private fun LibraryTab(
                 if (filtered.isEmpty()) {
                     Box(Modifier.padding(16.dp)) {
                         AlQimmaEmptyState(
-                            title = "المكتبة فارغة حالياً",
-                            message = "ستظهر هنا مذكرات PDF والملخصات فور إضافتها من الإدارة.",
+                            title = "لا توجد مذكرات متاحة لصفك",
+                            message = "ستظهر هنا مذكرات PDF والملخصات فور إضافتها أو اضغط «كل الصفوف».",
                             icon = Icons.Rounded.PictureAsPdf,
                         )
                     }
@@ -350,6 +379,7 @@ private fun LibraryTab(
 @Composable
 private fun ShortsTab(
     shortsState: UiState<List<StudyShort>>,
+    userGrade: Grade?,
     onLike: (String) -> Unit,
     onWatchUrl: (String) -> Unit,
     authorName: String = "طالب القمة",
@@ -363,7 +393,13 @@ private fun ShortsTab(
         is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المقاطع السريعة...")
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(shortsState.message) }
         is UiState.Success -> {
-            val shorts = shortsState.data
+            val shorts = remember(shortsState.data, userGrade) {
+                if (userGrade == null) shortsState.data
+                else {
+                    val matched = shortsState.data.filter { CurriculumFilter.matchesGradeScope(it.grade, userGrade) }
+                    if (matched.isNotEmpty()) matched else shortsState.data
+                }
+            }
             if (shorts.isEmpty()) {
                 Box(Modifier.padding(16.dp)) {
                     AlQimmaEmptyState(

@@ -119,7 +119,24 @@ fun onGoogleSignInClicked(
         .build()
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            val cred = try {
+                credentialManager.getCredential(activity, request).credential
+            } catch (cancel: GetCredentialCancellationException) {
+                throw cancel
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (firstErr: Exception) {
+                Log.w(AUTH_TAG, "GetSignInWithGoogleOption failed, trying GetGoogleIdOption fallback", firstErr)
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credentialManager.getCredential(activity, fallbackRequest).credential
+            }
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -134,18 +151,18 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            val detail = e.localizedMessage.orEmpty()
+            val detail = "${e.javaClass.simpleName}: ${e.localizedMessage.orEmpty()}".trim().trimEnd(':')
             val friendly = when {
                 detail.contains("28444") || detail.contains("DEVELOPER_ERROR", ignoreCase = true) ||
                     detail.contains("10:", ignoreCase = true) ->
-                    "تعذّر التحقق من بصمة التطبيق (SHA-1) في Firebase. تأكد من مطابقة google-services.json أو استخدم الدخول المباشر بالاسم والصف بالأسفل."
+                    "خطأ التحقق من بصمة التطبيق (SHA-1) في Firebase [$detail]. تأكد من استخدام نفس ملف debug.keystore عند بناء APK أو ادخل مباشرة بالاسم والصف."
                 detail.contains("network", ignoreCase = true) ->
                     "تحقق من الاتصال بالإنترنت وحاول مرة أخرى."
-                detail.contains("No credentials", ignoreCase = true) ||
+                detail.contains("NoCredential", ignoreCase = true) ||
                     detail.contains("no credential", ignoreCase = true) ->
-                    "لا يوجد حساب Google مضاف على الجهاز. أضف حساباً من إعدادات الهاتف أو استخدم الدخول المباشر بالأسفل."
+                    "لا يوجد حساب Google مسجّل أو متاح على هذا الهاتف الآن [$detail]. تأكد من إضافة حساب Google وتحديث Google Play Services."
                 detail.isNotBlank() ->
-                    "تعذّر تسجيل الدخول بـ Google: $detail"
+                    "تعذّر تسجيل الدخول بـ Google ($detail)."
                 else ->
                     "فشل تسجيل الدخول بحساب جوجل. يمكنك استخدام الدخول المباشر بالاسم والصف بالأسفل."
             }

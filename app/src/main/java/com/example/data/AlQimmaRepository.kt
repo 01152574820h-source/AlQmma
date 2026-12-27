@@ -62,9 +62,9 @@ class AlQimmaRepository(
         val docRef = db.collection("users").document(uid)
         return try {
             val snap = docRef.get().await()
+            val ownerBootstrap = isOwnerEmail()
+            val cleanName = defaultName.trim().take(60).ifBlank { "طالب القمة" }
             if (!snap.exists()) {
-                val cleanName = defaultName.trim().take(60).ifBlank { "طالب القمة" }
-                val ownerBootstrap = isOwnerEmail()
                 val role = if (ownerBootstrap) UserRole.ADMIN.name else UserRole.STUDENT.name
                 val plan = if (ownerBootstrap) PlanTier.YEARLY.name else PlanTier.FREE.name
                 val payload = mapOf(
@@ -96,6 +96,33 @@ class AlQimmaRepository(
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
                 db.collection("leaderboard").document(uid).set(lbPayload).await()
+            } else if (ownerBootstrap) {
+                val existingRole = snap.getString("role")
+                val existingPlan = snap.getString("planTier")
+                if (existingRole != UserRole.ADMIN.name || existingPlan != PlanTier.YEARLY.name) {
+                    docRef.update(
+                        mapOf(
+                            "role" to UserRole.ADMIN.name,
+                            "planTier" to PlanTier.YEARLY.name,
+                            "accountStatus" to "ACTIVE",
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        )
+                    ).await()
+                }
+            }
+            if (ownerBootstrap) {
+                runCatching {
+                    val adminDoc = db.collection("admins").document(uid)
+                    if (!adminDoc.get().await().exists()) {
+                        adminDoc.set(
+                            mapOf(
+                                "userId" to uid,
+                                "displayName" to cleanName,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                            )
+                        ).await()
+                    }
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

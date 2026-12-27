@@ -198,16 +198,153 @@ data class LocalAccountMeta(
     val baccalaureateTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     val verificationStatus: VerificationStatus = VerificationStatus.NONE,
     val verificationNote: String = "",
+    val onboardingCompleted: Boolean = false,
 )
+
+object CurriculumFilter {
+    fun allowedSubjects(
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+    ): Set<String> = when (system) {
+        EducationSystem.THANAWEya -> when (grade) {
+            Grade.FIRST -> setOf(
+                "اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء",
+                "الأحياء", "الرياضيات", "التاريخ", "الجغرافيا", "الفلسفة", "علوم متكاملة",
+            )
+            Grade.SECOND, Grade.THIRD -> when (track) {
+                Track.SCIENCE -> setOf("اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء", "الأحياء", "الجيولوجيا", "الرياضيات")
+                Track.MATH -> setOf("اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء", "الرياضيات")
+                Track.LITERARY -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الجغرافيا", "علم النفس", "الفلسفة", "الإحصاء")
+                Track.GENERAL -> setOf("اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء", "الأحياء", "الرياضيات", "التاريخ")
+            }
+        }
+        EducationSystem.BACCALAUREATE -> when (grade) {
+            Grade.FIRST -> setOf(
+                "اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الفيزياء",
+                "الكيمياء", "الرياضيات", "علوم متكاملة", "البرمجة والذكاء الاصطناعي",
+            )
+            Grade.SECOND, Grade.THIRD -> when (bacTrack) {
+                BaccalaureateTrack.MEDICINE_LIFE -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الأحياء", "الكيمياء", "الفيزياء", "الرياضيات")
+                BaccalaureateTrack.ENGINEERING_CS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الكيمياء", "الفيزياء", "الرياضيات", "البرمجة والذكاء الاصطناعي")
+                BaccalaureateTrack.BUSINESS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الاقتصاد", "المحاسبة", "إدارة الأعمال", "الرياضيات")
+                BaccalaureateTrack.ARTS_HUMANITIES -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الجغرافيا", "علم النفس", "الإحصاء", "اللغة الفرنسية")
+            }
+        }
+    }
+
+    fun matchesLesson(
+        lesson: Lesson,
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+    ): Boolean {
+        if (lesson.grade != grade.name) return false
+        val subjectMatch = allowedSubjects(system, grade, track, bacTrack).any {
+            lesson.subject.contains(it, ignoreCase = true) || it.contains(lesson.subject, ignoreCase = true)
+        }
+        if (lesson.subject.contains("بكالوريا", ignoreCase = true) || lesson.unitName.contains("بكالوريا", ignoreCase = true)) {
+            if (system == EducationSystem.THANAWEya) return false
+            val hay = "${lesson.title} ${lesson.subject} ${lesson.unitName} ${lesson.summary}"
+            val trackKeyword = when (bacTrack) {
+                BaccalaureateTrack.MEDICINE_LIFE -> listOf("طب", "أحياء", "علوم الحياة", "كيمياء")
+                BaccalaureateTrack.ENGINEERING_CS -> listOf("هندسة", "برمجة", "ذكاء اصطناعي", "حاسب", "فيزياء", "رياضيات")
+                BaccalaureateTrack.BUSINESS -> listOf("أعمال", "اقتصاد", "محاسبة", "إدارة")
+                BaccalaureateTrack.ARTS_HUMANITIES -> listOf("آداب", "فنون", "جغرافيا", "علم نفس", "تاريخ")
+            }
+            return trackKeyword.any { hay.contains(it, ignoreCase = true) } || subjectMatch
+        }
+        if (grade == Grade.FIRST || lesson.track == Track.GENERAL.name) return subjectMatch
+        if (system == EducationSystem.THANAWEya) {
+            return lesson.track == track.name || subjectMatch
+        }
+        return subjectMatch
+    }
+
+    fun matchesExam(
+        exam: Exam,
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+    ): Boolean {
+        if (exam.grade != grade.name) return false
+        if (grade == Grade.FIRST || exam.track == Track.GENERAL.name) return true
+        val subjectMatch = allowedSubjects(system, grade, track, bacTrack).any {
+            exam.subject.contains(it, ignoreCase = true) || it.contains(exam.subject, ignoreCase = true)
+        }
+        return if (system == EducationSystem.THANAWEya) {
+            exam.track == track.name && subjectMatch
+        } else {
+            subjectMatch
+        }
+    }
+
+    fun matchesGradeScope(scopeRaw: String?, grade: Grade): Boolean {
+        val scope = GradeScope.safeParse(scopeRaw)
+        return scope == GradeScope.ALL || scope.name == grade.name
+    }
+
+    fun gradeTrackTitle(
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+    ): String = when (system) {
+        EducationSystem.THANAWEya -> "${grade.labelAr} • ${track.labelAr}"
+        EducationSystem.BACCALAUREATE -> when (grade) {
+            Grade.FIRST -> "أولى بكالوريا (التمهيدي)"
+            Grade.SECOND -> "ثانية بكالوريا • ${bacTrack.labelAr}"
+            Grade.THIRD -> "ثالثة بكالوريا • ${bacTrack.labelAr}"
+        }
+    }
+}
 
 object LocalSocialStore {
     private const val PREFS_GUEST = "alqimma_guest_profile"
     private const val PREFS_META = "alqimma_account_meta"
     private const val PREFS_COMMENTS = "alqimma_comments_store"
+    private const val PREFS_USERNAMES = "alqimma_usernames_registry"
 
     fun sanitizeUsername(raw: String): String {
         val cleaned = raw.trim().removePrefix("@").replace(Regex("[^a-zA-Z0-9_.]"), "")
         return cleaned.take(24)
+    }
+
+    fun isUsernameAvailable(
+        context: Context,
+        rawHandle: String,
+        ownerKey: String,
+        isVerifiedOwner: Boolean = false,
+    ): Boolean {
+        val clean = sanitizeUsername(rawHandle).lowercase(Locale.ROOT)
+        if (clean.length < 3) return false
+        if (clean == OWNER_USERNAME.lowercase(Locale.ROOT)) return isVerifiedOwner
+        val prefs = context.getSharedPreferences(PREFS_USERNAMES, Context.MODE_PRIVATE)
+        val existingOwner = prefs.getString("u_$clean", null)
+        return existingOwner == null || existingOwner == ownerKey
+    }
+
+    fun claimUsername(
+        context: Context,
+        rawHandle: String,
+        ownerKey: String,
+        isVerifiedOwner: Boolean = false,
+    ): Boolean {
+        val clean = sanitizeUsername(rawHandle).lowercase(Locale.ROOT)
+        if (!isUsernameAvailable(context, clean, ownerKey, isVerifiedOwner)) return false
+        val prefs = context.getSharedPreferences(PREFS_USERNAMES, Context.MODE_PRIVATE)
+        val prev = prefs.getString("owner_$ownerKey", null)
+        val editor = prefs.edit()
+        if (!prev.isNullOrBlank() && prev != clean) {
+            editor.remove("u_$prev")
+        }
+        editor.putString("u_$clean", ownerKey)
+        editor.putString("owner_$ownerKey", clean)
+        editor.apply()
+        return true
     }
 
     // --- Guest Profile ---
@@ -229,9 +366,10 @@ object LocalSocialStore {
     }
 
     fun saveGuestProfile(context: Context, profile: GuestProfile) {
+        val safeHandle = sanitizeUsername(profile.username).ifBlank { "student" }
         context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE).edit()
             .putString("display_name", profile.displayName.trim())
-            .putString("username", sanitizeUsername(profile.username).ifBlank { "student" })
+            .putString("username", safeHandle)
             .putString("system", profile.system.name)
             .putString("grade", profile.grade.name)
             .putString("track", profile.track.name)
@@ -241,10 +379,97 @@ object LocalSocialStore {
             .putLong("lessons_done", profile.lessonsCompleted)
             .putLong("exams_taken", profile.examsTaken)
             .apply()
+        claimUsername(context, safeHandle, "guest_local", isVerifiedOwner = false)
     }
 
     fun clearGuestProfile(context: Context) {
         context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    fun loadGuestTasks(context: Context): List<StudyTask> {
+        val raw = context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
+            .getString("tasks_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        StudyTask(
+                            id = o.optString("id"),
+                            title = o.optString("title"),
+                            subject = o.optString("subject"),
+                            dueLabel = o.optString("dueLabel"),
+                            priority = o.optString("priority", TaskPriority.MEDIUM.name),
+                            completed = o.optBoolean("completed", false),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveGuestTasks(context: Context, tasks: List<StudyTask>) {
+        val arr = JSONArray()
+        tasks.forEach { t ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("subject", t.subject)
+                    put("dueLabel", t.dueLabel)
+                    put("priority", t.priority)
+                    put("completed", t.completed)
+                }
+            )
+        }
+        context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
+            .edit().putString("tasks_json", arr.toString()).apply()
+    }
+
+    fun loadGuestAttempts(context: Context): List<ExamAttempt> {
+        val raw = context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
+            .getString("attempts_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        ExamAttempt(
+                            id = o.optString("id"),
+                            examId = o.optString("examId"),
+                            examTitle = o.optString("examTitle"),
+                            subject = o.optString("subject"),
+                            score = o.optLong("score", 0L),
+                            totalQuestions = o.optLong("totalQuestions", 1L),
+                            percent = o.optLong("percent", 0L),
+                            passed = o.optBoolean("passed", false),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveGuestAttempts(context: Context, attempts: List<ExamAttempt>) {
+        val arr = JSONArray()
+        attempts.forEach { a ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", a.id)
+                    put("examId", a.examId)
+                    put("examTitle", a.examTitle)
+                    put("subject", a.subject)
+                    put("score", a.score)
+                    put("totalQuestions", a.totalQuestions)
+                    put("percent", a.percent)
+                    put("passed", a.passed)
+                }
+            )
+        }
+        context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
+            .edit().putString("attempts_json", arr.toString()).apply()
     }
 
     // --- Account Metadata (@username, Baccalaureate, Verification) ---
@@ -263,18 +488,24 @@ object LocalSocialStore {
                 if (savedVer == null) defaultVer else VerificationStatus.safeParse(savedVer)
             },
             verificationNote = prefs.getString("${prefix}ver_note", "").orEmpty(),
+            onboardingCompleted = prefs.getBoolean("${prefix}onboarded", false),
         )
     }
 
-    fun saveAccountMeta(context: Context, uid: String, meta: LocalAccountMeta) {
+    fun saveAccountMeta(context: Context, uid: String, meta: LocalAccountMeta, isOwner: Boolean = false) {
         val prefix = "${uid}_"
+        val handle = if (isOwner) OWNER_USERNAME else sanitizeUsername(meta.username)
         context.getSharedPreferences(PREFS_META, Context.MODE_PRIVATE).edit()
-            .putString("${prefix}username", sanitizeUsername(meta.username))
+            .putString("${prefix}username", handle)
             .putString("${prefix}system", meta.system.name)
             .putString("${prefix}bac_track", meta.baccalaureateTrack.name)
-            .putString("${prefix}verification", meta.verificationStatus.name)
+            .putString("${prefix}verification", if (isOwner) VerificationStatus.VERIFIED.name else meta.verificationStatus.name)
             .putString("${prefix}ver_note", meta.verificationNote.trim())
+            .putBoolean("${prefix}onboarded", meta.onboardingCompleted)
             .apply()
+        if (handle.isNotBlank()) {
+            claimUsername(context, handle, uid, isVerifiedOwner = isOwner)
+        }
     }
 
     // --- Video & Shorts Comments ---
