@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -39,6 +40,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,13 +58,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
 import com.example.data.EGYPTIAN_SUBJECTS
+import com.example.data.ExamAttempt
 import com.example.data.Grade
 import com.example.data.LeaderboardEntry
 import com.example.data.StudyTask
@@ -73,11 +80,21 @@ import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaGradientButton
+import com.example.ui.components.AlQimmaSectionHeader
+import com.example.ui.components.AlQimmaXpRing
+import com.example.ui.components.StudentAchievement
+import com.example.ui.components.accentTextColor
+import com.example.ui.components.computeAchievements
+import com.example.ui.components.computeStudentLevel
+import com.example.ui.theme.AccentBronze
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentSilver
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.StatusSuccessDark
 
 @Composable
@@ -87,6 +104,7 @@ fun AccountScreen(
     previewAsStudent: Boolean,
     darkTheme: Boolean,
     tasksState: UiState<List<StudyTask>>,
+    attemptsState: UiState<List<ExamAttempt>> = UiState.Success(emptyList()),
     leaderboardState: UiState<List<LeaderboardEntry>>,
     onToggleTheme: (Boolean) -> Unit,
     onTogglePreviewAsStudent: (Boolean) -> Unit,
@@ -104,13 +122,21 @@ fun AccountScreen(
     var showEditProfile by remember { mutableStateOf(false) }
     var showAddTask by remember { mutableStateOf(false) }
 
+    val tasks = (tasksState as? UiState.Success)?.data.orEmpty()
+    val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
+    val levelInfo = remember(profile?.xp) { computeStudentLevel(profile?.xp ?: 0L) }
+    val achievements = remember(profile, attempts, tasks) {
+        computeAchievements(profile, attempts, tasks)
+    }
+    val unlockedCount = achievements.count { it.unlocked }
+
     Column(modifier = Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surface) {
             listOf("حسابي", "خطة المذاكرة", "المتصدرون").forEachIndexed { idx, label ->
                 Tab(
                     selected = tab == idx,
                     onClick = { tab = idx },
-                    text = { Text(label, maxLines = 1) },
+                    text = { Text(label, maxLines = 1, fontWeight = if (tab == idx) FontWeight.Bold else FontWeight.Normal) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -122,65 +148,105 @@ fun AccountScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // Upgraded Profile + Level Banner
                     item {
-                        AlQimmaCard(borderColor = QimmaPrimary.copy(0.4f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(58.dp)
-                                        .clip(CircleShape)
-                                        .background(QimmaPrimary.copy(0.2f)),
-                                    contentAlignment = Alignment.Center,
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(1.dp, QimmaGold.copy(0.32f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Brush.linearGradient(listOf(QimmaPrimary, QimmaPrimaryDeep, NavyDeep))),
+                        ) {
+                            Column(modifier = Modifier.padding(18.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    Text(
-                                        text = profile?.displayName?.firstOrNull()?.toString() ?: "ق",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = QimmaElectric,
+                                    AlQimmaXpRing(
+                                        level = levelInfo.level,
+                                        progress = levelInfo.progress,
+                                        ringSize = 72.dp,
                                     )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة", style = MaterialTheme.typography.titleLarge)
-                                    Text(
-                                        "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        AlQimmaBadge(
-                                            text = profile?.planEnum?.labelAr ?: "مجاني",
-                                            containerColor = QimmaGold.copy(0.2f),
-                                            contentColor = QimmaGold,
-                                            icon = Icons.Rounded.WorkspacePremium,
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (isAdmin) {
-                                            AlQimmaBadge(text = "المالك", containerColor = QimmaPrimary, contentColor = Color.White)
+                                        Text(
+                                            "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(0.84f),
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            AlQimmaBadge(
+                                                text = levelInfo.titleAr,
+                                                containerColor = Color.White.copy(0.18f),
+                                                contentColor = Color.White,
+                                            )
+                                            AlQimmaBadge(
+                                                text = profile?.planEnum?.labelAr ?: "مجاني",
+                                                containerColor = QimmaGold.copy(0.24f),
+                                                contentColor = QimmaGold,
+                                                icon = Icons.Rounded.WorkspacePremium,
+                                            )
+                                            if (isAdmin) {
+                                                AlQimmaBadge(text = "المالك", containerColor = QimmaGold, contentColor = NavyDeep)
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = { showEditProfile = true },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp),
-                                ) {
-                                    Text("تعديل البيانات")
+                                Spacer(Modifier.height(14.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { showEditProfile = true },
+                                        border = BorderStroke(1.dp, Color.White.copy(0.45f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp),
+                                    ) {
+                                        Text("تعديل البيانات", color = Color.White)
+                                    }
+                                    AlQimmaGradientButton(
+                                        text = "تفعيل كود",
+                                        icon = Icons.Rounded.Key,
+                                        goldAccent = true,
+                                        onClick = onOpenRedeemCode,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("account_redeem_button"),
+                                    )
                                 }
-                                AlQimmaGradientButton(
-                                    text = "تفعيل كود",
-                                    icon = Icons.Rounded.Key,
-                                    goldAccent = true,
-                                    onClick = onOpenRedeemCode,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("account_redeem_button"),
-                                )
+                            }
+                        }
+                    }
+
+                    // Dynamic Achievements Showcase
+                    item {
+                        AlQimmaSectionHeader(
+                            title = "أوسمة القمة ($unlockedCount/${achievements.size})",
+                            subtitle = "تُفتح تلقائياً مع تقدمك في الدروس والامتحانات",
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            achievements.chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    rowItems.forEach { badge ->
+                                        AchievementTile(badge = badge, modifier = Modifier.weight(1f))
+                                    }
+                                    repeat(3 - rowItems.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
                     }
@@ -240,7 +306,7 @@ fun AccountScreen(
                                     Icon(
                                         if (darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
                                         contentDescription = null,
-                                        tint = QimmaElectric,
+                                        tint = accentTextColor(),
                                     )
                                     Text(if (darkTheme) "الوضع الداكن (كحلي ملكي)" else "الوضع الفاتح", style = MaterialTheme.typography.titleSmall)
                                 }
@@ -258,7 +324,7 @@ fun AccountScreen(
                             ) {
                                 Icon(Icons.Rounded.FamilyRestroom, contentDescription = null, tint = QimmaGold)
                                 Column(Modifier.weight(1f)) {
-                                    Text("وضع ولي الأمر ومشاركة التقرير", style = MaterialTheme.typography.titleSmall)
+                                    Text("وضع ولي الأمر ومشاركة التقرير", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text("ملخص مستوى الطالب ودرجات الامتحانات والمهام", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -272,9 +338,9 @@ fun AccountScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = QimmaElectric)
+                                Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = accentTextColor())
                                 Column(Modifier.weight(1f)) {
-                                    Text("اسأل المعلم والدعم الفني", style = MaterialTheme.typography.titleSmall)
+                                    Text("اسأل المعلم والدعم الفني", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text("أرسل سؤالك أو افتح تذكرة دعم وتابع الرد فوراً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -299,11 +365,39 @@ fun AccountScreen(
             }
 
             1 -> {
-                val tasks = (tasksState as? UiState.Success)?.data.orEmpty()
+                val doneCount = tasks.count { it.completed }
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (tasks.isNotEmpty()) {
+                        item {
+                            AlQimmaCard(borderColor = AccentEmerald.copy(0.4f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("نسبة إنجاز خطتك", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    AlQimmaBadge(
+                                        text = "$doneCount / ${tasks.size}",
+                                        containerColor = AccentEmerald.copy(0.18f),
+                                        contentColor = AccentEmerald,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                LinearProgressIndicator(
+                                    progress = { doneCount.toFloat() / tasks.size.toFloat() },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(100.dp)),
+                                    color = AccentEmerald,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                )
+                            }
+                        }
+                    }
                     item {
                         AlQimmaGradientButton(
                             text = "إضافة مهمة مذاكرة جديدة",
@@ -330,11 +424,11 @@ fun AccountScreen(
                                         Icon(
                                             imageVector = if (task.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                             contentDescription = "تبديل الحالة",
-                                            tint = if (task.completed) StatusSuccessDark else QimmaElectric,
+                                            tint = if (task.completed) StatusSuccessDark else accentTextColor(),
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(task.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(task.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         Text(
                                             "${task.subject} • ${task.dueLabel} • أولوية ${task.priorityEnum.labelAr}",
                                             style = MaterialTheme.typography.labelSmall,
@@ -366,11 +460,18 @@ fun AccountScreen(
                             )
                         }
                     } else {
+                        if (leaders.size >= 2) {
+                            item {
+                                PodiumCard(
+                                    entries = leaders.take(3).map { Triple(it.displayName, "${it.xp} XP", "${it.streakDays} يوم") },
+                                )
+                            }
+                        }
                         itemsIndexed(leaders, key = { _, item -> item.id }) { idx, entry ->
                             val medalColor = when (idx) {
                                 0 -> QimmaGold
-                                1 -> Color(0xFFD1D5DB)
-                                2 -> Color(0xFFCD7F32)
+                                1 -> AccentSilver
+                                2 -> AccentBronze
                                 else -> QimmaElectric
                             }
                             AlQimmaCard(borderColor = if (idx < 3) medalColor.copy(0.45f) else MaterialTheme.colorScheme.outlineVariant) {
@@ -388,9 +489,9 @@ fun AccountScreen(
                                         Text("${idx + 1}", style = MaterialTheme.typography.titleMedium, color = medalColor, fontWeight = FontWeight.Bold)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(entry.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         Text(
-                                            "${com.example.data.Grade.safeParse(entry.grade).labelAr} • ${com.example.data.Track.safeParse(entry.track).labelAr}",
+                                            "${Grade.safeParse(entry.grade).labelAr} • ${Track.safeParse(entry.track).labelAr}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -428,6 +529,54 @@ fun AccountScreen(
                 showAddTask = false
             },
         )
+    }
+}
+
+@Composable
+private fun AchievementTile(badge: StudentAchievement, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.alpha(if (badge.unlocked) 1f else 0.6f),
+        shape = RoundedCornerShape(16.dp),
+        color = if (badge.unlocked) badge.accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (badge.unlocked) badge.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(badge.accent.copy(alpha = if (badge.unlocked) 0.24f else 0.1f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (badge.unlocked) badge.icon else Icons.Rounded.Lock,
+                    contentDescription = badge.title,
+                    tint = if (badge.unlocked) badge.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = badge.title,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = badge.progressText,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (badge.unlocked) badge.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 

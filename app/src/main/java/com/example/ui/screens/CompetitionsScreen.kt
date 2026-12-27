@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
@@ -70,6 +73,10 @@ import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
+import com.example.ui.components.AlQimmaQuestionJumpStrip
+import com.example.ui.components.accentTextColor
+import com.example.ui.theme.AccentBronze
+import com.example.ui.theme.AccentSilver
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
@@ -78,6 +85,7 @@ import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
 import com.example.ui.theme.StatusWarningDark
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,8 +102,9 @@ fun CompetitionsScreen(
     var selectedSubject by remember { mutableStateOf("الكل") }
     var filterMyGrade by remember { mutableStateOf(false) }
 
-    if (activeCompetition != null) {
-        val comp = activeCompetition!!
+    val currentComp = activeCompetition
+    if (currentComp != null) {
+        val comp = currentComp
         CompetitionRunnerScreen(
             competition = comp,
             profile = profile,
@@ -137,7 +146,7 @@ fun CompetitionsScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("المسابقات والتحديات", style = MaterialTheme.typography.titleLarge)
+                    Text("المسابقات والتحديات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
                         "نافس طلاب مصر بسرعة ودقة وارفع ترتيبك!",
                         style = MaterialTheme.typography.labelSmall,
@@ -152,7 +161,7 @@ fun CompetitionsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(Brush.horizontalGradient(listOf(QimmaPrimary, QimmaPrimaryDeep)))
                 .padding(18.dp),
         ) {
@@ -162,24 +171,24 @@ fun CompetitionsScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(56.dp)
                         .clip(CircleShape)
-                        .background(QimmaGold.copy(0.22f)),
+                        .background(QimmaGold.copy(0.24f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(32.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "نظام النقاط الذكي",
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
                         "40 نقطة لكل إجابة صحيحة + بونص السرعة + 80 نقطة للدرجة النهائية!",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(0.88f),
+                        color = Color.White.copy(0.9f),
                     )
                 }
             }
@@ -313,31 +322,137 @@ fun CompetitionsScreen(
             onDismissRequest = { rankingsSheetComp = null },
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("ترتيب الأبطال — ${rankingsSheetComp!!.title}", style = MaterialTheme.typography.titleLarge)
+                item {
+                    Text(
+                        "منصة التتويج — ${rankingsSheetComp?.title.orEmpty()}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 when (rankingsState) {
-                    is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل الترتيب...")
-                    is UiState.Error -> AlQimmaErrorState(rankingsState.message)
+                    is UiState.Loading -> item { AlQimmaLoadingBox("جاري تحميل الترتيب...") }
+                    is UiState.Error -> item { AlQimmaErrorState(rankingsState.message) }
                     is UiState.Success -> {
-                        if (rankingsState.data.isEmpty()) {
-                            AlQimmaEmptyState(
-                                title = "كن أول بطل يسجل نتيجة!",
-                                message = "ادخل التحدي الآن وتصدر القائمة.",
-                                icon = Icons.Rounded.EmojiEvents,
-                            )
+                        val list = rankingsState.data
+                        if (list.isEmpty()) {
+                            item {
+                                AlQimmaEmptyState(
+                                    title = "كن أول بطل يسجل نتيجة!",
+                                    message = "ادخل التحدي الآن وتصدر القائمة.",
+                                    icon = Icons.Rounded.EmojiEvents,
+                                )
+                            }
                         } else {
-                            rankingsState.data.take(15).forEachIndexed { idx, r ->
+                            if (list.size >= 2) {
+                                item {
+                                    PodiumCard(
+                                        entries = list.take(3).map { Triple(it.displayName, "${it.pointsEarned} نقطة", "${it.percent}%") },
+                                    )
+                                }
+                            }
+                            itemsIndexed(list.take(15)) { idx, r ->
                                 CompetitionRankRow(rank = idx + 1, item = r, isMe = r.userId == profile?.userId)
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                item { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PodiumCard(
+    entries: List<Triple<String, String, String>>, // (name, primaryMetric, secondaryMetric)
+) {
+    if (entries.isEmpty()) return
+    AlQimmaCard(
+        borderColor = QimmaGold.copy(alpha = 0.45f),
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (entries.size >= 2) {
+                PodiumSlot(rank = 2, entry = entries[1], accent = AccentSilver, heightDp = 74, modifier = Modifier.weight(1f))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            PodiumSlot(rank = 1, entry = entries[0], accent = QimmaGold, heightDp = 96, modifier = Modifier.weight(1.15f))
+            if (entries.size >= 3) {
+                PodiumSlot(rank = 3, entry = entries[2], accent = AccentBronze, heightDp = 62, modifier = Modifier.weight(1f))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodiumSlot(
+    rank: Int,
+    entry: Triple<String, String, String>,
+    accent: Color,
+    heightDp: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (rank == 1) 44.dp else 36.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = entry.first.firstOrNull()?.toString() ?: "?",
+                style = if (rank == 1) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                color = accent,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+        Text(
+            text = entry.first,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heightDp.dp)
+                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                .background(accent.copy(alpha = 0.18f))
+                .padding(6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "#$rank",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent,
+                )
+                Text(
+                    text = entry.second,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -358,6 +473,8 @@ private fun CompetitionRunnerScreen(
     val selectedAnswers = remember(competition.id) { mutableStateMapOf<Int, Int>() }
     var submitted by remember(competition.id) { mutableStateOf(false) }
     var resultRanking by remember(competition.id) { mutableStateOf<CompetitionRanking?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     fun doSubmit() {
         if (submitted) return
@@ -369,6 +486,7 @@ private fun CompetitionRunnerScreen(
         onSubmit(score, questions.size, elapsed) { rank ->
             resultRanking = rank
         }
+        scope.launch { listState.animateScrollToItem(0) }
     }
 
     LaunchedEffect(competition.id, submitted) {
@@ -387,6 +505,14 @@ private fun CompetitionRunnerScreen(
         remainingSec <= 30 -> StatusDangerDark
         remainingSec <= 60 -> StatusWarningDark
         else -> QimmaGold
+    }
+    val correctSet = remember(submitted, selectedAnswers.size) {
+        if (!submitted) emptySet()
+        else questions.indices.filter { selectedAnswers[it] == questions[it].correctIndex.toInt() }.toSet()
+    }
+    val wrongSet = remember(submitted, selectedAnswers.size) {
+        if (!submitted) emptySet()
+        else questions.indices.filter { selectedAnswers[it] != null && selectedAnswers[it] != questions[it].correctIndex.toInt() }.toSet()
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -434,7 +560,19 @@ private fun CompetitionRunnerScreen(
             color = timerColor,
         )
 
+        AlQimmaQuestionJumpStrip(
+            totalCount = questions.size,
+            answeredIndices = selectedAnswers.keys.toSet(),
+            correctIndices = correctSet,
+            wrongIndices = wrongSet,
+            submitted = submitted,
+            onJumpToQuestion = { qIdx ->
+                scope.launch { listState.animateScrollToItem(if (submitted) qIdx + 1 else qIdx) }
+            },
+        )
+
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -443,7 +581,7 @@ private fun CompetitionRunnerScreen(
                 item {
                     val rank = resultRanking
                     AlQimmaCard(borderColor = QimmaGold.copy(0.6f)) {
-                        Text("انتهى التحدي!", style = MaterialTheme.typography.titleLarge, color = QimmaGold)
+                        Text("انتهى التحدي!", style = MaterialTheme.typography.titleLarge, color = QimmaGold, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         if (rank != null) {
                             Text(
@@ -458,7 +596,7 @@ private fun CompetitionRunnerScreen(
                 val liveRankings = (rankingsState as? UiState.Success)?.data.orEmpty()
                 if (liveRankings.isNotEmpty()) {
                     item {
-                        Text("الترتيب المباشر للمسابقة", style = MaterialTheme.typography.titleMedium)
+                        Text("الترتيب المباشر للمسابقة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     itemsIndexed(liveRankings.take(10), key = { _, r -> r.userId }) { idx, r ->
                         CompetitionRankRow(rank = idx + 1, item = r, isMe = r.userId == profile?.userId)
@@ -470,7 +608,7 @@ private fun CompetitionRunnerScreen(
                 val q = questions[qIdx]
                 val chosen = selectedAnswers[qIdx]
                 AlQimmaCard {
-                    Text("سؤال ${qIdx + 1}: ${q.text}", style = MaterialTheme.typography.titleSmall)
+                    Text("سؤال ${qIdx + 1}: ${q.text}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
                     q.options.forEachIndexed { oIdx, option ->
                         val isChosen = chosen == oIdx
@@ -496,7 +634,7 @@ private fun CompetitionRunnerScreen(
                     }
                     if (submitted && q.explanation.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text("التفسير: ${q.explanation}", style = MaterialTheme.typography.bodySmall, color = QimmaElectric)
+                        Text("التفسير: ${q.explanation}", style = MaterialTheme.typography.bodySmall, color = accentTextColor())
                     }
                 }
             }
@@ -534,8 +672,8 @@ private fun CompetitionRunnerScreen(
 private fun CompetitionRankRow(rank: Int, item: CompetitionRanking, isMe: Boolean) {
     val badgeColor = when (rank) {
         1 -> QimmaGold
-        2 -> Color(0xFFCBD5E1)
-        3 -> Color(0xFFCD7F32)
+        2 -> AccentSilver
+        3 -> AccentBronze
         else -> QimmaElectric
     }
     AlQimmaCard(
@@ -560,6 +698,7 @@ private fun CompetitionRankRow(rank: Int, item: CompetitionRanking, isMe: Boolea
                 Text(
                     if (isMe) "${item.displayName} (أنت)" else item.displayName,
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

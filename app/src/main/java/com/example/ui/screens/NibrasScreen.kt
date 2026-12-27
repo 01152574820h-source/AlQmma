@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,12 +26,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Quiz
@@ -45,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -74,11 +83,13 @@ import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaGradientButton
+import com.example.ui.components.accentTextColor
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,17 +107,31 @@ fun NibrasScreen(
     val planState by aiViewModel.studyPlanState.collectAsState()
 
     var input by remember { mutableStateOf("") }
-    var activeToolSheet by remember { mutableStateOf<String?>(null) } // "quiz", "cards", "plan"
+    var activeToolSheet by remember { mutableStateOf<String?>(null) }
     var toolSubject by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
     var toolTopic by remember { mutableStateOf("") }
     var quizCount by remember { mutableIntStateOf(5) }
     var quizDiff by remember { mutableStateOf("متوسط") }
     var planHours by remember { mutableIntStateOf(4) }
+    var copiedMsgId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    LaunchedEffect(copiedMsgId) {
+        if (copiedMsgId != null) {
+            delay(1800L)
+            copiedMsgId = null
+        }
+    }
 
     val gradeLabel = profile?.gradeEnum?.labelAr ?: "الثالث الثانوي"
     val trackLabel = profile?.trackEnum?.labelAr ?: "علمي علوم"
 
-    // Zero-permission Android Photo Picker for homework photo Q&A
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -138,19 +163,33 @@ fun NibrasScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    AlQimmaDrawableImage(
-                        resId = R.drawable.img_nibras_ai_1798324065257,
-                        contentDescription = "نِبراس المساعد الذكي",
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape),
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.6f)),
+                    ) {
+                        AlQimmaDrawableImage(
+                            resId = R.drawable.img_nibras_ai_1798324065257,
+                            contentDescription = "نِبراس المساعد الذكي",
+                            modifier = Modifier.size(44.dp),
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("نِبراس الذكي", style = MaterialTheme.typography.titleLarge)
+                        Text("نِبراس الذكي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
                             "معلمك الفوري لـ $gradeLabel • حل بالصورة والشرح",
                             style = MaterialTheme.typography.labelSmall,
                             color = QimmaGold,
+                        )
+                    }
+                    IconButton(
+                        onClick = { aiViewModel.clearChat() },
+                        enabled = !isSending && messages.size > 1,
+                        modifier = Modifier.testTag("nibras_clear_chat_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteSweep,
+                            contentDescription = "مسح المحادثة",
+                            tint = if (messages.size > 1) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outlineVariant,
                         )
                     }
                 }
@@ -162,7 +201,7 @@ fun NibrasScreen(
                         }
                     }
                     item {
-                        NibrasToolChip("بطاقات مراجعة", Icons.Rounded.Style, QimmaElectric, "nibras_cards_button") {
+                        NibrasToolChip("بطاقات مراجعة", Icons.Rounded.Style, accentTextColor(), "nibras_cards_button") {
                             activeToolSheet = "cards"
                         }
                     }
@@ -193,7 +232,7 @@ fun NibrasScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = QimmaElectric, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accentTextColor(), modifier = Modifier.size(15.dp))
                         Text(prompt, style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -202,17 +241,30 @@ fun NibrasScreen(
 
         // Chat list
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(messages, key = { it.id }) { msg ->
+                val isCopied = copiedMsgId == msg.id
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = if (msg.fromUser) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.Bottom,
                 ) {
+                    if (!msg.fromUser) {
+                        AlQimmaDrawableImage(
+                            resId = R.drawable.img_nibras_ai_1798324065257,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Surface(
                         shape = RoundedCornerShape(
                             topStart = 18.dp,
@@ -222,7 +274,7 @@ fun NibrasScreen(
                         ),
                         color = if (msg.fromUser) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainer,
                         border = if (msg.fromUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(0.86f),
+                        modifier = Modifier.fillMaxWidth(if (msg.fromUser) 0.82f else 0.86f),
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             if (msg.imageAttached) {
@@ -239,6 +291,37 @@ fun NibrasScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (msg.fromUser) Color.White else MaterialTheme.colorScheme.onSurface,
                             )
+                            if (!msg.fromUser && msg.text.length > 10) {
+                                Spacer(Modifier.height(8.dp))
+                                Surface(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("nibras_reply", msg.text))
+                                        copiedMsgId = msg.id
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                            contentDescription = "نسخ الرد",
+                                            tint = if (isCopied) StatusSuccessDark else accentTextColor(),
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = if (isCopied) "تم النسخ" else "نسخ",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isCopied) StatusSuccessDark else accentTextColor(),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -271,7 +354,7 @@ fun NibrasScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Text(errorMsg.orEmpty(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             TextButton(onClick = { aiViewModel.clearError() }) { Text("إغلاق") }
                         }
                     }
@@ -330,7 +413,7 @@ fun NibrasScreen(
                     Icon(
                         Icons.AutoMirrored.Rounded.Send,
                         contentDescription = "إرسال",
-                        tint = Color.White,
+                        tint = if (input.isNotBlank() && !isSending) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -351,7 +434,7 @@ fun NibrasScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Text("مولّد الاختبار الذكي", style = MaterialTheme.typography.titleLarge)
+                    Text("مولّد الاختبار الذكي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("اختر المادة، عدد الأسئلة، ومستوى الصعوبة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when (val qs = quizState) {
@@ -426,7 +509,7 @@ fun NibrasScreen(
                             AlQimmaBadge(text = qs.title, containerColor = QimmaGold.copy(0.2f), contentColor = QimmaGold)
                             qs.questions.forEachIndexed { idx, q ->
                                 AlQimmaCard {
-                                    Text("${idx + 1}. ${q.text}", style = MaterialTheme.typography.titleSmall)
+                                    Text("${idx + 1}. ${q.text}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.height(8.dp))
                                     q.options.forEachIndexed { oIdx, opt ->
                                         val picked = chosen[idx]
@@ -452,7 +535,7 @@ fun NibrasScreen(
                                     }
                                     if (chosen[idx] != null && q.explanation.isNotBlank()) {
                                         Spacer(Modifier.height(6.dp))
-                                        Text("الشرح: ${q.explanation}", style = MaterialTheme.typography.labelSmall, color = QimmaElectric)
+                                        Text("الشرح: ${q.explanation}", style = MaterialTheme.typography.labelSmall, color = accentTextColor())
                                     }
                                 }
                             }
@@ -483,7 +566,7 @@ fun NibrasScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Text("بطاقات المراجعة الذكية", style = MaterialTheme.typography.titleLarge)
+                    Text("بطاقات المراجعة الذكية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("اضغط على أي بطاقة لقلبها ورؤية الإجابة فوراً!", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when (val cs = flashcardsState) {
@@ -555,7 +638,7 @@ fun NibrasScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Text("مولّد خطة المذاكرة الذكية", style = MaterialTheme.typography.titleLarge)
+                    Text("مولّد خطة المذاكرة الذكية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("نِبراس يبني جدولك ويضيفه مباشرة لقائمة مهامك.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when (val ps = planState) {
@@ -596,7 +679,7 @@ fun NibrasScreen(
                     }
                     is NibrasStudyPlanState.Loading -> item { AiLoadingRow("نِبراس ينظم خطة مذاكرتك...") }
                     is NibrasStudyPlanState.Ready -> {
-                        item { Text(ps.summary, style = MaterialTheme.typography.bodyMedium, color = QimmaElectric) }
+                        item { Text(ps.summary, style = MaterialTheme.typography.bodyMedium, color = accentTextColor()) }
                         items(ps.tasks) { t ->
                             AlQimmaCard(contentPadding = PaddingValues(12.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -631,7 +714,7 @@ fun NibrasScreen(
 @Composable
 private fun NibrasToolChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     accent: Color,
     tag: String,
     onClick: () -> Unit,
@@ -677,7 +760,7 @@ private fun FlipFlashcard(front: String, back: String) {
     Surface(
         onClick = { flipped = !flipped },
         shape = RoundedCornerShape(18.dp),
-        color = if (flipped) QimmaPrimary.copy(0.22f) else MaterialTheme.colorScheme.surfaceContainer,
+        color = if (flipped) QimmaPrimary.copy(0.18f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, if (flipped) QimmaGold else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
@@ -690,11 +773,11 @@ private fun FlipFlashcard(front: String, back: String) {
             verticalArrangement = Arrangement.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.Flip, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (flipped) QimmaGold else QimmaElectric)
+                Icon(Icons.Rounded.Flip, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (flipped) QimmaGold else accentTextColor())
                 Text(
                     if (flipped) "الإجابة (اضغط للسؤال)" else "السؤال (اضغط لقلب البطاقة)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (flipped) QimmaGold else QimmaElectric,
+                    color = if (flipped) QimmaGold else accentTextColor(),
                 )
             }
             Spacer(Modifier.height(8.dp))

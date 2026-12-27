@@ -1,40 +1,64 @@
 package com.example.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -42,12 +66,24 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.ui.theme.AccentGoldDeep
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.QimmaPrimaryDeep
+import com.example.ui.theme.StatusDangerDark
+import com.example.ui.theme.StatusSuccessDark
+
+@Composable
+fun isDarkSurface(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+@Composable
+fun accentTextColor(darkAccent: Color = QimmaElectric, lightAccent: Color = QimmaPrimary): Color =
+    if (isDarkSurface()) darkAccent else lightAccent
 
 @Composable
 fun AlQimmaDrawableImage(
@@ -67,6 +103,219 @@ fun AlQimmaDrawableImage(
     )
 }
 
+/**
+ * Subtle ambient radial glow backdrop using Compose Canvas (works cleanly in both Dark & Light modes).
+ */
+@Composable
+fun AlQimmaAmbientBackground(
+    modifier: Modifier = Modifier,
+    primaryGlow: Color = QimmaPrimary,
+    secondaryGlow: Color = QimmaGold,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val isDark = isDarkSurface()
+    val alphaTop = if (isDark) 0.22f else 0.08f
+    val alphaBottom = if (isDark) 0.14f else 0.06f
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(primaryGlow.copy(alpha = alphaTop), Color.Transparent),
+                    center = Offset(size.width * 0.85f, size.height * 0.08f),
+                    radius = size.width * 0.85f,
+                ),
+                center = Offset(size.width * 0.85f, size.height * 0.08f),
+                radius = size.width * 0.85f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(secondaryGlow.copy(alpha = alphaBottom), Color.Transparent),
+                    center = Offset(size.width * 0.12f, size.height * 0.35f),
+                    radius = size.width * 0.7f,
+                ),
+                center = Offset(size.width * 0.12f, size.height * 0.35f),
+                radius = size.width * 0.7f,
+            )
+        }
+        content()
+    }
+}
+
+/**
+ * Animated circular XP / Level progress ring drawn via Canvas.
+ */
+@Composable
+fun AlQimmaXpRing(
+    level: Int,
+    progress: Float,
+    modifier: Modifier = Modifier,
+    ringSize: Dp = 74.dp,
+    strokeWidth: Dp = 6.dp,
+    trackColor: Color = Color.White.copy(alpha = 0.18f),
+    startColor: Color = QimmaGold,
+    endColor: Color = QimmaElectric,
+    labelColor: Color = Color.White,
+    subLabelColor: Color = Color.White.copy(alpha = 0.78f),
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 750),
+        label = "xp_ring_progress",
+    )
+
+    Box(
+        modifier = modifier.size(ringSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = strokeWidth.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+                brush = Brush.sweepGradient(listOf(startColor, endColor, startColor)),
+                startAngle = -90f,
+                sweepAngle = (animatedProgress * 360f).coerceAtLeast(8f),
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "LVL",
+                style = MaterialTheme.typography.labelSmall,
+                color = subLabelColor,
+            )
+            Text(
+                text = "$level",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = labelColor,
+            )
+        }
+    }
+}
+
+@Composable
+fun AlQimmaSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = accentTextColor(),
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "مسح البحث",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            focusedBorderColor = QimmaPrimary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp),
+    )
+}
+
+/**
+ * Reusable question palette strip so students can see answered/unanswered/correct/wrong
+ * questions and jump to any question number in Exams and Competitions.
+ */
+@Composable
+fun AlQimmaQuestionJumpStrip(
+    totalCount: Int,
+    answeredIndices: Set<Int>,
+    correctIndices: Set<Int> = emptySet(),
+    wrongIndices: Set<Int> = emptySet(),
+    submitted: Boolean = false,
+    onJumpToQuestion: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (totalCount <= 1) return
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items((0 until totalCount).toList()) { idx ->
+            val bg = when {
+                submitted && idx in correctIndices -> StatusSuccessDark.copy(alpha = 0.22f)
+                submitted && idx in wrongIndices -> StatusDangerDark.copy(alpha = 0.22f)
+                idx in answeredIndices -> QimmaPrimary.copy(alpha = 0.24f)
+                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            }
+            val border = when {
+                submitted && idx in correctIndices -> StatusSuccessDark
+                submitted && idx in wrongIndices -> StatusDangerDark
+                idx in answeredIndices -> QimmaPrimary
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+            val textCol = when {
+                submitted && idx in correctIndices -> StatusSuccessDark
+                submitted && idx in wrongIndices -> StatusDangerDark
+                idx in answeredIndices -> accentTextColor()
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Surface(
+                onClick = { onJumpToQuestion(idx) },
+                shape = RoundedCornerShape(12.dp),
+                color = bg,
+                border = BorderStroke(1.dp, border),
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "${idx + 1}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = textCol,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun AlQimmaGradientButton(
     text: String,
@@ -76,21 +325,44 @@ fun AlQimmaGradientButton(
     enabled: Boolean = true,
     goldAccent: Boolean = false,
 ) {
-    val brush = if (goldAccent) {
-        Brush.horizontalGradient(listOf(QimmaGold, Color(0xFFE6A92E)))
-    } else {
-        Brush.horizontalGradient(listOf(QimmaPrimary, QimmaPrimaryDeep))
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "btn_scale",
+    )
+
+    val brush = when {
+        !enabled -> Brush.horizontalGradient(
+            listOf(
+                MaterialTheme.colorScheme.surfaceContainerHighest,
+                MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
+        )
+        goldAccent -> Brush.horizontalGradient(listOf(QimmaGold, AccentGoldDeep))
+        else -> Brush.horizontalGradient(listOf(QimmaPrimary, QimmaPrimaryDeep))
     }
-    val contentColor = if (goldAccent) Color(0xFF080B1E) else Color.White
+    val contentColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        goldAccent -> NavyDeep
+        else -> Color.White
+    }
 
     Surface(
         modifier = modifier
+            .scale(scale)
             .heightIn(min = 50.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (enabled) brush else Brush.horizontalGradient(listOf(Color.Gray.copy(0.35f), Color.Gray.copy(0.35f))))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clip(RoundedCornerShape(15.dp))
+            .background(brush)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(color = contentColor),
+                onClick = onClick,
+            ),
         color = Color.Transparent,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(15.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -110,6 +382,7 @@ fun AlQimmaGradientButton(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 color = contentColor,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -126,12 +399,24 @@ fun AlQimmaCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(20.dp)
     if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val pressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed) 0.985f else 1f,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            label = "card_scale",
+        )
         Surface(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .scale(scale),
             onClick = onClick,
-            shape = RoundedCornerShape(18.dp),
+            interactionSource = interactionSource,
+            shape = shape,
             color = containerColor,
+            tonalElevation = if (isDarkSurface()) 1.dp else 2.dp,
             border = BorderStroke(1.dp, borderColor),
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -139,8 +424,9 @@ fun AlQimmaCard(
     } else {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = shape,
             color = containerColor,
+            tonalElevation = if (isDarkSurface()) 1.dp else 1.dp,
             border = BorderStroke(1.dp, borderColor),
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -199,7 +485,7 @@ fun AlQimmaStatTile(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -219,6 +505,7 @@ fun AlQimmaStatTile(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
@@ -244,7 +531,7 @@ fun AlQimmaSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -252,6 +539,7 @@ fun AlQimmaSectionHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -265,18 +553,19 @@ fun AlQimmaSectionHeader(
         if (actionLabel != null && onAction != null) {
             Surface(
                 onClick = onAction,
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp),
                 ) {
                     Text(
                         text = actionLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = QimmaElectric,
+                        fontWeight = FontWeight.Bold,
+                        color = accentTextColor(),
                     )
                 }
             }
@@ -322,7 +611,7 @@ fun AlQimmaEmptyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(58.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
@@ -330,7 +619,7 @@ fun AlQimmaEmptyState(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = QimmaElectric,
+                    tint = accentTextColor(),
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -338,6 +627,7 @@ fun AlQimmaEmptyState(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(6.dp))

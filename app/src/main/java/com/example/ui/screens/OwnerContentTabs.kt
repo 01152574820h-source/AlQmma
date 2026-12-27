@@ -149,8 +149,7 @@ fun OwnerContentTab(
         )
     }
 
-    if (editingExam != null) {
-        val ex = editingExam!!
+    editingExam?.let { ex ->
         MultiQuestionExamDialog(
             dialogTitle = "تعديل الامتحان",
             initialTitle = ex.title,
@@ -318,8 +317,7 @@ fun OwnerUsersTab(
         }
     }
 
-    if (editingUser != null) {
-        val u = editingUser!!
+    editingUser?.let { u ->
         var tier by remember { mutableStateOf(u.planEnum) }
         var role by remember { mutableStateOf(u.roleEnum) }
         var status by remember { mutableStateOf(u.accountStatus) }

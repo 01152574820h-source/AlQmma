@@ -1,45 +1,68 @@
 package com.example
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HeadsetMic
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -54,10 +77,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -75,6 +105,8 @@ import com.example.data.Exam
 import com.example.data.Lesson
 import com.example.data.NibrasAiViewModel
 import com.example.data.UserRole
+import com.example.ui.components.AlQimmaDrawableImage
+import com.example.ui.components.accentTextColor
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CommunitiesScreen
@@ -88,35 +120,47 @@ import com.example.ui.screens.RedeemCodeDialog
 import com.example.ui.screens.StudyToolsScreen
 import com.example.ui.screens.SupportHubScreen
 import com.example.ui.theme.AlQimmaTheme
+import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.viewmodel.MainViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
-private data class NavTab(
+// Floating bottom bar order (RTL):
+// Start (Right) -> Competitions | Videos | [HOME center elevated] | Communities | Nibras -> End (Left)
+private const val TAB_HOME = 0
+private const val TAB_VIDEOS = 1
+private const val TAB_NIBRAS = 2
+private const val TAB_COMMUNITIES = 3
+private const val TAB_ACCOUNT = 4
+
+private data class FloatingNavItem(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val tag: String,
+    val isCompetitions: Boolean = false,
+    val tabIndex: Int = TAB_HOME,
 )
 
-private val NAV_TABS = listOf(
-    NavTab("الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
-    NavTab("التعلم", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook, "nav_learn"),
-    NavTab("نِبراس", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_nibras"),
-    NavTab("المجتمع", Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_communities"),
-    NavTab("حسابي", Icons.Rounded.Person, Icons.Outlined.Person, "nav_account"),
+private val SIDE_NAV_ITEMS = listOf(
+    FloatingNavItem("المسابقات", Icons.Rounded.EmojiEvents, Icons.Outlined.EmojiEvents, "nav_competitions", isCompetitions = true),
+    FloatingNavItem("الفيديوهات", Icons.Rounded.PlayCircle, Icons.Outlined.PlayCircle, "nav_learn", tabIndex = TAB_VIDEOS),
+    FloatingNavItem("المجتمع", Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_communities", tabIndex = TAB_COMMUNITIES),
+    FloatingNavItem("نِبراس", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_nibras", tabIndex = TAB_NIBRAS),
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1: Configure Firebase App Check with launch intent BEFORE setContent or any Firebase calls
-        configureAppCheck(this, intent)
+        // STEP 1: Safely configure Firebase App Check with launch intent BEFORE setContent
+        runCatching { configureAppCheck(this, intent) }
 
         enableEdgeToEdge()
 
@@ -141,22 +185,49 @@ private fun AlQimmaAppRoot(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember { CredentialManager.create(context) }
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
-    DisposableEffect(Unit) {
+    var lastCrashReport by remember { mutableStateOf(runCatching { AlQimmaApplication.consumeLastCrash(context) }.getOrNull()) }
+    var initAttempt by remember { mutableIntStateOf(0) }
+
+    val firebaseAuth = remember(initAttempt) {
+        runCatching {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                FirebaseApp.initializeApp(context)
+            }
+            Firebase.auth
+        }.getOrNull()
+    }
+
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
+
+    if (firebaseAuth == null) {
+        StartupRecoveryScreen(
+            errorMessage = AlQimmaApplication.getStartupError(context)
+                ?: "تعذر تهيئة خدمات المنصة على هذا الجهاز. تأكد من الاتصال بالإنترنت وتحديث خدمات Google Play.",
+            onRetry = { initAttempt += 1 },
+        )
+        return
+    }
+
+    var currentUser by remember(firebaseAuth) {
+        mutableStateOf(runCatching { firebaseAuth.currentUser }.getOrNull())
+    }
+
+    DisposableEffect(firebaseAuth) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        firebaseAuth.addAuthStateListener(listener)
+        onDispose { runCatching { firebaseAuth.removeAuthStateListener(listener) } }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(firebaseAuth) {
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+            onAuthSuccess = { currentUser = runCatching { firebaseAuth.currentUser }.getOrNull() },
             onUnauthenticated = {},
             scope = scope,
         )
@@ -164,7 +235,7 @@ private fun AlQimmaAppRoot(
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(onAuthSuccess = { currentUser = runCatching { firebaseAuth.currentUser }.getOrNull() })
     } else {
         key(user.uid) {
             AuthenticatedShell(
@@ -180,6 +251,113 @@ private fun AlQimmaAppRoot(
             )
         }
     }
+
+    lastCrashReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = { lastCrashReport = null },
+            title = { Text("تقرير تعثّر سابق للتطبيق") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "تم حفظ سبب التوقف الأخير لمساعدتك في إصلاحه:",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(
+                            text = report.take(600),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("AlQimmaCrash", report))
+                        lastCrashReport = null
+                    }
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("نسخ وإغلاق")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { lastCrashReport = null }) { Text("إغلاق") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun StartupRecoveryScreen(
+    errorMessage: String,
+    onRetry: () -> Unit,
+) {
+    val context = LocalContext.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(44.dp),
+                )
+                Text(
+                    text = "تعذّر تشغيل خدمات القمة",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onRetry,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("إعادة المحاولة")
+                    }
+                    TextButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("AlQimmaError", errorMessage))
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("نسخ التفاصيل")
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -191,7 +369,17 @@ private fun AuthenticatedShell(
     onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
-    val repository = remember(uid) { AlQimmaRepository(context.applicationContext) }
+    val repository = remember(uid) {
+        runCatching { AlQimmaRepository(context.applicationContext) }.getOrNull()
+    }
+    if (repository == null) {
+        StartupRecoveryScreen(
+            errorMessage = "تعذر الاتصال بقاعدة البيانات المحلية/السحابية.",
+            onRetry = onSignOut,
+        )
+        return
+    }
+
     val vm: MainViewModel = viewModel(
         key = uid,
         factory = viewModelFactory {
@@ -237,7 +425,7 @@ private fun AuthenticatedShell(
         }
     }
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
     var showOwnerDashboard by rememberSaveable { mutableStateOf(false) }
     var showCompetitions by rememberSaveable { mutableStateOf(false) }
     var toolsInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -256,6 +444,23 @@ private fun AuthenticatedShell(
     val showOwnerOverlay = showOwnerDashboard && isAdmin
     val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode
 
+    // Return to Home on back press when viewing Account tab
+    BackHandler(enabled = !hasOverlay && selectedTab == TAB_ACCOUNT) {
+        selectedTab = TAB_HOME
+    }
+
+    val handleNavSelect: (FloatingNavItem) -> Unit = { item ->
+        if (item.isCompetitions) {
+            showCompetitions = true
+        } else {
+            showCompetitions = false
+            toolsInitialTab = null
+            supportInitialTab = null
+            showParentMode = false
+            selectedTab = item.tabIndex
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 700.dp
 
@@ -263,34 +468,6 @@ private fun AuthenticatedShell(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                if (!useRail && !hasOverlay) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
-                    ) {
-                        NAV_TABS.forEachIndexed { idx, tab ->
-                            val selected = selectedTab == idx
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { selectedTab = idx },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label,
-                                    )
-                                },
-                                label = { Text(tab.label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = QimmaPrimary,
-                                    selectedTextColor = QimmaPrimary,
-                                ),
-                                modifier = Modifier.testTag(tab.tag),
-                            )
-                        }
-                    }
-                }
-            },
         ) { innerPadding ->
             if (showOwnerOverlay) {
                 Surface(
@@ -386,126 +563,162 @@ private fun AuthenticatedShell(
                     )
                 }
             } else {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
-                    if (useRail) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.statusBarsPadding(),
-                            header = {
-                                if (isAdmin && !previewAsStudent) {
-                                    IconButton(onClick = { showOwnerDashboard = true }) {
-                                        Icon(Icons.Rounded.AdminPanelSettings, contentDescription = "لوحة المالك", tint = QimmaGold, modifier = Modifier.size(26.dp))
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (useRail) {
+                            FloatingTabletRail(
+                                selectedTab = selectedTab,
+                                showCompetitions = showCompetitions,
+                                isAdmin = isAdmin && !previewAsStudent,
+                                onHomeClick = { selectedTab = TAB_HOME },
+                                onSelectItem = handleNavSelect,
+                                onOpenOwner = { showOwnerDashboard = true },
+                                modifier = Modifier
+                                    .statusBarsPadding()
+                                    .padding(vertical = 14.dp, horizontal = 10.dp),
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            // Top Floating Pill Bar (matches user screenshot aesthetic with Al-Qimma brand)
+                            FloatingTopPillBar(
+                                isAccountSelected = selectedTab == TAB_ACCOUNT,
+                                isAdmin = isAdmin && !previewAsStudent,
+                                onOpenSupport = { supportInitialTab = 1 },
+                                onOpenTimer = { toolsInitialTab = 2 },
+                                onOpenAccount = { selectedTab = TAB_ACCOUNT },
+                                onOpenOwner = { showOwnerDashboard = true },
+                                onLogoClick = { selectedTab = TAB_HOME },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(
+                                        bottom = if (!useRail && (selectedTab == TAB_NIBRAS || selectedTab == TAB_COMMUNITIES || selectedTab == TAB_ACCOUNT)) {
+                                            96.dp
+                                        } else 0.dp
+                                    ),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                Crossfade(
+                                    targetState = selectedTab,
+                                    animationSpec = tween(durationMillis = 200),
+                                    label = "main_tab_transition",
+                                ) { tab ->
+                                    when (tab) {
+                                        TAB_HOME -> HomeScreen(
+                                            profile = profile,
+                                            isAdmin = isAdmin,
+                                            previewAsStudent = previewAsStudent,
+                                            lessonsState = lessonsState,
+                                            examsState = examsState,
+                                            announcementsState = announcementsState,
+                                            tasksState = tasksState,
+                                            attemptsState = attemptsState,
+                                            onOpenLearn = { selectedTab = TAB_VIDEOS },
+                                            onOpenNibras = { selectedTab = TAB_NIBRAS },
+                                            onOpenCommunities = { selectedTab = TAB_COMMUNITIES },
+                                            onOpenRedeemCode = { showRedeemDialog = true },
+                                            onOpenOwnerDashboard = { showOwnerDashboard = true },
+                                            onOpenCompetitions = { showCompetitions = true },
+                                            onOpenTools = { t -> toolsInitialTab = t },
+                                            onOpenSupport = { t -> supportInitialTab = t },
+                                            onOpenParentMode = { showParentMode = true },
+                                            onOpenAchievements = { selectedTab = TAB_ACCOUNT },
+                                            onStartExam = { exam ->
+                                                activeExam = exam
+                                                selectedTab = TAB_VIDEOS
+                                            },
+                                            onOpenLesson = { lesson ->
+                                                activeLesson = lesson
+                                                selectedTab = TAB_VIDEOS
+                                            },
+                                        )
+
+                                        TAB_VIDEOS -> LearnScreen(
+                                            profile = profile,
+                                            lessonsState = lessonsState,
+                                            examsState = examsState,
+                                            attemptsState = attemptsState,
+                                            activeExam = activeExam,
+                                            activeLesson = activeLesson,
+                                            onSelectExam = { activeExam = it },
+                                            onSelectLesson = { activeLesson = it },
+                                            onMarkLessonDone = { vm.markLessonDone(it) },
+                                            onSubmitExam = { exam, score, total, cb -> vm.submitExam(exam, score, total, cb) },
+                                            onOpenRedeemCode = { showRedeemDialog = true },
+                                        )
+
+                                        TAB_NIBRAS -> NibrasScreen(
+                                            profile = profile,
+                                            aiViewModel = aiVm,
+                                            onApplyAiStudyPlan = { tasks, done -> vm.applyAiStudyPlan(tasks, done) },
+                                        )
+
+                                        TAB_COMMUNITIES -> CommunitiesScreen(
+                                            profile = profile,
+                                            isAdmin = isAdmin && !previewAsStudent,
+                                            communitiesState = communitiesState,
+                                            activeCommunity = activeCommunity,
+                                            messagesState = messagesState,
+                                            onOpenCommunity = openCommunity,
+                                            onJoinCommunity = { vm.joinCommunity(it) },
+                                            onSendMessage = { comm, body ->
+                                                vm.sendCommunityMessage(
+                                                    community = comm,
+                                                    authorName = profile?.displayName ?: displayName,
+                                                    authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
+                                                    body = body,
+                                                )
+                                            },
+                                            onOpenRedeemCode = { showRedeemDialog = true },
+                                        )
+
+                                        TAB_ACCOUNT -> AccountScreen(
+                                            profile = profile,
+                                            isAdmin = isAdmin,
+                                            previewAsStudent = previewAsStudent,
+                                            darkTheme = darkTheme,
+                                            tasksState = tasksState,
+                                            attemptsState = attemptsState,
+                                            leaderboardState = leaderboardState,
+                                            onToggleTheme = onToggleTheme,
+                                            onTogglePreviewAsStudent = vm::togglePreviewAsStudent,
+                                            onUpdateProfile = vm::updateOwnProfile,
+                                            onOpenRedeemCode = { showRedeemDialog = true },
+                                            onOpenOwnerDashboard = { showOwnerDashboard = true },
+                                            onOpenParentMode = { showParentMode = true },
+                                            onOpenSupport = { supportInitialTab = 0 },
+                                            onAddTask = vm::addStudyTask,
+                                            onToggleTask = vm::toggleStudyTask,
+                                            onDeleteTask = vm::deleteStudyTask,
+                                            onSignOut = onSignOut,
+                                        )
                                     }
                                 }
-                            },
-                        ) {
-                            NAV_TABS.forEachIndexed { idx, tab ->
-                                val selected = selectedTab == idx
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { selectedTab = idx },
-                                    icon = { Icon(if (selected) tab.selectedIcon else tab.unselectedIcon, contentDescription = tab.label) },
-                                    label = { Text(tab.label, maxLines = 1) },
-                                    modifier = Modifier.testTag(tab.tag),
-                                )
                             }
                         }
                     }
 
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        when (selectedTab) {
-                            0 -> HomeScreen(
-                                profile = profile,
-                                isAdmin = isAdmin,
-                                previewAsStudent = previewAsStudent,
-                                lessonsState = lessonsState,
-                                examsState = examsState,
-                                announcementsState = announcementsState,
-                                onOpenLearn = { selectedTab = 1 },
-                                onOpenNibras = { selectedTab = 2 },
-                                onOpenCommunities = { selectedTab = 3 },
-                                onOpenRedeemCode = { showRedeemDialog = true },
-                                onOpenOwnerDashboard = { showOwnerDashboard = true },
-                                onOpenCompetitions = { showCompetitions = true },
-                                onOpenTools = { tab -> toolsInitialTab = tab },
-                                onOpenSupport = { tab -> supportInitialTab = tab },
-                                onOpenParentMode = { showParentMode = true },
-                                onStartExam = { exam ->
-                                    activeExam = exam
-                                    selectedTab = 1
-                                },
-                                onOpenLesson = { lesson ->
-                                    activeLesson = lesson
-                                    selectedTab = 1
-                                },
-                            )
-
-                            1 -> LearnScreen(
-                                profile = profile,
-                                lessonsState = lessonsState,
-                                examsState = examsState,
-                                attemptsState = attemptsState,
-                                activeExam = activeExam,
-                                activeLesson = activeLesson,
-                                onSelectExam = { activeExam = it },
-                                onSelectLesson = { activeLesson = it },
-                                onMarkLessonDone = { vm.markLessonDone(it) },
-                                onSubmitExam = { exam, score, total, cb -> vm.submitExam(exam, score, total, cb) },
-                                onOpenRedeemCode = { showRedeemDialog = true },
-                            )
-
-                            2 -> NibrasScreen(
-                                profile = profile,
-                                aiViewModel = aiVm,
-                                onApplyAiStudyPlan = { tasks, done -> vm.applyAiStudyPlan(tasks, done) },
-                            )
-
-                            3 -> CommunitiesScreen(
-                                profile = profile,
-                                isAdmin = isAdmin && !previewAsStudent,
-                                communitiesState = communitiesState,
-                                activeCommunity = activeCommunity,
-                                messagesState = messagesState,
-                                onOpenCommunity = openCommunity,
-                                onJoinCommunity = { vm.joinCommunity(it) },
-                                onSendMessage = { comm, body ->
-                                    vm.sendCommunityMessage(
-                                        community = comm,
-                                        authorName = profile?.displayName ?: displayName,
-                                        authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
-                                        body = body,
-                                    )
-                                },
-                                onOpenRedeemCode = { showRedeemDialog = true },
-                            )
-
-                            4 -> AccountScreen(
-                                profile = profile,
-                                isAdmin = isAdmin,
-                                previewAsStudent = previewAsStudent,
-                                darkTheme = darkTheme,
-                                tasksState = tasksState,
-                                leaderboardState = leaderboardState,
-                                onToggleTheme = onToggleTheme,
-                                onTogglePreviewAsStudent = vm::togglePreviewAsStudent,
-                                onUpdateProfile = vm::updateOwnProfile,
-                                onOpenRedeemCode = { showRedeemDialog = true },
-                                onOpenOwnerDashboard = { showOwnerDashboard = true },
-                                onOpenParentMode = { showParentMode = true },
-                                onOpenSupport = { supportInitialTab = 0 },
-                                onAddTask = vm::addStudyTask,
-                                onToggleTask = vm::toggleStudyTask,
-                                onDeleteTask = vm::deleteStudyTask,
-                                onSignOut = onSignOut,
-                            )
-                        }
+                    // Phone Floating Pill Bottom Bar with elevated glowing Home button
+                    if (!useRail && !hasOverlay) {
+                        FloatingBottomPillBar(
+                            selectedTab = selectedTab,
+                            showCompetitions = showCompetitions,
+                            onHomeClick = { selectedTab = TAB_HOME },
+                            onSelectItem = handleNavSelect,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
                     }
                 }
             }
@@ -519,5 +732,314 @@ private fun AuthenticatedShell(
                 vm.redeemCode(code, profile?.displayName ?: displayName)
             },
         )
+    }
+}
+
+@Composable
+private fun FloatingTopPillBar(
+    isAccountSelected: Boolean,
+    isAdmin: Boolean,
+    onOpenSupport: () -> Unit,
+    onOpenTimer: () -> Unit,
+    onOpenAccount: () -> Unit,
+    onOpenOwner: () -> Unit,
+    onLogoClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(100.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        tonalElevation = 2.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Support Pill Button
+            Surface(
+                onClick = onOpenSupport,
+                shape = RoundedCornerShape(100.dp),
+                color = QimmaPrimary.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accentTextColor().copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("top_support_button"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Rounded.HeadsetMic, contentDescription = "الدعم", tint = accentTextColor(), modifier = Modifier.size(18.dp))
+                    Text("الدعم", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accentTextColor())
+                }
+            }
+
+            // Center Brand Logo
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onLogoClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.55f)),
+                ) {
+                    AlQimmaDrawableImage(
+                        resId = R.drawable.ic_alqimma_logo,
+                        contentDescription = "شعار القمة",
+                        modifier = Modifier
+                            .size(32.dp)
+                            .padding(2.dp),
+                    )
+                }
+                Text(
+                    text = "القمة",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            // Timer + Optional Owner + Account
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onOpenTimer,
+                    modifier = Modifier.testTag("top_timer_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = "مؤقت التركيز",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (isAdmin) {
+                    IconButton(
+                        onClick = onOpenOwner,
+                        modifier = Modifier.testTag("top_owner_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AdminPanelSettings,
+                            contentDescription = "لوحة المالك",
+                            tint = QimmaGold,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onOpenAccount,
+                    modifier = Modifier.testTag("nav_account"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = "حسابي",
+                        tint = if (isAccountSelected) QimmaPrimary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingBottomPillBar(
+    selectedTab: Int,
+    showCompetitions: Boolean,
+    onHomeClick: () -> Unit,
+    onSelectItem: (FloatingNavItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.97f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(66.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                // Start 2 items: Competitions, Videos
+                SIDE_NAV_ITEMS.take(2).forEach { item ->
+                    val active = if (item.isCompetitions) showCompetitions else (!showCompetitions && selectedTab == item.tabIndex)
+                    FloatingNavTabButton(
+                        item = item,
+                        selected = active,
+                        onClick = { onSelectItem(item) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                // Space for center elevated Home button
+                Spacer(modifier = Modifier.width(64.dp))
+
+                // End 2 items: Communities, Nibras
+                SIDE_NAV_ITEMS.drop(2).forEach { item ->
+                    val active = !showCompetitions && selectedTab == item.tabIndex
+                    FloatingNavTabButton(
+                        item = item,
+                        selected = active,
+                        onClick = { onSelectItem(item) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        // Elevated Circular Glowing Home Button
+        val homeActive = !showCompetitions && selectedTab == TAB_HOME
+        Box(
+            modifier = Modifier
+                .offset(y = (-16).dp)
+                .size(60.dp)
+                .shadow(elevation = if (homeActive) 12.dp else 6.dp, shape = CircleShape)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        if (homeActive) listOf(QimmaElectric, QimmaPrimary, QimmaPrimaryDeep)
+                        else listOf(QimmaPrimary, QimmaPrimaryDeep)
+                    )
+                )
+                .clickable(onClick = onHomeClick)
+                .testTag("nav_home"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (homeActive) Icons.Rounded.Home else Icons.Outlined.Home,
+                contentDescription = "الرئيسية",
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingNavTabButton(
+    item: FloatingNavItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val color = if (selected) accentTextColor() else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) QimmaPrimary.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp)
+            .testTag(item.tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+            contentDescription = item.label,
+            tint = color,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = item.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun FloatingTabletRail(
+    selectedTab: Int,
+    showCompetitions: Boolean,
+    isAdmin: Boolean,
+    onHomeClick: () -> Unit,
+    onSelectItem: (FloatingNavItem) -> Unit,
+    onOpenOwner: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .width(82.dp)
+            .fillMaxHeight(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 16.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val homeActive = !showCompetitions && selectedTab == TAB_HOME
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            if (homeActive) listOf(QimmaElectric, QimmaPrimary)
+                            else listOf(QimmaPrimary, QimmaPrimaryDeep)
+                        )
+                    )
+                    .clickable(onClick = onHomeClick)
+                    .testTag("nav_home"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Home,
+                    contentDescription = "الرئيسية",
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            SIDE_NAV_ITEMS.forEach { item ->
+                val active = if (item.isCompetitions) showCompetitions else (!showCompetitions && selectedTab == item.tabIndex)
+                FloatingNavTabButton(
+                    item = item,
+                    selected = active,
+                    onClick = { onSelectItem(item) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            if (isAdmin) {
+                IconButton(onClick = onOpenOwner) {
+                    Icon(
+                        Icons.Rounded.AdminPanelSettings,
+                        contentDescription = "لوحة المالك",
+                        tint = QimmaGold,
+                    )
+                }
+            }
+        }
     }
 }

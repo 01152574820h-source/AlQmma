@@ -45,3 +45,14 @@ val StatusWarningDark = Color(0xFFFBBF24)
 val StatusDanger = Color(0xFFE5484D)
 val StatusDangerDark = Color(0xFFFF6B6E)
 val StatusInfo = Color(0xFF3B82F6)
+
+// Additional UI accent tokens
+val AccentCyan = Color(0xFF38BDF8)
+val AccentCoral = Color(0xFFFF7A45)
+val AccentViolet = Color(0xFFA78BFA)
+val AccentGoldDeep = Color(0xFFE6A92E)
+val AccentSilver = Color(0xFFCBD5E1)
+val AccentBronze = Color(0xFFCD7F32)
+val AccentRose = Color(0xFFFB7185)
+val AccentEmerald = Color(0xFF34D399)
+

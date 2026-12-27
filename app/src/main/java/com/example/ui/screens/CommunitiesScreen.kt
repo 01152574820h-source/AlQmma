@@ -63,7 +63,9 @@ import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
-import com.example.ui.theme.QimmaElectric
+import com.example.ui.components.AlQimmaSearchBar
+import com.example.ui.components.accentTextColor
+import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 
@@ -93,7 +95,9 @@ fun CommunitiesScreen(
     }
 
     var tab by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
     val hasPro = profile?.hasProAccess == true
+    val q = searchQuery.trim()
 
     Column(modifier = Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surface) {
@@ -101,10 +105,18 @@ fun CommunitiesScreen(
                 Tab(
                     selected = tab == idx,
                     onClick = { tab = idx },
-                    text = { Text(label) },
+                    text = { Text(label, fontWeight = if (tab == idx) FontWeight.Bold else FontWeight.Normal) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
+        }
+
+        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            AlQimmaSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "ابحث عن مجموعة أو قناة مادة...",
+            )
         }
 
         when (communitiesState) {
@@ -112,17 +124,19 @@ fun CommunitiesScreen(
             is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(communitiesState.message) }
             is UiState.Success -> {
                 val filtered = communitiesState.data.filter {
-                    when (tab) {
+                    val tabOk = when (tab) {
                         1 -> it.typeEnum == CommunityType.GROUP
                         2 -> it.typeEnum == CommunityType.CHANNEL
                         else -> true
                     }
+                    val queryOk = q.isEmpty() || it.name.contains(q, true) || it.subject.contains(q, true) || it.description.contains(q, true)
+                    tabOk && queryOk
                 }
                 if (filtered.isEmpty()) {
                     Box(Modifier.padding(16.dp)) {
                         AlQimmaEmptyState(
-                            title = "لا توجد مجموعات أو قنوات بعد",
-                            message = "ينشئ المالك مجموعات المذاكرة وقنوات المراجعة من لوحة التحكم.",
+                            title = "لا توجد مجموعات أو قنوات مطابقة",
+                            message = "جرّب تغيير البحث أو انتظر إضافة مجموعات وقنوات جديدة من الإدارة.",
                             icon = Icons.Rounded.Groups,
                         )
                     }
@@ -133,7 +147,7 @@ fun CommunitiesScreen(
                     ) {
                         items(filtered, key = { it.id }) { comm ->
                             val isChannel = comm.typeEnum == CommunityType.CHANNEL
-                            val accent = if (isChannel) QimmaGold else Color(0xFF38BDF8)
+                            val accent = if (isChannel) QimmaGold else AccentCyan
                             val locked = comm.accessLevel == AccessLevel.PRO.name && !hasPro
                             AlQimmaCard(
                                 borderColor = accent.copy(alpha = 0.35f),
@@ -148,7 +162,7 @@ fun CommunitiesScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(48.dp)
+                                            .size(50.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(accent.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center,
@@ -179,7 +193,7 @@ fun CommunitiesScreen(
                                             }
                                         }
                                         Spacer(Modifier.height(6.dp))
-                                        Text(comm.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(comm.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             comm.description,
                                             style = MaterialTheme.typography.bodySmall,
@@ -191,7 +205,7 @@ fun CommunitiesScreen(
                                         Text(
                                             "${comm.memberCount} عضو • ${comm.gradeScopeEnum.labelAr}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = QimmaElectric,
+                                            color = accentTextColor(),
                                         )
                                     }
                                 }
@@ -233,7 +247,7 @@ private fun CommunityChatScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(community.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(community.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (isChannel) {
                             Icon(Icons.Rounded.Verified, contentDescription = "قناة رسمية", tint = QimmaGold, modifier = Modifier.size(16.dp))
                         }
@@ -303,9 +317,33 @@ private fun CommunityChatScreen(
                                     horizontalArrangement = if (isChannel) Arrangement.Center
                                     else if (isMine) Arrangement.End
                                     else Arrangement.Start,
+                                    verticalAlignment = Alignment.Bottom,
                                 ) {
+                                    if (!isChannel && !isMine) {
+                                        val avatarAccent = if (isAdminMsg) QimmaGold else AccentCyan
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(avatarAccent.copy(alpha = 0.2f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = msg.authorName.firstOrNull()?.toString() ?: "ط",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = avatarAccent,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                    }
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(
+                                            topStart = 16.dp,
+                                            topEnd = 16.dp,
+                                            bottomStart = if (isMine && !isChannel) 16.dp else 4.dp,
+                                            bottomEnd = if (isMine && !isChannel) 4.dp else 16.dp,
+                                        ),
                                         color = when {
                                             isAdminMsg -> QimmaGold.copy(0.14f)
                                             isMine -> QimmaPrimary
@@ -314,7 +352,7 @@ private fun CommunityChatScreen(
                                         border = if (isAdminMsg) BorderStroke(1.dp, QimmaGold.copy(0.45f))
                                         else if (!isMine) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                         else null,
-                                        modifier = Modifier.fillMaxWidth(if (isChannel) 1f else 0.85f),
+                                        modifier = Modifier.fillMaxWidth(if (isChannel) 1f else 0.80f),
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Row(
@@ -327,8 +365,8 @@ private fun CommunityChatScreen(
                                                     fontWeight = FontWeight.Bold,
                                                     color = when {
                                                         isAdminMsg -> QimmaGold
-                                                        isMine -> Color.White.copy(0.9f)
-                                                        else -> QimmaElectric
+                                                        isMine -> Color.White.copy(0.92f)
+                                                        else -> accentTextColor()
                                                     },
                                                 )
                                                 if (isAdminMsg) {
@@ -385,7 +423,11 @@ private fun CommunityChatScreen(
                             .clip(CircleShape)
                             .background(if (text.isNotBlank()) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "إرسال", tint = Color.White)
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = "إرسال",
+                            tint = if (text.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             } else {

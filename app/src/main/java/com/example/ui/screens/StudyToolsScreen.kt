@@ -8,7 +8,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +93,9 @@ import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
+import com.example.ui.components.AlQimmaSearchBar
+import com.example.ui.components.accentTextColor
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
@@ -122,7 +132,7 @@ fun StudyToolsScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                 }
-                Text("أدوات التفوق", style = MaterialTheme.typography.titleLarge)
+                Text("أدوات التفوق", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -134,7 +144,7 @@ fun StudyToolsScreen(
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(label, maxLines = 1) },
+                    text = { Text(label, maxLines = 1, fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Normal) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -157,8 +167,7 @@ fun StudyToolsScreen(
     }
 
     // Protected PDF Note viewer with FLAG_SECURE screenshot protection
-    if (activeNote != null) {
-        val note = activeNote!!
+    activeNote?.let { note ->
         val context = LocalContext.current
         DisposableEffect(Unit) {
             val window = (context as? Activity)?.window
@@ -186,14 +195,14 @@ fun StudyToolsScreen(
                         icon = Icons.Rounded.Security,
                     )
                 }
-                Text(note.title, style = MaterialTheme.typography.headlineSmall)
+                Text(note.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     "${note.teacherName} • ${note.pagesCount} صفحة • ${note.gradeScopeEnum.labelAr}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AlQimmaCard {
-                    Text("محتوى المذكرة والملخص", style = MaterialTheme.typography.titleSmall, color = QimmaElectric)
+                    Text("محتوى المذكرة والملخص", style = MaterialTheme.typography.titleSmall, color = accentTextColor())
                     Spacer(Modifier.height(6.dp))
                     Text(note.description, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -214,10 +223,9 @@ fun StudyToolsScreen(
         }
     }
 
-    // Embedded Video / YouTube player sheet
-    if (videoPlayerUrl != null) {
+    videoPlayerUrl?.let { url ->
         EmbeddedVideoSheet(
-            rawUrl = videoPlayerUrl!!,
+            rawUrl = url,
             onDismiss = { videoPlayerUrl = null },
         )
     }
@@ -231,16 +239,28 @@ private fun LibraryTab(
     onOpenRedeemCode: () -> Unit,
 ) {
     var selectedSubject by remember { mutableStateOf("الكل") }
+    var searchQuery by remember { mutableStateOf("") }
     when (libraryState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المذكرات...")
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(libraryState.message) }
         is UiState.Success -> {
             val itemsList = libraryState.data
             val subjects = remember(itemsList) { listOf("الكل") + itemsList.map { it.subject }.distinct().sorted() }
-            val filtered = itemsList.filter { selectedSubject == "الكل" || it.subject == selectedSubject }
+            val q = searchQuery.trim()
+            val filtered = itemsList.filter {
+                (selectedSubject == "الكل" || it.subject == selectedSubject) &&
+                    (q.isEmpty() || it.title.contains(q, true) || it.subject.contains(q, true) || it.teacherName.contains(q, true))
+            }
             Column(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    AlQimmaSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "ابحث عن مذكرة أو ملخص PDF...",
+                    )
+                }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(subjects) { s ->
@@ -278,13 +298,13 @@ private fun LibraryTab(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(if (locked) QimmaGold.copy(0.2f) else QimmaPrimary.copy(0.2f)),
+                                            .background(if (locked) QimmaGold.copy(0.2f) else QimmaPrimary.copy(0.18f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.PictureAsPdf,
                                             contentDescription = null,
-                                            tint = if (locked) QimmaGold else QimmaElectric,
+                                            tint = if (locked) QimmaGold else accentTextColor(),
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
@@ -297,7 +317,7 @@ private fun LibraryTab(
                                             )
                                         }
                                         Spacer(Modifier.height(6.dp))
-                                        Text(item.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         Text(
                                             "${item.teacherName} • ${item.pagesCount} صفحة • حماية لقطات الشاشة",
                                             style = MaterialTheme.typography.bodySmall,
@@ -342,21 +362,43 @@ private fun ShortsTab(
             ) { page ->
                 val short = shorts[page]
                 val gradient = listOf(
-                    listOf(Color(0xFF1A1446), Color(0xFF0A0D22)),
-                    listOf(Color(0xFF102A43), Color(0xFF080B1E)),
-                    listOf(Color(0xFF2D1645), Color(0xFF0B0E24)),
+                    listOf(QimmaPrimaryDeep, NavyDeep),
+                    listOf(Color(0xFF102A43), NavyDeep),
+                    listOf(Color(0xFF2D1645), NavyDeep),
                 )[page % 3]
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(26.dp))
                         .background(Brush.verticalGradient(gradient))
                         .padding(22.dp),
                 ) {
+                    // Vertical dot indicator on end edge
+                    if (shorts.size > 1) {
+                        Column(
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            shorts.indices.take(8).forEach { i ->
+                                val active = i == page
+                                Box(
+                                    modifier = Modifier
+                                        .width(5.dp)
+                                        .height(if (active) 20.dp else 6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) QimmaGold else Color.White.copy(0.32f)),
+                                )
+                            }
+                        }
+                    }
+
                     Column(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(end = if (shorts.size > 1) 14.dp else 0.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
@@ -366,31 +408,51 @@ private fun ShortsTab(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AlQimmaBadge(text = short.subject, containerColor = QimmaGold.copy(0.22f), contentColor = QimmaGold)
-                                AlQimmaBadge(text = "${short.durationSec} ثانية")
+                                AlQimmaBadge(text = "${short.durationSec} ثانية", containerColor = Color.White.copy(0.16f), contentColor = Color.White)
                             }
                             Text(
                                 "${page + 1} / ${shorts.size}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(0.7f),
+                                color = Color.White.copy(0.76f),
                             )
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(QimmaGold.copy(0.24f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = short.teacherName.firstOrNull()?.toString() ?: "أ",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = QimmaGold,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Text(
+                                    "شرح: ${short.teacherName}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = QimmaGold,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                             Text(
                                 short.title,
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "شرح: ${short.teacherName}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = QimmaGold,
+                                fontWeight = FontWeight.ExtraBold,
                             )
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = Color.White.copy(0.08f),
-                                border = BorderStroke(1.dp, Color.White.copy(0.14f)),
+                                color = Color.White.copy(0.09f),
+                                border = BorderStroke(1.dp, Color.White.copy(0.16f)),
                             ) {
                                 Text(
                                     short.keyTakeaway,
@@ -441,7 +503,14 @@ private fun ShortsTab(
 
 @Composable
 private fun PomodoroTimerTab() {
+    val presets = listOf(
+        Triple(15, 3, "15/3 د"),
+        Triple(25, 5, "25/5 د"),
+        Triple(45, 10, "45/10 د"),
+        Triple(50, 10, "50/10 د"),
+    )
     var focusMinutes by remember { mutableIntStateOf(25) }
+    var breakMinutes by remember { mutableIntStateOf(5) }
     var isBreak by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var remainingSec by remember { mutableIntStateOf(25 * 60) }
@@ -457,7 +526,7 @@ private fun PomodoroTimerTab() {
             if (!isBreak) {
                 completedSessions += 1
                 isBreak = true
-                remainingSec = if (focusMinutes == 50) 10 * 60 else 5 * 60
+                remainingSec = breakMinutes * 60
             } else {
                 isBreak = false
                 remainingSec = focusMinutes * 60
@@ -465,10 +534,22 @@ private fun PomodoroTimerTab() {
         }
     }
 
-    val totalSec = (if (isBreak) (if (focusMinutes == 50) 10 else 5) else focusMinutes) * 60
+    val totalSec = (if (isBreak) breakMinutes else focusMinutes) * 60
     val progress = if (totalSec == 0) 0f else remainingSec.toFloat() / totalSec.toFloat()
     val mins = remainingSec / 60
     val secs = remainingSec % 60
+    val activeAccent = if (isBreak) StatusSuccessDark else QimmaPrimary
+
+    val pulseTransition = rememberInfiniteTransition(label = "pomodoro_pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (running) 1.09f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse_scale",
+    )
 
     Column(
         modifier = Modifier
@@ -478,25 +559,35 @@ private fun PomodoroTimerTab() {
         verticalArrangement = Arrangement.Center,
     ) {
         AlQimmaBadge(
-            text = if (isBreak) "وقت الراحة ☕" else "جلسة تركيز عميق 🔥",
+            text = if (isBreak) "وقت الراحة ☕" else if (running) "تركيز نشط الآن 🔥" else "جلسة تركيز عميق",
             containerColor = if (isBreak) StatusSuccessDark.copy(0.2f) else QimmaGold.copy(0.2f),
             contentColor = if (isBreak) StatusSuccessDark else QimmaGold,
             icon = Icons.Rounded.Timer,
         )
-        Spacer(Modifier.height(22.dp))
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(230.dp)) {
+        Spacer(Modifier.height(26.dp))
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(248.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(pulseScale),
+            ) {
+                drawCircle(
+                    color = activeAccent.copy(alpha = if (running) 0.14f else 0.06f),
+                    radius = size.minDimension / 2f,
+                )
+            }
             CircularProgressIndicator(
                 progress = { progress },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.size(216.dp),
                 strokeWidth = 12.dp,
-                color = if (isBreak) StatusSuccessDark else QimmaPrimary,
+                color = activeAccent,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     "%02d:%02d".format(mins, secs),
                     style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                 )
                 Text(
                     "جلسات اليوم: $completedSessions",
@@ -506,15 +597,16 @@ private fun PomodoroTimerTab() {
             }
         }
         Spacer(Modifier.height(24.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(25 to "25/5 د", 50 to "50/10 د").forEach { (m, label) ->
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(presets) { (fMin, bMin, label) ->
                 FilterChip(
-                    selected = focusMinutes == m,
+                    selected = focusMinutes == fMin,
                     onClick = {
-                        focusMinutes = m
+                        focusMinutes = fMin
+                        breakMinutes = bMin
                         isBreak = false
                         running = false
-                        remainingSec = m * 60
+                        remainingSec = fMin * 60
                     },
                     label = { Text(label) },
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -571,21 +663,36 @@ fun EmbeddedVideoSheet(rawUrl: String, onDismiss: () -> Unit) {
         ) {
             Text("مشغّل الشرح المدمج", style = MaterialTheme.typography.titleLarge)
             if (embedUrl != null) {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            webViewClient = WebViewClient()
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            loadUrl(embedUrl)
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(16.dp)),
-                )
+                var webViewFailed by remember(embedUrl) { mutableStateOf(false) }
+                if (!webViewFailed) {
+                    AndroidView(
+                        factory = { ctx ->
+                            try {
+                                WebView(ctx).apply {
+                                    webViewClient = WebViewClient()
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                    loadUrl(embedUrl)
+                                }
+                            } catch (_: Throwable) {
+                                webViewFailed = true
+                                android.view.View(ctx)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(16.dp)),
+                    )
+                } else {
+                    AlQimmaCard {
+                        Text(
+                            "اضغط الزر بالأسفل لفتح الفيديو مباشرة في YouTube.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
             } else {
                 AlQimmaCard {
                     Text(

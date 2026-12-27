@@ -130,7 +130,7 @@ class MainViewModel(
 
     val isOwnerVerified: Boolean
         get() {
-            val u = FirebaseAuth.getInstance().currentUser
+            val u = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
             return u != null && u.email.equals(OWNER_EMAIL, ignoreCase = true) && u.isEmailVerified
         }
 

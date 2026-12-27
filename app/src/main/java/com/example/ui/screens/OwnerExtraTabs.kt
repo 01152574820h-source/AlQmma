@@ -391,8 +391,7 @@ fun OwnerSupportTab(
         }
     }
 
-    if (replyingQuestion != null) {
-        val q = replyingQuestion!!
+    replyingQuestion?.let { q ->
         var answer by remember { mutableStateOf(q.answerText) }
         AlertDialog(
             onDismissRequest = { replyingQuestion = null },
@@ -413,8 +412,7 @@ fun OwnerSupportTab(
         )
     }
 
-    if (replyingTicket != null) {
-        val t = replyingTicket!!
+    replyingTicket?.let { t ->
         var reply by remember { mutableStateOf(t.adminReply) }
         AlertDialog(
             onDismissRequest = { replyingTicket = null },

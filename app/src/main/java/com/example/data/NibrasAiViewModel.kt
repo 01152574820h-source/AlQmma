@@ -497,6 +497,18 @@ class NibrasAiViewModel : ViewModel() {
         }
     }
 
+    fun clearChat() {
+        chatHistory.clear()
+        _errorMessage.value = null
+        _messages.value = listOf(
+            NibrasMessage(
+                id = "welcome_${System.currentTimeMillis()}",
+                fromUser = false,
+                text = "تم بدء محادثة جديدة! اسألني نصاً أو ارفع صورة مسألة/سؤال من كتابك، أو اختر أداة من الأعلى."
+            )
+        )
+    }
+
     fun clearQuiz() { _quizState.value = NibrasQuizState.Idle }
     fun clearFlashcards() { _flashcardsState.value = NibrasFlashcardsState.Idle }
     fun clearStudyPlan() { _studyPlanState.value = NibrasStudyPlanState.Idle }
