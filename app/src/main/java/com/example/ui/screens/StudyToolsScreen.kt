@@ -39,9 +39,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -95,6 +95,8 @@ import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.accentTextColor
+import com.example.ui.theme.DarkPrimaryContainer
+import com.example.ui.theme.Navy
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
@@ -363,8 +365,8 @@ private fun ShortsTab(
                 val short = shorts[page]
                 val gradient = listOf(
                     listOf(QimmaPrimaryDeep, NavyDeep),
-                    listOf(Color(0xFF102A43), NavyDeep),
-                    listOf(Color(0xFF2D1645), NavyDeep),
+                    listOf(Navy, NavyDeep),
+                    listOf(DarkPrimaryContainer, NavyDeep),
                 )[page % 3]
 
                 Box(
@@ -709,7 +711,7 @@ fun EmbeddedVideoSheet(rawUrl: String, onDismiss: () -> Unit) {
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
             ) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = null)
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("فتح في YouTube")
             }

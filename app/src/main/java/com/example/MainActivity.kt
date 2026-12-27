@@ -444,8 +444,8 @@ private fun AuthenticatedShell(
     val showOwnerOverlay = showOwnerDashboard && isAdmin
     val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode
 
-    // Return to Home on back press when viewing Account tab
-    BackHandler(enabled = !hasOverlay && selectedTab == TAB_ACCOUNT) {
+    // Return to Home on back press when viewing secondary tabs (Videos handles its own internal stack)
+    BackHandler(enabled = !hasOverlay && selectedTab in setOf(TAB_NIBRAS, TAB_COMMUNITIES, TAB_ACCOUNT)) {
         selectedTab = TAB_HOME
     }
 

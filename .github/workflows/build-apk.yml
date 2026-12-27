@@ -61,17 +61,54 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept SDK licenses and install required platforms
+      - name: Configure preinstalled Android SDK & install API 37
         shell: bash
         run: |
+          set -eo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "::error::Android SDK directory not found at $SDK_DIR"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_DIR/cmdline-tools/bin/sdkmanager" \
+            "$(which sdkmanager 2>/dev/null || true)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found inside $SDK_DIR"
+            exit 1
+          fi
+
+          echo "Using preinstalled sdkmanager: $SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+
+          # Accept all Android SDK licenses (non-fatal if already accepted)
           set +e
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-37" "build-tools;36.0.0" 2>&1 | tail -n 20
-          echo "Installed SDK packages:"
-          sdkmanager --list_installed 2>/dev/null | grep -E "platform-tools|platforms;android-|build-tools;" || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+
+          # Install platform-tools, build-tools 36.0.0, and API 37 platform (resolve exact name safely)
+          echo "Checking available android-37 platform package..."
+          PLATFORM_PKG=$("$SDKMANAGER" --sdk_root="$SDK_DIR" --list 2>/dev/null | awk '{print $1}' | grep -E '^platforms;android-37(\.0)?$' | head -n 1 || true)
+          if [ -z "$PLATFORM_PKG" ]; then
+            PLATFORM_PKG="platforms;android-37"
+          fi
+          echo "Installing platform-tools, build-tools;36.0.0, and $PLATFORM_PKG ..."
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "build-tools;36.0.0" "$PLATFORM_PKG" 2>&1 | tail -n 25
+
+          echo "Installed SDK platforms & build-tools:"
+          ls -1 "$SDK_DIR/platforms" 2>/dev/null || true
+          ls -1 "$SDK_DIR/build-tools" 2>/dev/null || true
           set -e
 
       - name: Prepare Debug Keystore (matches Firebase SHA-1)

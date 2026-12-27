@@ -387,8 +387,8 @@ fun OwnerCodeGeneratorTab(
 }
 
 private fun copyText(context: Context, label: String, text: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    cm?.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 private fun shareText(context: Context, text: String) {
@@ -396,5 +396,7 @@ private fun shareText(context: Context, text: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, "مشاركة أكواد القمة"))
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "مشاركة أكواد القمة"))
+    }
 }

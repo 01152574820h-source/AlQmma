@@ -81,6 +81,7 @@ import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaStatTile
+import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
@@ -302,7 +303,7 @@ private fun OwnerOverviewTab(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AlQimmaStatTile("أكواد مستخدمة", "${codes.count { it.statusEnum == CodeStatus.USED }}", Icons.Rounded.Key, QimmaGold, Modifier.weight(1f))
-                AlQimmaStatTile("الدروس", "${lessons.size}", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF38BDF8), Modifier.weight(1f))
+                AlQimmaStatTile("الدروس", "${lessons.size}", Icons.AutoMirrored.Rounded.MenuBook, AccentCyan, Modifier.weight(1f))
             }
         }
         item {

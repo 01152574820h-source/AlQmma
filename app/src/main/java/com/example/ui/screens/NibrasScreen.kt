@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,10 @@ import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,17 +136,37 @@ fun NibrasScreen(
     val gradeLabel = profile?.gradeEnum?.labelAr ?: "الثالث الثانوي"
     val trackLabel = profile?.trackEnum?.labelAr ?: "علمي علوم"
 
+    val scope = rememberCoroutineScope()
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
+            scope.launch {
+                val bitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bounds = android.graphics.BitmapFactory.Options().apply {
+                            inJustDecodeBounds = true
+                        }
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            BitmapFactory.decodeStream(stream, null, bounds)
+                        }
+                        val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+                        var sample = 1
+                        while (maxSide / sample > 1280) {
+                            sample *= 2
+                        }
+                        val decodeOpts = android.graphics.BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                        }
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            BitmapFactory.decodeStream(stream, null, decodeOpts)
+                        }
+                    }.getOrNull()
                 }
-            }.getOrNull()?.let { bitmap ->
-                aiViewModel.sendImageQuestion(bitmap, input, gradeLabel, trackLabel)
-                input = ""
+                if (bitmap != null) {
+                    aiViewModel.sendImageQuestion(bitmap, input, gradeLabel, trackLabel)
+                    input = ""
+                }
             }
         }
     }
@@ -295,8 +319,8 @@ fun NibrasScreen(
                                 Spacer(Modifier.height(8.dp))
                                 Surface(
                                     onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("nibras_reply", msg.text))
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText("nibras_reply", msg.text))
                                         copiedMsgId = msg.id
                                     },
                                     shape = RoundedCornerShape(10.dp),

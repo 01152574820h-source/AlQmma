@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -194,6 +195,14 @@ fun HomeScreen(
             it.title.contains(trimmedQuery, ignoreCase = true) ||
                 it.subject.contains(trimmedQuery, ignoreCase = true)
         }
+    }
+    val bookmarkedLessons = remember(lessons) {
+        val ids = runCatching {
+            context.getSharedPreferences("alqimma_video_prefs", android.content.Context.MODE_PRIVATE)
+                .getStringSet("bookmarked_lessons", emptySet())
+                ?: emptySet()
+        }.getOrDefault(emptySet())
+        if (ids.isEmpty()) emptyList() else lessons.filter { it.id in ids }
     }
 
     AlQimmaAmbientBackground {
@@ -795,6 +804,64 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
+                        }
+                    }
+                }
+            }
+
+            // Quick Resume — Bookmarked Lessons (real local bookmarks)
+            if (trimmedQuery.isEmpty() && bookmarkedLessons.isNotEmpty()) {
+                item {
+                    AlQimmaSectionHeader(
+                        title = "محفوظاتك السريعة",
+                        subtitle = "${bookmarkedLessons.size} درس محفوظ للمراجعة",
+                        actionLabel = "الفيديوهات",
+                        onAction = onOpenLearn,
+                    )
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(bookmarkedLessons.take(6), key = { "bm_${it.id}" }) { lesson ->
+                            Surface(
+                                onClick = { onOpenLesson(lesson) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.45f)),
+                                modifier = Modifier.width(210.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AlQimmaBadge(text = lesson.subject)
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bookmark,
+                                            contentDescription = "درس محفوظ",
+                                            tint = QimmaGold,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = lesson.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${lesson.teacherName} • ${lesson.durationMinutes} د",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
