@@ -1,12 +1,12 @@
 package com.example.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -90,7 +90,7 @@ fun computeAchievements(
             id = "first_lesson",
             title = "أول خطوة",
             subtitle = "أكمل أول درس",
-            icon = Icons.Rounded.MenuBook,
+            icon = Icons.AutoMirrored.Rounded.MenuBook,
             accent = AccentCyan,
             unlocked = lessonsDone >= 1L,
             progressText = "${lessonsDone.coerceAtMost(1L)}/1",

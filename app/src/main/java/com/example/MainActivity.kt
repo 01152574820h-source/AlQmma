@@ -205,7 +205,7 @@ private fun AlQimmaAppRoot(
     if (firebaseAuth == null) {
         StartupRecoveryScreen(
             errorMessage = AlQimmaApplication.getStartupError(context)
-                ?: "تعذر تهيئة خدمات المنصة على هذا الجهاز. تأكد من الاتصال بالإنترنت وتحديث خدمات Google Play.",
+                ?: "تعذّر تهيئة خدمات المنصة (Firebase). تأكد من الاتصال بالإنترنت وتحديث خدمات Google Play، أو من تضمين ملف google-services.json عند البناء عبر GitHub.",
             onRetry = { initAttempt += 1 },
         )
         return

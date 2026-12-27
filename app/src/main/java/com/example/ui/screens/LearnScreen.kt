@@ -24,14 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -284,7 +283,7 @@ fun LearnScreen(
                                         AlQimmaStatTile(
                                             label = "المتوسط",
                                             value = "$avgPercent%",
-                                            icon = Icons.Rounded.TrendingUp,
+                                            icon = Icons.AutoMirrored.Rounded.TrendingUp,
                                             accent = if (avgPercent >= 60) StatusSuccessDark else QimmaGold,
                                             modifier = Modifier.weight(1f),
                                         )

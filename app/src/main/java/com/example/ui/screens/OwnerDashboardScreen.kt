@@ -20,12 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material3.AlertDialog
@@ -302,7 +302,7 @@ private fun OwnerOverviewTab(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AlQimmaStatTile("أكواد مستخدمة", "${codes.count { it.statusEnum == CodeStatus.USED }}", Icons.Rounded.Key, QimmaGold, Modifier.weight(1f))
-                AlQimmaStatTile("الدروس", "${lessons.size}", Icons.Rounded.MenuBook, Color(0xFF38BDF8), Modifier.weight(1f))
+                AlQimmaStatTile("الدروس", "${lessons.size}", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF38BDF8), Modifier.weight(1f))
             }
         }
         item {
