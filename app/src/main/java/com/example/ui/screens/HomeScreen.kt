@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import java.util.Calendar
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -141,6 +144,38 @@ fun HomeScreen(
     val achievements = remember(profile, attempts, tasks) {
         computeAchievements(profile, attempts, tasks)
     }
+    val greeting = remember {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when (hour) {
+            in 4..11 -> "صباح الخير"
+            in 12..16 -> "طاب يومك"
+            else -> "مساء الخير"
+        }
+    }
+    val countdownDays = remember {
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.MONTH, Calendar.JUNE)
+            set(Calendar.DAY_OF_MONTH, 15)
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 0)
+            if (before(now)) add(Calendar.YEAR, 1)
+        }
+        ((target.timeInMillis - now.timeInMillis) / (1000L * 60 * 60 * 24)).coerceAtLeast(1L)
+    }
+    val dailyTip = remember {
+        val tips = listOf(
+            "قسّم مذاكرتك لجلسات 25 دقيقة تركيز + 5 دقائق راحة باستخدام مؤقت بومودورو.",
+            "بعد كل درس فيديو، حل 3 أسئلة على الأقل فوراً لتثبيت الفكرة في الذاكرة.",
+            "ارفع أي مسألة صعبة للمساعد الذكي نِبراس واطلب الشرح خطوة بخطوة.",
+            "نافس زملاءك في المسابقات اليومية لزيادة سرعتك ودقتك قبل الامتحان.",
+            "راجع ملخصاتك في الصباح الباكر وركّز على حل امتحانات السنين السابقة.",
+        )
+        tips[Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % tips.size]
+    }
+    val quickSubjects = remember {
+        listOf("الفيزياء", "الكيمياء", "الأحياء", "اللغة العربية", "اللغة الإنجليزية", "الرياضيات", "التاريخ")
+    }
     val unlockedCount = achievements.count { it.unlocked }
     val completedTasksCount = tasks.count { it.completed }
     val trimmedQuery = searchQuery.trim()
@@ -235,7 +270,7 @@ fun HomeScreen(
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "أهلاً، ${profile?.displayName?.ifBlank { "بطل القمة" } ?: "بطل القمة"}",
+                                            text = "$greeting، ${profile?.displayName?.ifBlank { "بطل القمة" } ?: "بطل القمة"}",
                                             style = MaterialTheme.typography.headlineSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = Color.White,
@@ -264,14 +299,27 @@ fun HomeScreen(
                 }
             }
 
-            // Live Global Search Bar
+            // Live Global Search Bar + Quick Subject Chips
             item {
-                AlQimmaSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "ابحث في الدروس، المواد، أو الامتحانات...",
-                    modifier = Modifier.testTag("home_search_input"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlQimmaSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "ابحث في الدروس، المواد، أو الامتحانات...",
+                        modifier = Modifier.testTag("home_search_input"),
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(quickSubjects) { subj ->
+                            val selected = trimmedQuery.equals(subj, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { searchQuery = if (selected) "" else subj },
+                                label = { Text(subj, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             // Search results quick panel
@@ -379,6 +427,58 @@ fun HomeScreen(
                             accent = QimmaElectric,
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                }
+
+                // Live Exam Countdown + Daily Study Tip
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(QimmaPrimary, QimmaPrimaryDeep))),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "$countdownDays",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = QimmaGold,
+                                    )
+                                    Text(
+                                        text = "يوم",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "العد التنازلي لامتحانات الثانوية",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "نصيحة اليوم: $dailyTip",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
 

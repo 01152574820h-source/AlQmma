@@ -34,6 +34,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -52,6 +54,8 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -150,6 +154,27 @@ private data class TeacherSummary(
  *   (Batch Year 2027 -> Subject Art Cards Grid -> Subject Teachers -> Ordered Chapters & Lessons)
  * - Free users: Clean YouTube-style video lessons list + VIP upgrade prompt
  */
+private const val VIDEO_PREFS = "alqimma_video_prefs"
+private const val KEY_BOOKMARKS = "bookmarked_lessons"
+private const val KEY_WATCHED = "watched_lessons"
+
+private fun readStringSet(context: android.content.Context, key: String): Set<String> =
+    runCatching {
+        context.getSharedPreferences(VIDEO_PREFS, android.content.Context.MODE_PRIVATE)
+            .getStringSet(key, emptySet())
+            ?.toSet()
+            .orEmpty()
+    }.getOrDefault(emptySet())
+
+private fun writeStringSet(context: android.content.Context, key: String, values: Set<String>) {
+    runCatching {
+        context.getSharedPreferences(VIDEO_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(key, values.toSet())
+            .apply()
+    }
+}
+
 @Composable
 fun VideosHubContent(
     profile: UserProfile?,
@@ -158,8 +183,25 @@ fun VideosHubContent(
     onPlayVideoUrl: (String) -> Unit,
     onMarkLessonDone: (Lesson) -> Unit,
     onOpenRedeemCode: () -> Unit,
+    forceFreePreview: Boolean = false,
 ) {
-    val hasPro = profile?.hasProAccess == true
+    val context = LocalContext.current
+    val hasPro = (profile?.hasProAccess == true) && !forceFreePreview
+    var bookmarkedIds by remember { mutableStateOf(readStringSet(context, KEY_BOOKMARKS)) }
+    var watchedIds by remember { mutableStateOf(readStringSet(context, KEY_WATCHED)) }
+
+    val toggleBookmark: (String) -> Unit = { id ->
+        val updated = if (id in bookmarkedIds) bookmarkedIds - id else bookmarkedIds + id
+        bookmarkedIds = updated
+        writeStringSet(context, KEY_BOOKMARKS, updated)
+    }
+    val markWatched: (Lesson) -> Unit = { lesson ->
+        val updated = watchedIds + lesson.id
+        watchedIds = updated
+        writeStringSet(context, KEY_WATCHED, updated)
+        onMarkLessonDone(lesson)
+    }
+
     when (lessonsState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل الفيديوهات...")
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(lessonsState.message) }
@@ -169,14 +211,19 @@ fun VideosHubContent(
                 VipHierarchicalVideosScreen(
                     profile = profile,
                     lessons = allLessons,
+                    bookmarkedIds = bookmarkedIds,
+                    watchedIds = watchedIds,
+                    onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
-                    onMarkLessonDone = onMarkLessonDone,
+                    onMarkLessonDone = markWatched,
                 )
             } else {
                 FreeYouTubeVideosScreen(
                     profile = profile,
                     lessons = allLessons,
+                    bookmarkedIds = bookmarkedIds,
+                    onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
                     onOpenRedeemCode = onOpenRedeemCode,
@@ -190,6 +237,9 @@ fun VideosHubContent(
 private fun VipHierarchicalVideosScreen(
     profile: UserProfile?,
     lessons: List<Lesson>,
+    bookmarkedIds: Set<String>,
+    watchedIds: Set<String>,
+    onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
     onMarkLessonDone: (Lesson) -> Unit,
@@ -311,6 +361,9 @@ private fun VipHierarchicalVideosScreen(
                 subject = selectedSubject.orEmpty(),
                 teacherName = selectedTeacher.orEmpty(),
                 chapters = activeTeacherChapters,
+                bookmarkedIds = bookmarkedIds,
+                watchedIds = watchedIds,
+                onToggleBookmark = onToggleBookmark,
                 onBackToTeachers = {
                     selectedTeacher = null
                     level = 2
@@ -925,6 +978,9 @@ private fun VipChaptersStep(
     subject: String,
     teacherName: String,
     chapters: List<Pair<String, List<Lesson>>>,
+    bookmarkedIds: Set<String>,
+    watchedIds: Set<String>,
+    onToggleBookmark: (String) -> Unit,
     onBackToTeachers: () -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
@@ -988,6 +1044,8 @@ private fun VipChaptersStep(
 
         items(chapters, key = { it.first }) { (chapterTitle, chapterLessons) ->
             var expanded by remember(chapterTitle) { mutableStateOf(true) }
+            val watchedCount = chapterLessons.count { it.id in watchedIds }
+            val chapterProgress = if (chapterLessons.isEmpty()) 0f else watchedCount.toFloat() / chapterLessons.size.toFloat()
             AlQimmaCard(borderColor = accent.copy(alpha = 0.35f)) {
                 Surface(
                     onClick = { expanded = !expanded },
@@ -1015,10 +1073,10 @@ private fun VipChaptersStep(
                             ) {
                                 Icon(Icons.Rounded.Layers, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                             }
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(chapterTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
                                 Text(
-                                    "${chapterLessons.size} محاضرة مرتبة",
+                                    "${chapterLessons.size} محاضرة • تم إنجاز $watchedCount",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1030,6 +1088,17 @@ private fun VipChaptersStep(
                         )
                     }
                 }
+
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { chapterProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(100.dp)),
+                    color = if (watchedCount == chapterLessons.size && chapterLessons.isNotEmpty()) StatusSuccessDark else accent,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                )
 
                 if (expanded) {
                     Spacer(Modifier.height(10.dp))
@@ -1073,9 +1142,18 @@ private fun VipChaptersStep(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
-                                                text = "${lesson.durationMinutes} دقيقة • ${lesson.gradeEnum.labelAr}",
+                                                text = "${lesson.durationMinutes} دقيقة • ${lesson.gradeEnum.labelAr}" +
+                                                    if (lesson.id in watchedIds) " • ✓ تمت المشاهدة" else "",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = if (lesson.id in watchedIds) StatusSuccessDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        val isSaved = lesson.id in bookmarkedIds
+                                        IconButton(onClick = { onToggleBookmark(lesson.id) }) {
+                                            Icon(
+                                                imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                                contentDescription = if (isSaved) "إزالة من المحفوظات" else "حفظ الدرس",
+                                                tint = if (isSaved) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
                                     }
@@ -1158,19 +1236,23 @@ private fun VipChaptersStep(
 private fun FreeYouTubeVideosScreen(
     profile: UserProfile?,
     lessons: List<Lesson>,
+    bookmarkedIds: Set<String>,
+    onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
     onOpenRedeemCode: () -> Unit,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedSubject by remember { mutableStateOf("الكل") }
+    var onlySaved by remember { mutableStateOf(false) }
     val subjects = remember(lessons) {
         listOf("الكل") + lessons.map { it.subject }.distinct().sorted()
     }
     val q = searchQuery.trim()
-    val filtered = remember(lessons, selectedSubject, q) {
+    val filtered = remember(lessons, selectedSubject, onlySaved, bookmarkedIds, q) {
         lessons.filter {
-            (selectedSubject == "الكل" || it.subject == selectedSubject) &&
+            (!onlySaved || it.id in bookmarkedIds) &&
+                (selectedSubject == "الكل" || it.subject == selectedSubject) &&
                 (q.isEmpty() || it.title.contains(q, true) || it.subject.contains(q, true) || it.teacherName.contains(q, true))
         }.sortedBy { if (it.accessEnum == AccessLevel.FREE) 0 else 1 }
     }
@@ -1265,6 +1347,21 @@ private fun FreeYouTubeVideosScreen(
 
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = onlySaved,
+                        onClick = { onlySaved = !onlySaved },
+                        label = { Text("المحفوظة (${bookmarkedIds.size})") },
+                        leadingIcon = {
+                            Icon(
+                                if (onlySaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
                 items(subjects) { subj ->
                     FilterChip(
                         selected = selectedSubject == subj,
@@ -1393,6 +1490,14 @@ private fun FreeYouTubeVideosScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val isSaved = lesson.id in bookmarkedIds
+                            IconButton(onClick = { onToggleBookmark(lesson.id) }) {
+                                Icon(
+                                    imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = if (isSaved) "إزالة من المحفوظات" else "حفظ الفيديو",
+                                    tint = if (isSaved) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }

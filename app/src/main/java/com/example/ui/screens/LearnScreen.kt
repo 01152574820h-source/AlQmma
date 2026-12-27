@@ -101,13 +101,14 @@ fun LearnScreen(
     onMarkLessonDone: (Lesson) -> Unit,
     onSubmitExam: (Exam, Int, Int, (ExamAttempt?) -> Unit) -> Unit,
     onOpenRedeemCode: () -> Unit,
+    forceFreePreview: Boolean = false,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSubject by remember { mutableStateOf("الكل") }
     var searchQuery by remember { mutableStateOf("") }
     var filterMyGrade by remember { mutableStateOf(true) }
     var embeddedVideoUrl by remember { mutableStateOf<String?>(null) }
-    val hasPro = profile?.hasProAccess == true
+    val hasPro = (profile?.hasProAccess == true) && !forceFreePreview
     val userGrade = profile?.grade
 
     if (activeExam != null) {
@@ -184,6 +185,7 @@ fun LearnScreen(
                     onPlayVideoUrl = { embeddedVideoUrl = it },
                     onMarkLessonDone = onMarkLessonDone,
                     onOpenRedeemCode = onOpenRedeemCode,
+                    forceFreePreview = forceFreePreview,
                 )
             }
 

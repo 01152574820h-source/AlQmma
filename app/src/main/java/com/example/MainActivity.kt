@@ -654,6 +654,7 @@ private fun AuthenticatedShell(
                                             onMarkLessonDone = { vm.markLessonDone(it) },
                                             onSubmitExam = { exam, score, total, cb -> vm.submitExam(exam, score, total, cb) },
                                             onOpenRedeemCode = { showRedeemDialog = true },
+                                            forceFreePreview = isAdmin && previewAsStudent,
                                         )
 
                                         TAB_NIBRAS -> NibrasScreen(

@@ -251,6 +251,62 @@ fun AccountScreen(
                         }
                     }
 
+                    // Subject Mastery Breakdown (real exam attempts grouped by subject)
+                    if (attempts.isNotEmpty()) {
+                        item {
+                            val masteryBySubject = remember(attempts) {
+                                attempts.groupBy { it.subject.ifBlank { "مادة أخرى" } }
+                                    .map { (subj, list) ->
+                                        Triple(subj, list.map { it.percent }.average().toInt(), list.size)
+                                    }
+                                    .sortedByDescending { it.second }
+                            }
+                            AlQimmaCard(borderColor = QimmaElectric.copy(alpha = 0.35f)) {
+                                AlQimmaSectionHeader(
+                                    title = "تحليل مستواك في المواد",
+                                    subtitle = "مبني على نتائجك الحقيقية في ${attempts.size} اختبار",
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    masteryBySubject.forEach { (subj, avg, count) ->
+                                        val barColor = when {
+                                            avg >= 80 -> AccentEmerald
+                                            avg >= 60 -> QimmaGold
+                                            else -> QimmaPrimary
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    "$subj ($count)",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Text(
+                                                    "$avg%",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = barColor,
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { (avg / 100f).coerceIn(0f, 1f) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(7.dp)
+                                                    .clip(RoundedCornerShape(100.dp)),
+                                                color = barColor,
+                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (isAdmin) {
                         item {
                             AlQimmaCard(
