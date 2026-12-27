@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
@@ -67,6 +68,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,6 +87,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.LibraryItem
+import com.example.data.LocalSocialStore
 import com.example.data.StudyShort
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaBadge
@@ -94,6 +97,7 @@ import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaSearchBar
+import com.example.ui.components.CommentsBottomSheet
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.DarkPrimaryContainer
 import com.example.ui.theme.Navy
@@ -116,6 +120,10 @@ fun StudyToolsScreen(
     onLikeShort: (String) -> Unit,
     onOpenRedeemCode: () -> Unit,
     onBack: () -> Unit,
+    authorName: String = "طالب القمة",
+    authorUsername: String = "student",
+    authorVerified: Boolean = false,
+    onOpenPlans: () -> Unit = onOpenRedeemCode,
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
@@ -157,12 +165,15 @@ fun StudyToolsScreen(
                 libraryState = libraryState,
                 hasPro = hasPro,
                 onOpenNote = { activeNote = it },
-                onOpenRedeemCode = onOpenRedeemCode,
+                onOpenRedeemCode = onOpenPlans,
             )
             1 -> ShortsTab(
                 shortsState = shortsState,
                 onLike = onLikeShort,
                 onWatchUrl = { videoPlayerUrl = it },
+                authorName = authorName,
+                authorUsername = authorUsername,
+                authorVerified = authorVerified,
             )
             2 -> PomodoroTimerTab()
         }
@@ -341,7 +352,13 @@ private fun ShortsTab(
     shortsState: UiState<List<StudyShort>>,
     onLike: (String) -> Unit,
     onWatchUrl: (String) -> Unit,
+    authorName: String = "طالب القمة",
+    authorUsername: String = "student",
+    authorVerified: Boolean = false,
 ) {
+    val context = LocalContext.current
+    var activeCommentShort by remember { mutableStateOf<StudyShort?>(null) }
+    val commentCounts = remember { mutableStateMapOf<String, Int>() }
     when (shortsState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المقاطع السريعة...")
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(shortsState.message) }
@@ -479,6 +496,26 @@ private fun ShortsTab(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
+                            val targetId = "short_${short.id}"
+                            val count = commentCounts[targetId] ?: remember(targetId) { LocalSocialStore.commentCount(context, targetId) }
+                            Surface(
+                                onClick = { activeCommentShort = short },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(0.14f),
+                                border = BorderStroke(1.dp, Color.White.copy(0.3f)),
+                                modifier = Modifier
+                                    .heightIn(min = 50.dp)
+                                    .testTag("short_comments_${short.id}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "التعليقات", tint = Color.White)
+                                    Text("$count", color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
                             Surface(
                                 onClick = { onLike(short.id) },
                                 shape = RoundedCornerShape(14.dp),
@@ -487,7 +524,7 @@ private fun ShortsTab(
                                 modifier = Modifier.heightIn(min = 50.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
@@ -500,6 +537,19 @@ private fun ShortsTab(
                 }
             }
         }
+    }
+
+    activeCommentShort?.let { s ->
+        val tid = "short_${s.id}"
+        CommentsBottomSheet(
+            targetId = tid,
+            title = s.title,
+            authorName = authorName,
+            authorUsername = authorUsername,
+            authorVerified = authorVerified,
+            onDismiss = { activeCommentShort = null },
+            onCountChanged = { newCount -> commentCounts[tid] = newCount },
+        )
     }
 }
 

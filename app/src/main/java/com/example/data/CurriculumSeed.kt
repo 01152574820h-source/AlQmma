@@ -181,6 +181,81 @@ object CurriculumSeed {
             "orderIndex" to 12L,
             "createdByUid" to ownerUid,
         ),
+        "lesson_phys_1st_meas" to mapOf(
+            "title" to "القياس الفيزيائي وأخطاء القياس — أولى ثانوي",
+            "subject" to "الفيزياء",
+            "unitName" to "الفصل الأول: القياس الفيزيائي",
+            "teacherName" to "أ. محمد عبد المعبود",
+            "grade" to Grade.FIRST.name,
+            "track" to Track.GENERAL.name,
+            "durationMinutes" to 46L,
+            "videoUrl" to "https://www.youtube.com/@mr.abdelmaaboud",
+            "summary" to "أساسيات الكميات الفيزيائية الأساسية والمشتقة، معادلة الأبعاد، وحساب الخطأ المطلق والنسبي للصف الأول الثانوي.",
+            "accessLevel" to AccessLevel.FREE.name,
+            "visibility" to "PUBLISHED",
+            "orderIndex" to 13L,
+            "createdByUid" to ownerUid,
+        ),
+        "lesson_phys_2nd_waves" to mapOf(
+            "title" to "الحركة الموجية وسرعة انتشار الموجة — ثانية ثانوي وبكالوريا",
+            "subject" to "الفيزياء",
+            "unitName" to "الفصل الأول: الموجات والضوء",
+            "teacherName" to "د. كيرلس",
+            "grade" to Grade.SECOND.name,
+            "track" to Track.GENERAL.name,
+            "durationMinutes" to 50L,
+            "videoUrl" to "https://www.youtube.com/@doctor.physics",
+            "summary" to "الموجات المستعرضة والطولية والعلاقة v = λ × f مع مسائل وتطبيقات شاملة لطلاب ثانية ثانوي وثانية بكالوريا.",
+            "accessLevel" to AccessLevel.FREE.name,
+            "visibility" to "PUBLISHED",
+            "orderIndex" to 14L,
+            "createdByUid" to ownerUid,
+        ),
+        "lesson_bac_ai" to mapOf(
+            "title" to "مقدمة في البرمجة والذكاء الاصطناعي — ثانية بكالوريا (هندسة وحاسب)",
+            "subject" to "البرمجة والذكاء الاصطناعي",
+            "unitName" to "مسار الهندسة وعلوم الحاسب",
+            "teacherName" to "م. يوسف إبراهيم",
+            "grade" to Grade.SECOND.name,
+            "track" to Track.MATH.name,
+            "durationMinutes" to 38L,
+            "videoUrl" to "https://www.youtube.com/results?search_query=مقدمة+في+البرمجة+والذكاء+الاصطناعي+بالعربي",
+            "summary" to "أساسيات التفكير المنطقي، الخوارزميات، وتطبيقات الذكاء الاصطناعي لطلاب مسار الهندسة وعلوم الحاسب بالبكالوريا المصرية.",
+            "accessLevel" to AccessLevel.FREE.name,
+            "visibility" to "PUBLISHED",
+            "orderIndex" to 15L,
+            "createdByUid" to ownerUid,
+        ),
+        "lesson_bac_econ" to mapOf(
+            "title" to "العرض والطلب وأساسيات الاقتصاد — ثالثة بكالوريا (الأعمال)",
+            "subject" to "الاقتصاد",
+            "unitName" to "مسار الأعمال — مستوى متقدم",
+            "teacherName" to "أ. كريم حسن",
+            "grade" to Grade.THIRD.name,
+            "track" to Track.LITERARY.name,
+            "durationMinutes" to 40L,
+            "videoUrl" to "https://www.youtube.com/results?search_query=شرح+العرض+والطلب+الاقتصاد+ثانوية",
+            "summary" to "مفاهيم اقتصاديات السوق، مرونة الطلب، وتوازن السعر المخصصة لطلاب مسار الأعمال في البكالوريا المصرية.",
+            "accessLevel" to AccessLevel.FREE.name,
+            "visibility" to "PUBLISHED",
+            "orderIndex" to 16L,
+            "createdByUid" to ownerUid,
+        ),
+        "lesson_bac_med_bio" to mapOf(
+            "title" to "البيولوجيا الجزيئية وDNA — ثالثة بكالوريا (الطب وعلوم الحياة)",
+            "subject" to "الأحياء",
+            "unitName" to "مسار الطب وعلوم الحياة — مستوى متقدم",
+            "teacherName" to "د. شريف عادل",
+            "grade" to Grade.THIRD.name,
+            "track" to Track.SCIENCE.name,
+            "durationMinutes" to 52L,
+            "videoUrl" to "https://www.youtube.com/results?search_query=شرح+DNA+البيولوجيا+الجزيئية+تالتة+ثانوي",
+            "summary" to "تركيب الحمض النووي DNA وتضاعفه وتطبيقاته الطبية لطلاب علمي علوم ومسار الطب وعلوم الحياة بالبكالوريا المصرية.",
+            "accessLevel" to AccessLevel.FREE.name,
+            "visibility" to "PUBLISHED",
+            "orderIndex" to 17L,
+            "createdByUid" to ownerUid,
+        ),
     )
 
     fun sampleExams(ownerUid: String): List<Pair<String, Map<String, Any?>>> = listOf(
@@ -588,4 +663,87 @@ object CurriculumSeed {
             ),
         ),
     )
+
+    // --- Offline / Guest-mode typed converters (uses exact bundled curriculum above) ---
+    fun localBundledLessons(): List<Lesson> = sampleLessons("local").map { (id, m) ->
+        Lesson(
+            id = id,
+            title = m["title"] as? String ?: "",
+            subject = m["subject"] as? String ?: "",
+            unitName = m["unitName"] as? String ?: "",
+            teacherName = m["teacherName"] as? String ?: "",
+            grade = m["grade"] as? String ?: Grade.THIRD.name,
+            track = m["track"] as? String ?: Track.GENERAL.name,
+            durationMinutes = (m["durationMinutes"] as? Number)?.toLong() ?: 30L,
+            videoUrl = m["videoUrl"] as? String ?: "",
+            pdfUrl = m["pdfUrl"] as? String ?: "",
+            summary = m["summary"] as? String ?: "",
+            accessLevel = m["accessLevel"] as? String ?: AccessLevel.FREE.name,
+            visibility = m["visibility"] as? String ?: "PUBLISHED",
+            orderIndex = (m["orderIndex"] as? Number)?.toLong() ?: 0L,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun localBundledExams(): List<Exam> = sampleExams("local").map { (id, m) ->
+        val qs = (m["questions"] as? List<Map<String, Any?>>).orEmpty().map { q ->
+            ExamQuestion(
+                text = q["text"] as? String ?: "",
+                options = (q["options"] as? List<String>).orEmpty(),
+                correctIndex = (q["correctIndex"] as? Number)?.toLong() ?: 0L,
+                explanation = q["explanation"] as? String ?: "",
+            )
+        }
+        Exam(
+            id = id,
+            title = m["title"] as? String ?: "",
+            subject = m["subject"] as? String ?: "",
+            grade = m["grade"] as? String ?: Grade.THIRD.name,
+            track = m["track"] as? String ?: Track.GENERAL.name,
+            durationMinutes = (m["durationMinutes"] as? Number)?.toLong() ?: 15L,
+            passPercent = (m["passPercent"] as? Number)?.toLong() ?: 60L,
+            accessLevel = m["accessLevel"] as? String ?: AccessLevel.FREE.name,
+            visibility = "PUBLISHED",
+            questionCount = qs.size.toLong(),
+            questions = qs,
+        )
+    }
+
+    fun localBundledShorts(): List<StudyShort> = sampleShorts("local").map { (id, m) ->
+        StudyShort(
+            id = id,
+            title = m["title"] as? String ?: "",
+            subject = m["subject"] as? String ?: "",
+            teacherName = m["teacherName"] as? String ?: "",
+            keyTakeaway = m["keyTakeaway"] as? String ?: "",
+            youtubeUrl = m["youtubeUrl"] as? String ?: "",
+            grade = m["grade"] as? String ?: GradeScope.ALL.name,
+            durationSec = (m["durationSec"] as? Number)?.toLong() ?: 60L,
+            likesCount = (m["likesCount"] as? Number)?.toLong() ?: 0L,
+        )
+    }
+
+    fun localBundledLibrary(): List<LibraryItem> = sampleLibraryItems("local").map { (id, m) ->
+        LibraryItem(
+            id = id,
+            title = m["title"] as? String ?: "",
+            subject = m["subject"] as? String ?: "",
+            grade = m["grade"] as? String ?: GradeScope.ALL.name,
+            description = m["description"] as? String ?: "",
+            pdfUrl = m["pdfUrl"] as? String ?: "",
+            pagesCount = (m["pagesCount"] as? Number)?.toLong() ?: 12L,
+            accessLevel = m["accessLevel"] as? String ?: AccessLevel.FREE.name,
+        )
+    }
+
+    fun localBundledAnnouncements(): List<Announcement> = sampleAnnouncements("local").map { (id, m) ->
+        Announcement(
+            id = id,
+            title = m["title"] as? String ?: "",
+            body = m["body"] as? String ?: "",
+            category = m["category"] as? String ?: AnnouncementCategory.ANNOUNCEMENT.name,
+            grade = m["grade"] as? String ?: GradeScope.ALL.name,
+            linkUrl = m["linkUrl"] as? String ?: "",
+        )
+    }
 }

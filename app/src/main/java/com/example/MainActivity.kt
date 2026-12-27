@@ -57,6 +57,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -102,15 +103,24 @@ import com.example.core.signOutUser
 import com.example.data.AlQimmaRepository
 import com.example.data.Community
 import com.example.data.Exam
+import com.example.data.GuestProfile
 import com.example.data.Lesson
+import com.example.data.LocalSocialStore
 import com.example.data.NibrasAiViewModel
+import com.example.data.OWNER_USERNAME
+import com.example.data.PlanTier
 import com.example.data.UserRole
+import com.example.data.VerificationStatus
+import com.example.data.openTelegramSupport
 import com.example.ui.components.AlQimmaDrawableImage
+import com.example.ui.components.GuestEntryDialog
+import com.example.ui.components.SubscriptionPlansSheet
 import com.example.ui.components.accentTextColor
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CommunitiesScreen
 import com.example.ui.screens.CompetitionsScreen
+import com.example.ui.screens.GuestModeContent
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LearnScreen
 import com.example.ui.screens.NibrasScreen
@@ -188,6 +198,8 @@ private fun AlQimmaAppRoot(
 
     var lastCrashReport by remember { mutableStateOf(runCatching { AlQimmaApplication.consumeLastCrash(context) }.getOrNull()) }
     var initAttempt by remember { mutableIntStateOf(0) }
+    var guestProfile by remember { mutableStateOf(runCatching { LocalSocialStore.loadGuestProfile(context) }.getOrNull()) }
+    var showGuestDialogOnRecovery by remember { mutableStateOf(false) }
 
     val firebaseAuth = remember(initAttempt) {
         runCatching {
@@ -203,11 +215,45 @@ private fun AlQimmaAppRoot(
     }
 
     if (firebaseAuth == null) {
+        val g = guestProfile
+        if (g != null) {
+            GuestShell(
+                guestProfile = g,
+                darkTheme = darkTheme,
+                onUpdateGuest = { guestProfile = it },
+                onToggleTheme = onToggleTheme,
+                onExitToLogin = {
+                    LocalSocialStore.clearGuestProfile(context)
+                    guestProfile = null
+                    initAttempt += 1
+                },
+            )
+            return
+        }
+        val missingFirebaseConfig = remember(context) {
+            context.resources.getIdentifier("google_app_id", "string", context.packageName) == 0
+        }
         StartupRecoveryScreen(
             errorMessage = AlQimmaApplication.getStartupError(context)
-                ?: "تعذّر تهيئة خدمات المنصة (Firebase). تأكد من الاتصال بالإنترنت وتحديث خدمات Google Play، أو من تضمين ملف google-services.json عند البناء عبر GitHub.",
+                ?: if (missingFirebaseConfig) {
+                    "نسخة الـ APK الحالية بُنيت من GitHub بدون ملف إعدادات Firebase (app/google-services.json)."
+                } else {
+                    "تعذّر تهيئة خدمات المنصة (Firebase). تأكد من الاتصال بالإنترنت وتحديث خدمات Google Play."
+                },
+            missingFirebaseConfig = missingFirebaseConfig,
             onRetry = { initAttempt += 1 },
+            onEnterGuestClick = { showGuestDialogOnRecovery = true },
         )
+        if (showGuestDialogOnRecovery) {
+            GuestEntryDialog(
+                onEnter = { profile ->
+                    LocalSocialStore.saveGuestProfile(context, profile)
+                    guestProfile = profile
+                    showGuestDialogOnRecovery = false
+                },
+                onDismiss = { showGuestDialogOnRecovery = false },
+            )
+        }
         return
     }
 
@@ -234,9 +280,8 @@ private fun AlQimmaAppRoot(
     }
 
     val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = runCatching { firebaseAuth.currentUser }.getOrNull() })
-    } else {
+    val activeGuest = guestProfile
+    if (user != null) {
         key(user.uid) {
             AuthenticatedShell(
                 uid = user.uid,
@@ -250,6 +295,29 @@ private fun AlQimmaAppRoot(
                 },
             )
         }
+    } else if (activeGuest != null) {
+        GuestShell(
+            guestProfile = activeGuest,
+            darkTheme = darkTheme,
+            onUpdateGuest = { guestProfile = it },
+            onToggleTheme = onToggleTheme,
+            onExitToLogin = {
+                LocalSocialStore.clearGuestProfile(context)
+                guestProfile = null
+            },
+        )
+    } else {
+        AuthScreen(
+            onAuthSuccess = {
+                LocalSocialStore.clearGuestProfile(context)
+                guestProfile = null
+                currentUser = runCatching { firebaseAuth.currentUser }.getOrNull()
+            },
+            onEnterGuest = { profile ->
+                LocalSocialStore.saveGuestProfile(context, profile)
+                guestProfile = profile
+            },
+        )
     }
 
     lastCrashReport?.let { report ->
@@ -297,9 +365,12 @@ private fun AlQimmaAppRoot(
 @Composable
 private fun StartupRecoveryScreen(
     errorMessage: String,
+    missingFirebaseConfig: Boolean = false,
     onRetry: () -> Unit,
+    onEnterGuestClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    var copiedLabel by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -310,7 +381,7 @@ private fun StartupRecoveryScreen(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+            border = BorderStroke(1.dp, (if (missingFirebaseConfig) QimmaGold else MaterialTheme.colorScheme.error).copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -321,11 +392,11 @@ private fun StartupRecoveryScreen(
                 Icon(
                     imageVector = Icons.Rounded.ErrorOutline,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = if (missingFirebaseConfig) QimmaGold else MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(44.dp),
                 )
                 Text(
-                    text = "تعذّر تشغيل خدمات القمة",
+                    text = if (missingFirebaseConfig) "باقي خطوة واحدة لتفعيل المنصة" else "تعذّر تشغيل خدمات القمة",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
@@ -336,6 +407,37 @@ private fun StartupRecoveryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                if (missingFirebaseConfig) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "خطوات التفعيل على GitHub:",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = accentTextColor(),
+                            )
+                            Text(
+                                text = "1. افتح مستودع AlQmma ← Settings ← Secrets and variables ← Actions",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = "2. أنشئ سر باسم GOOGLE_SERVICES_JSON وضع فيه محتوى ملف app/google-services.json",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = "3. شغّل بناء الـ APK من Actions من جديد وثبّت النسخة الجديدة",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = onRetry,
@@ -347,13 +449,152 @@ private fun StartupRecoveryScreen(
                     }
                     TextButton(
                         onClick = {
+                            val textToCopy = if (missingFirebaseConfig) "GOOGLE_SERVICES_JSON" else errorMessage
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("AlQimmaError", errorMessage))
+                            cm?.setPrimaryClip(ClipData.newPlainText("AlQimmaConfig", textToCopy))
+                            copiedLabel = true
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("نسخ التفاصيل")
+                        Text(
+                            if (missingFirebaseConfig) {
+                                if (copiedLabel) "تم النسخ" else "نسخ اسم السر"
+                            } else {
+                                "نسخ التفاصيل"
+                            }
+                        )
                     }
+                }
+                if (onEnterGuestClick != null) {
+                    OutlinedButton(
+                        onClick = onEnterGuestClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("recovery_enter_guest_button"),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("الدخول المباشر بالاسم والصف (بدون حساب)")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestShell(
+    guestProfile: GuestProfile,
+    darkTheme: Boolean,
+    onUpdateGuest: (GuestProfile) -> Unit,
+    onToggleTheme: (Boolean) -> Unit,
+    onExitToLogin: () -> Unit,
+) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var selectedTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
+    var toolsInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showParentMode by rememberSaveable { mutableStateOf(false) }
+    var showPlansSheet by remember { mutableStateOf(false) }
+
+    val hasOverlay = toolsInitialTab != null || showParentMode
+    val handleNavSelect: (FloatingNavItem) -> Unit = { item ->
+        if (item.isCompetitions) {
+            scope.launch { snackbarHostState.showSnackbar("المسابقات المباشرة تتطلب تسجيل الدخول بحساب Google.") }
+        } else {
+            toolsInitialTab = null
+            showParentMode = false
+            selectedTab = item.tabIndex
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 700.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (useRail && !hasOverlay) {
+                        FloatingTabletRail(
+                            selectedTab = selectedTab,
+                            showCompetitions = false,
+                            isAdmin = false,
+                            onHomeClick = { selectedTab = TAB_HOME },
+                            onSelectItem = handleNavSelect,
+                            onOpenOwner = {},
+                            modifier = Modifier
+                                .statusBarsPadding()
+                                .padding(vertical = 14.dp, horizontal = 10.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        if (!hasOverlay) {
+                            FloatingTopPillBar(
+                                isAccountSelected = selectedTab == TAB_ACCOUNT,
+                                isAdmin = false,
+                                onOpenSupport = {
+                                    openTelegramSupport(
+                                        context,
+                                        "السلام عليكم، أحتاج مساعدة في تطبيق القمة.\nالاسم: ${guestProfile.displayName}\nاليوزر: @${guestProfile.username}",
+                                    )
+                                },
+                                onOpenTimer = { toolsInitialTab = 2 },
+                                onOpenAccount = { selectedTab = TAB_ACCOUNT },
+                                onOpenOwner = {},
+                                onLogoClick = { selectedTab = TAB_HOME },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(
+                                    bottom = if (!useRail && !hasOverlay && (selectedTab == TAB_NIBRAS || selectedTab == TAB_COMMUNITIES || selectedTab == TAB_ACCOUNT)) {
+                                        96.dp
+                                    } else 0.dp
+                                ),
+                        ) {
+                            GuestModeContent(
+                                selectedTab = selectedTab,
+                                toolsInitialTab = toolsInitialTab,
+                                showParentMode = showParentMode,
+                                guestProfile = guestProfile,
+                                darkTheme = darkTheme,
+                                onUpdateGuest = onUpdateGuest,
+                                onToggleTheme = onToggleTheme,
+                                onSelectTab = { selectedTab = it },
+                                onSetToolsTab = { toolsInitialTab = it },
+                                onSetParentMode = { showParentMode = it },
+                                onExitToLogin = onExitToLogin,
+                                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                showPlansSheet = showPlansSheet,
+                                onSetPlansSheet = { showPlansSheet = it },
+                            )
+                        }
+                    }
+                }
+
+                if (!useRail && !hasOverlay) {
+                    FloatingBottomPillBar(
+                        selectedTab = selectedTab,
+                        showCompetitions = false,
+                        onHomeClick = { selectedTab = TAB_HOME },
+                        onSelectItem = handleNavSelect,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
                 }
             }
         }
@@ -432,6 +673,13 @@ private fun AuthenticatedShell(
     var supportInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var showParentMode by rememberSaveable { mutableStateOf(false) }
     var showRedeemDialog by remember { mutableStateOf(false) }
+    var showPlansSheet by remember { mutableStateOf(false) }
+    var localMeta by remember(uid, isAdmin) {
+        mutableStateOf(LocalSocialStore.loadAccountMeta(context, uid, isAdmin))
+    }
+    val effectiveUsername = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" }
+    val effectiveVerified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED
+    val effectiveAuthorName = profile?.displayName?.ifBlank { displayName } ?: displayName
     var activeExam by remember { mutableStateOf<Exam?>(null) }
     var activeLesson by remember { mutableStateOf<Lesson?>(null) }
     var activeCommunity by remember { mutableStateOf<Community?>(null) }
@@ -538,6 +786,10 @@ private fun AuthenticatedShell(
                         onLikeShort = vm::likeShort,
                         onOpenRedeemCode = { showRedeemDialog = true },
                         onBack = { toolsInitialTab = null },
+                        authorName = effectiveAuthorName,
+                        authorUsername = effectiveUsername,
+                        authorVerified = effectiveVerified,
+                        onOpenPlans = { showPlansSheet = true },
                     )
                 }
             } else if (supportInitialTab != null) {
@@ -632,6 +884,7 @@ private fun AuthenticatedShell(
                                             onOpenSupport = { t -> supportInitialTab = t },
                                             onOpenParentMode = { showParentMode = true },
                                             onOpenAchievements = { selectedTab = TAB_ACCOUNT },
+                                            onOpenPlans = { showPlansSheet = true },
                                             onStartExam = { exam ->
                                                 activeExam = exam
                                                 selectedTab = TAB_VIDEOS
@@ -655,6 +908,10 @@ private fun AuthenticatedShell(
                                             onSubmitExam = { exam, score, total, cb -> vm.submitExam(exam, score, total, cb) },
                                             onOpenRedeemCode = { showRedeemDialog = true },
                                             forceFreePreview = isAdmin && previewAsStudent,
+                                            authorName = effectiveAuthorName,
+                                            authorUsername = effectiveUsername,
+                                            authorVerified = effectiveVerified,
+                                            onOpenPlans = { showPlansSheet = true },
                                         )
 
                                         TAB_NIBRAS -> NibrasScreen(
@@ -701,6 +958,12 @@ private fun AuthenticatedShell(
                                             onToggleTask = vm::toggleStudyTask,
                                             onDeleteTask = vm::deleteStudyTask,
                                             onSignOut = onSignOut,
+                                            localMeta = localMeta,
+                                            onSaveMeta = { newMeta ->
+                                                LocalSocialStore.saveAccountMeta(context, uid, newMeta)
+                                                localMeta = newMeta
+                                            },
+                                            onOpenPlans = { showPlansSheet = true },
                                         )
                                     }
                                 }
@@ -732,6 +995,20 @@ private fun AuthenticatedShell(
             onRedeem = { code ->
                 vm.redeemCode(code, profile?.displayName ?: displayName)
             },
+        )
+    }
+
+    if (showPlansSheet) {
+        SubscriptionPlansSheet(
+            currentPlan = profile?.planEnum ?: PlanTier.FREE,
+            studentName = effectiveAuthorName,
+            username = effectiveUsername,
+            gradeLabel = "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
+            onOpenRedeemCode = {
+                showPlansSheet = false
+                showRedeemDialog = true
+            },
+            onDismiss = { showPlansSheet = false },
         )
     }
 }

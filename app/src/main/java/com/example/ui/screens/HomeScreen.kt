@@ -82,6 +82,7 @@ import com.example.data.Lesson
 import com.example.data.StudyTask
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaAmbientBackground
+import com.example.data.BaccalaureateTrack
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaDrawableImage
@@ -90,6 +91,7 @@ import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.AlQimmaSectionHeader
 import com.example.ui.components.AlQimmaStatTile
 import com.example.ui.components.AlQimmaXpRing
+import com.example.ui.components.VipPromoBanner
 import com.example.ui.components.accentTextColor
 import com.example.ui.components.computeAchievements
 import com.example.ui.components.computeStudentLevel
@@ -126,6 +128,7 @@ fun HomeScreen(
     onOpenSupport: (Int) -> Unit,
     onOpenParentMode: () -> Unit,
     onOpenAchievements: () -> Unit = {},
+    onOpenPlans: () -> Unit = onOpenRedeemCode,
     onStartExam: (Exam) -> Unit,
     onOpenLesson: (Lesson) -> Unit,
 ) {
@@ -138,6 +141,7 @@ fun HomeScreen(
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
 
     var searchQuery by remember { mutableStateOf("") }
+    var promoDismissed by remember { mutableStateOf(false) }
     var heroVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { heroVisible = true }
 
@@ -326,6 +330,65 @@ fun HomeScreen(
                                 label = { Text(subj, maxLines = 1) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             )
+                        }
+                    }
+                }
+            }
+
+            // Dismissible VIP Subscription Promo Banner for free/guest users
+            if (trimmedQuery.isEmpty() && !promoDismissed && (profile?.hasProAccess != true || previewAsStudent)) {
+                item {
+                    VipPromoBanner(
+                        onOpenPlans = onOpenPlans,
+                        onRedeemCode = onOpenRedeemCode,
+                        onDismiss = { promoDismissed = true },
+                    )
+                }
+            }
+
+            // Egyptian Baccalaureate Tracks Showcase
+            if (trimmedQuery.isEmpty()) {
+                item {
+                    AlQimmaSectionHeader(
+                        title = "مسارات البكالوريا المصرية",
+                        subtitle = "ثانية وثالثة بكالوريا — اختر مسارك واستعرض الشروحات",
+                    )
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(BaccalaureateTrack.entries) { bt ->
+                            Surface(
+                                onClick = { searchQuery = "بكالوريا" },
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.35f)),
+                                modifier = Modifier.width(235.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    AlQimmaBadge(
+                                        text = bt.labelAr,
+                                        containerColor = QimmaPrimary.copy(alpha = 0.16f),
+                                        contentColor = accentTextColor(),
+                                    )
+                                    Text(
+                                        text = "ثالثة: ${bt.grade3Subjects}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "ثانية: ${bt.grade2Choices}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -134,7 +134,22 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "فشل تسجيل الدخول بحساب جوجل. حاول مرة أخرى.")
+            val detail = e.localizedMessage.orEmpty()
+            val friendly = when {
+                detail.contains("28444") || detail.contains("DEVELOPER_ERROR", ignoreCase = true) ||
+                    detail.contains("10:", ignoreCase = true) ->
+                    "تعذّر التحقق من بصمة التطبيق (SHA-1) في Firebase. تأكد من مطابقة google-services.json أو استخدم الدخول المباشر بالاسم والصف بالأسفل."
+                detail.contains("network", ignoreCase = true) ->
+                    "تحقق من الاتصال بالإنترنت وحاول مرة أخرى."
+                detail.contains("No credentials", ignoreCase = true) ||
+                    detail.contains("no credential", ignoreCase = true) ->
+                    "لا يوجد حساب Google مضاف على الجهاز. أضف حساباً من إعدادات الهاتف أو استخدم الدخول المباشر بالأسفل."
+                detail.isNotBlank() ->
+                    "تعذّر تسجيل الدخول بـ Google: $detail"
+                else ->
+                    "فشل تسجيل الدخول بحساب جوجل. يمكنك استخدام الدخول المباشر بالاسم والصف بالأسفل."
+            }
+            onAuthError(friendly)
         }
     }
 }

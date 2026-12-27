@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -61,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,6 +83,7 @@ import com.example.R
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.Lesson
+import com.example.data.LocalSocialStore
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
@@ -90,6 +93,7 @@ import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaSearchBar
+import com.example.ui.components.CommentsBottomSheet
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentCoral
 import com.example.ui.theme.AccentCyan
@@ -183,11 +187,17 @@ fun VideosHubContent(
     onMarkLessonDone: (Lesson) -> Unit,
     onOpenRedeemCode: () -> Unit,
     forceFreePreview: Boolean = false,
+    authorName: String = "طالب القمة",
+    authorUsername: String = "student",
+    authorVerified: Boolean = false,
+    onOpenPlans: () -> Unit = onOpenRedeemCode,
 ) {
     val context = LocalContext.current
     val hasPro = (profile?.hasProAccess == true) && !forceFreePreview
     var bookmarkedIds by remember { mutableStateOf(readStringSet(context, KEY_BOOKMARKS)) }
     var watchedIds by remember { mutableStateOf(readStringSet(context, KEY_WATCHED)) }
+    var commentLesson by remember { mutableStateOf<Lesson?>(null) }
+    val commentCounts = remember { mutableStateMapOf<String, Int>() }
 
     val toggleBookmark: (String) -> Unit = { id ->
         val updated = if (id in bookmarkedIds) bookmarkedIds - id else bookmarkedIds + id
@@ -212,23 +222,40 @@ fun VideosHubContent(
                     lessons = allLessons,
                     bookmarkedIds = bookmarkedIds,
                     watchedIds = watchedIds,
+                    commentCounts = commentCounts,
                     onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
                     onMarkLessonDone = markWatched,
+                    onOpenComments = { commentLesson = it },
                 )
             } else {
                 FreeYouTubeVideosScreen(
                     profile = profile,
                     lessons = allLessons,
                     bookmarkedIds = bookmarkedIds,
+                    commentCounts = commentCounts,
                     onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
-                    onOpenRedeemCode = onOpenRedeemCode,
+                    onOpenRedeemCode = onOpenPlans,
+                    onOpenComments = { commentLesson = it },
                 )
             }
         }
+    }
+
+    commentLesson?.let { lesson ->
+        val tid = "lesson_${lesson.id}"
+        CommentsBottomSheet(
+            targetId = tid,
+            title = lesson.title,
+            authorName = authorName,
+            authorUsername = authorUsername,
+            authorVerified = authorVerified,
+            onDismiss = { commentLesson = null },
+            onCountChanged = { newCount -> commentCounts[tid] = newCount },
+        )
     }
 }
 
@@ -238,10 +265,12 @@ private fun VipHierarchicalVideosScreen(
     lessons: List<Lesson>,
     bookmarkedIds: Set<String>,
     watchedIds: Set<String>,
+    commentCounts: Map<String, Int>,
     onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
     onMarkLessonDone: (Lesson) -> Unit,
+    onOpenComments: (Lesson) -> Unit,
 ) {
     // 0 = Year Hero (2027), 1 = Subjects Grid, 2 = Subject Teachers, 3 = Teacher Chapters & Lessons
     var level by rememberSaveable { mutableIntStateOf(0) }
@@ -370,6 +399,8 @@ private fun VipHierarchicalVideosScreen(
                 onSelectLesson = onSelectLesson,
                 onPlayVideoUrl = onPlayVideoUrl,
                 onMarkLessonDone = onMarkLessonDone,
+                commentCounts = commentCounts,
+                onOpenComments = onOpenComments,
             )
         }
     }
@@ -984,6 +1015,8 @@ private fun VipChaptersStep(
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
     onMarkLessonDone: (Lesson) -> Unit,
+    commentCounts: Map<String, Int>,
+    onOpenComments: (Lesson) -> Unit,
 ) {
     val context = LocalContext.current
     val accent = subjectAccentColor(subject)
@@ -1201,6 +1234,23 @@ private fun VipChaptersStep(
                                                 }
                                             }
                                         }
+                                        val targetId = "lesson_${lesson.id}"
+                                        val cCount = commentCounts[targetId] ?: remember(targetId) { LocalSocialStore.commentCount(context, targetId) }
+                                        Surface(
+                                            onClick = { onOpenComments(lesson) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "التعليقات", tint = accentTextColor(), modifier = Modifier.size(18.dp))
+                                                Text("$cCount", color = accentTextColor(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                         Surface(
                                             onClick = { onMarkLessonDone(lesson) },
                                             shape = RoundedCornerShape(12.dp),
@@ -1236,11 +1286,14 @@ private fun FreeYouTubeVideosScreen(
     profile: UserProfile?,
     lessons: List<Lesson>,
     bookmarkedIds: Set<String>,
+    commentCounts: Map<String, Int>,
     onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
     onOpenRedeemCode: () -> Unit,
+    onOpenComments: (Lesson) -> Unit,
 ) {
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedSubject by remember { mutableStateOf("الكل") }
     var onlySaved by remember { mutableStateOf(false) }
@@ -1307,7 +1360,7 @@ private fun FreeYouTubeVideosScreen(
                         )
                     }
                     AlQimmaBadge(
-                        text = "تفعيل",
+                        text = "الخطط",
                         containerColor = QimmaGold,
                         contentColor = NavyDeep,
                     )
@@ -1490,6 +1543,23 @@ private fun FreeYouTubeVideosScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                            val targetId = "lesson_${lesson.id}"
+                            val cCount = commentCounts[targetId] ?: remember(targetId) { LocalSocialStore.commentCount(context, targetId) }
+                            Surface(
+                                onClick = { onOpenComments(lesson) },
+                                shape = RoundedCornerShape(100.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "التعليقات", tint = accentTextColor(), modifier = Modifier.size(16.dp))
+                                    Text("$cCount", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accentTextColor())
+                                }
                             }
                             val isSaved = lesson.id in bookmarkedIds
                             IconButton(onClick = { onToggleBookmark(lesson.id) }) {

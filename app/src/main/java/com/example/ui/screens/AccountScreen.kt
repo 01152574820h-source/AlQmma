@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -72,10 +74,14 @@ import com.example.data.EGYPTIAN_SUBJECTS
 import com.example.data.ExamAttempt
 import com.example.data.Grade
 import com.example.data.LeaderboardEntry
+import com.example.data.LocalAccountMeta
+import com.example.data.OWNER_USERNAME
 import com.example.data.StudyTask
 import com.example.data.TaskPriority
 import com.example.data.Track
 import com.example.data.UserProfile
+import com.example.data.VerificationStatus
+import com.example.ui.components.AccountVerificationDialog
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaEmptyState
@@ -83,6 +89,7 @@ import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaSectionHeader
 import com.example.ui.components.AlQimmaXpRing
 import com.example.ui.components.StudentAchievement
+import com.example.ui.components.VerifiedHandleBadge
 import com.example.ui.components.accentTextColor
 import com.example.ui.components.computeAchievements
 import com.example.ui.components.computeStudentLevel
@@ -117,10 +124,14 @@ fun AccountScreen(
     onToggleTask: (String, Boolean) -> Unit,
     onDeleteTask: (String) -> Unit,
     onSignOut: () -> Unit,
+    localMeta: LocalAccountMeta = LocalAccountMeta(),
+    onSaveMeta: (LocalAccountMeta) -> Unit = {},
+    onOpenPlans: () -> Unit = onOpenRedeemCode,
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showAddTask by remember { mutableStateOf(false) }
+    var showVerificationDialog by remember { mutableStateOf(false) }
 
     val tasks = (tasksState as? UiState.Success)?.data.orEmpty()
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
@@ -177,6 +188,10 @@ fun AccountScreen(
                                             color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                        )
+                                        VerifiedHandleBadge(
+                                            username = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" },
+                                            verified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED,
                                         )
                                         Text(
                                             "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
@@ -364,9 +379,64 @@ fun AccountScreen(
                                         contentDescription = null,
                                         tint = accentTextColor(),
                                     )
-                                    Text(if (darkTheme) "الوضع الداكن (كحلي ملكي)" else "الوضع الفاتح", style = MaterialTheme.typography.titleSmall)
+                                    Text(if (darkTheme) "الوضع الداكن (زمردي داكن)" else "الوضع الفاتح", style = MaterialTheme.typography.titleSmall)
                                 }
                                 Switch(checked = darkTheme, onCheckedChange = onToggleTheme)
+                            }
+                        }
+                    }
+
+                    item {
+                        AlQimmaCard(
+                            borderColor = QimmaGold.copy(alpha = 0.4f),
+                            onClick = onOpenPlans,
+                            modifier = Modifier.testTag("account_plans_card"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = QimmaGold)
+                                Column(Modifier.weight(1f)) {
+                                    Text("خطط الاشتراك والتواصل عبر تليجرام", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("استعرض باقات القمة VIP وتواصل للتفعيل الفوري", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                AlQimmaBadge(text = "الخطط", containerColor = QimmaGold.copy(0.2f), contentColor = QimmaGold)
+                            }
+                        }
+                    }
+
+                    item {
+                        val isVerified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED
+                        AlQimmaCard(
+                            borderColor = if (isVerified) QimmaGold.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+                            onClick = { showVerificationDialog = true },
+                            modifier = Modifier.testTag("account_verification_card"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = null,
+                                    tint = if (isVerified) QimmaGold else accentTextColor(),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text("توثيق الحساب (@username)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (isVerified) "حسابك موثّق بالشارة الذهبية" else "اطلب توثيق اسم المستخدم الخاص بك",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                AlQimmaBadge(
+                                    text = if (isVerified) "موثّق" else localMeta.verificationStatus.labelAr,
+                                    containerColor = if (isVerified) QimmaGold.copy(0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = if (isVerified) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -584,6 +654,27 @@ fun AccountScreen(
                 onAddTask(title, subj, due, priority)
                 showAddTask = false
             },
+        )
+    }
+
+    if (showVerificationDialog) {
+        val currentStatus = if (isAdmin) VerificationStatus.VERIFIED else localMeta.verificationStatus
+        val currentHandle = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" }
+        AccountVerificationDialog(
+            currentStatus = currentStatus,
+            username = currentHandle,
+            displayName = profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
+            gradeLabel = "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
+            onSubmit = { handle, note ->
+                onSaveMeta(
+                    localMeta.copy(
+                        username = handle,
+                        verificationStatus = if (isAdmin) VerificationStatus.VERIFIED else VerificationStatus.PENDING,
+                        verificationNote = note,
+                    )
+                )
+            },
+            onDismiss = { showVerificationDialog = false },
         )
     }
 }

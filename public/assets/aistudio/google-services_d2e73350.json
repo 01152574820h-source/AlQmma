@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "277100420291",
+    "project_id": "alqimma-c9402",
+    "storage_bucket": "alqimma-c9402.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:277100420291:android:2948ae629507d2da79d676",
+        "android_client_info": {
+          "package_name": "app.kawn.kawn_android"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA9Oih-MngbRer5nI7XFGuiZ55_fFKct_A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

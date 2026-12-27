@@ -27,10 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,9 +59,12 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.core.onGoogleSignInClicked
+import com.example.data.GuestProfile
+import com.example.data.openTelegramSupport
 import com.example.ui.components.AlQimmaAmbientBackground
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaDrawableImage
+import com.example.ui.components.GuestEntryDialog
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.NavyDeep
@@ -74,12 +77,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onEnterGuest: (GuestProfile) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showGuestDialog by remember { mutableStateOf(false) }
 
     var showHero by remember { mutableStateOf(false) }
     var showFeatures by remember { mutableStateOf(false) }
@@ -182,7 +187,7 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     AlQimmaBadge(
-                        text = "الأول • الثاني • الثالث الثانوي",
+                        text = "الثانوية العامة • البكالوريا المصرية",
                         containerColor = QimmaPrimary.copy(alpha = 0.2f),
                         contentColor = QimmaElectric,
                         icon = Icons.Rounded.VerifiedUser,
@@ -289,7 +294,7 @@ fun AuthScreen(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Rounded.Login,
+                                    imageVector = Icons.AutoMirrored.Rounded.Login,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp),
@@ -305,19 +310,64 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { showGuestDialog = true },
+                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.65f)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("guest_entry_button"),
+                    ) {
+                        Text(
+                            text = "الدخول المباشر بالاسم والصف (بدون حساب)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = QimmaGold,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "حسابك متزامن سحابياً — وكل نتائجك، نقاطك، وخطة مذاكرتك محفوظة دائماً",
+                        text = "سجّل بـ Google لحفظ تقدمك سحابياً ومنافسة الطلاب، أو ادخل مباشرة بالاسم والصف",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
+
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            openTelegramSupport(
+                                context,
+                                "السلام عليكم، أحتاج مساعدة في تسجيل الدخول أو الاشتراك في منصة القمة.",
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = "مشكلة في الدخول؟ تواصل عبر تليجرام الدعم",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QimmaElectric,
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showGuestDialog) {
+        GuestEntryDialog(
+            onEnter = { guest ->
+                showGuestDialog = false
+                onEnterGuest(guest)
+            },
+            onDismiss = { showGuestDialog = false },
+        )
     }
 }
 

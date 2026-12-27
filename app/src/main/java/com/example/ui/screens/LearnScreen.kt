@@ -101,6 +101,10 @@ fun LearnScreen(
     onSubmitExam: (Exam, Int, Int, (ExamAttempt?) -> Unit) -> Unit,
     onOpenRedeemCode: () -> Unit,
     forceFreePreview: Boolean = false,
+    authorName: String = "طالب القمة",
+    authorUsername: String = "student",
+    authorVerified: Boolean = false,
+    onOpenPlans: () -> Unit = onOpenRedeemCode,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSubject by remember { mutableStateOf("الكل") }
@@ -185,6 +189,10 @@ fun LearnScreen(
                     onMarkLessonDone = onMarkLessonDone,
                     onOpenRedeemCode = onOpenRedeemCode,
                     forceFreePreview = forceFreePreview,
+                    authorName = authorName,
+                    authorUsername = authorUsername,
+                    authorVerified = authorVerified,
+                    onOpenPlans = onOpenPlans,
                 )
             }
 
