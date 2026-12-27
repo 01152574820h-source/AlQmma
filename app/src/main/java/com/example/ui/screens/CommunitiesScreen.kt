@@ -1,0 +1,410 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.core.UiState
+import com.example.data.AccessLevel
+import com.example.data.Community
+import com.example.data.CommunityMessage
+import com.example.data.CommunityType
+import com.example.data.UserProfile
+import com.example.data.UserRole
+import com.example.ui.components.AlQimmaBadge
+import com.example.ui.components.AlQimmaCard
+import com.example.ui.components.AlQimmaEmptyState
+import com.example.ui.components.AlQimmaErrorState
+import com.example.ui.components.AlQimmaGradientButton
+import com.example.ui.components.AlQimmaLoadingBox
+import com.example.ui.theme.QimmaElectric
+import com.example.ui.theme.QimmaGold
+import com.example.ui.theme.QimmaPrimary
+
+@Composable
+fun CommunitiesScreen(
+    profile: UserProfile?,
+    isAdmin: Boolean,
+    communitiesState: UiState<List<Community>>,
+    activeCommunity: Community?,
+    messagesState: UiState<List<CommunityMessage>>,
+    onOpenCommunity: (Community?) -> Unit,
+    onJoinCommunity: (String) -> Unit,
+    onSendMessage: (Community, String) -> Unit,
+    onOpenRedeemCode: () -> Unit,
+) {
+    if (activeCommunity != null) {
+        CommunityChatScreen(
+            community = activeCommunity,
+            currentUid = profile?.userId.orEmpty(),
+            isAdmin = isAdmin,
+            messagesState = messagesState,
+            onBack = { onOpenCommunity(null) },
+            onJoin = { onJoinCommunity(activeCommunity.id) },
+            onSendMessage = { text -> onSendMessage(activeCommunity, text) },
+        )
+        return
+    }
+
+    var tab by remember { mutableIntStateOf(0) }
+    val hasPro = profile?.hasProAccess == true
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surface) {
+            listOf("الكل", "المجموعات", "القنوات").forEachIndexed { idx, label ->
+                Tab(
+                    selected = tab == idx,
+                    onClick = { tab = idx },
+                    text = { Text(label) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+
+        when (communitiesState) {
+            is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المجموعات والقنوات...")
+            is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(communitiesState.message) }
+            is UiState.Success -> {
+                val filtered = communitiesState.data.filter {
+                    when (tab) {
+                        1 -> it.typeEnum == CommunityType.GROUP
+                        2 -> it.typeEnum == CommunityType.CHANNEL
+                        else -> true
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    Box(Modifier.padding(16.dp)) {
+                        AlQimmaEmptyState(
+                            title = "لا توجد مجموعات أو قنوات بعد",
+                            message = "ينشئ المالك مجموعات المذاكرة وقنوات المراجعة من لوحة التحكم.",
+                            icon = Icons.Rounded.Groups,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(filtered, key = { it.id }) { comm ->
+                            val isChannel = comm.typeEnum == CommunityType.CHANNEL
+                            val accent = if (isChannel) QimmaGold else Color(0xFF38BDF8)
+                            val locked = comm.accessLevel == AccessLevel.PRO.name && !hasPro
+                            AlQimmaCard(
+                                borderColor = accent.copy(alpha = 0.35f),
+                                onClick = {
+                                    if (locked) onOpenRedeemCode() else onOpenCommunity(comm)
+                                },
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(accent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (locked) Icons.Rounded.Lock
+                                            else if (isChannel) Icons.Rounded.Campaign
+                                            else Icons.Rounded.Groups,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(25.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            AlQimmaBadge(
+                                                text = comm.typeEnum.labelAr,
+                                                containerColor = accent.copy(0.18f),
+                                                contentColor = accent,
+                                            )
+                                            AlQimmaBadge(text = comm.subject)
+                                            if (comm.accessLevel == AccessLevel.PRO.name) {
+                                                AlQimmaBadge(
+                                                    text = "VIP",
+                                                    containerColor = QimmaGold.copy(0.2f),
+                                                    contentColor = QimmaGold,
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(comm.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            comm.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "${comm.memberCount} عضو • ${comm.gradeScopeEnum.labelAr}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = QimmaElectric,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityChatScreen(
+    community: Community,
+    currentUid: String,
+    isAdmin: Boolean,
+    messagesState: UiState<List<CommunityMessage>>,
+    onBack: () -> Unit,
+    onJoin: () -> Unit,
+    onSendMessage: (String) -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    var text by remember { mutableStateOf("") }
+    var joined by remember { mutableStateOf(false) }
+    val isChannel = community.typeEnum == CommunityType.CHANNEL
+    val canPost = isAdmin || !isChannel
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(community.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (isChannel) {
+                            Icon(Icons.Rounded.Verified, contentDescription = "قناة رسمية", tint = QimmaGold, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Text(
+                        "${community.typeEnum.labelAr} • ${community.memberCount} عضو",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!joined) {
+                    AlQimmaGradientButton(
+                        text = "انضمام",
+                        onClick = {
+                            joined = true
+                            onJoin()
+                        },
+                    )
+                }
+            }
+        }
+
+        if (community.pinnedNotice.isNotBlank()) {
+            Surface(
+                color = QimmaGold.copy(alpha = 0.12f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(16.dp))
+                    Text(
+                        community.pinnedNotice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            when (messagesState) {
+                is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل الرسائل...")
+                is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(messagesState.message) }
+                is UiState.Success -> {
+                    if (messagesState.data.isEmpty()) {
+                        Box(Modifier.padding(16.dp)) {
+                            AlQimmaEmptyState(
+                                title = if (isChannel) "لا توجد منشورات بعد" else "ابدأ أول نقاش في المجموعة",
+                                message = if (isChannel) "ستظهر هنا إعلانات ومنشورات إدارة المنصة." else "اسأل زملاءك أو شارك ملخصاً مفيداً.",
+                                icon = if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(messagesState.data, key = { it.id }) { msg ->
+                                val isMine = msg.authorUid == currentUid
+                                val isAdminMsg = msg.authorRole == UserRole.ADMIN.name
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (isChannel) Arrangement.Center
+                                    else if (isMine) Arrangement.End
+                                    else Arrangement.Start,
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = when {
+                                            isAdminMsg -> QimmaGold.copy(0.14f)
+                                            isMine -> QimmaPrimary
+                                            else -> MaterialTheme.colorScheme.surfaceContainer
+                                        },
+                                        border = if (isAdminMsg) BorderStroke(1.dp, QimmaGold.copy(0.45f))
+                                        else if (!isMine) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        else null,
+                                        modifier = Modifier.fillMaxWidth(if (isChannel) 1f else 0.85f),
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = msg.authorName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = when {
+                                                        isAdminMsg -> QimmaGold
+                                                        isMine -> Color.White.copy(0.9f)
+                                                        else -> QimmaElectric
+                                                    },
+                                                )
+                                                if (isAdminMsg) {
+                                                    Icon(Icons.Rounded.Verified, contentDescription = "إدارة", tint = QimmaGold, modifier = Modifier.size(13.dp))
+                                                }
+                                            }
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = msg.body,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (isMine && !isAdminMsg) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
+            if (canPost) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = {
+                            Text(if (isChannel) "اكتب منشوراً للقناة..." else "اكتب رسالة للمجموعة...")
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("community_message_input"),
+                        shape = RoundedCornerShape(16.dp),
+                        maxLines = 3,
+                    )
+                    IconButton(
+                        onClick = {
+                            if (text.isNotBlank()) {
+                                onSendMessage(text)
+                                text = ""
+                            }
+                        },
+                        enabled = text.isNotBlank(),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(if (text.isNotBlank()) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainerHigh),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "إرسال", tint = Color.White)
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Campaign, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "قناة بث رسمية — النشر متاح للمالك والمشرفين فقط",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
