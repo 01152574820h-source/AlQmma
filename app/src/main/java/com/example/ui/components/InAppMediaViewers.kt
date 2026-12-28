@@ -65,7 +65,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -593,27 +593,33 @@ fun InAppVideoPlayerScreen(
             }
         }
 
-        // Tabs: Summary | Next Lessons | Comments
-        PrimaryTabRow(
+        // Scrollable 5 tabs: Summary | Notes | Quick Quiz | Next Lessons | Comments
+        PrimaryScrollableTabRow(
             selectedTabIndex = activeTab,
             containerColor = MaterialTheme.colorScheme.surface,
+            edgePadding = 12.dp,
         ) {
-            listOf("الملخص", "الدروس التالية (${queueLessons.size})", "التعليقات ($commentCount)")
-                .forEachIndexed { idx, title ->
-                    Tab(
-                        selected = activeTab == idx,
-                        onClick = { activeTab = idx },
-                        text = {
-                            Text(
-                                text = title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (activeTab == idx) FontWeight.Bold else FontWeight.Normal,
-                            )
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    )
-                }
+            listOf(
+                "الملخص",
+                "ملاحظاتي",
+                "اختبار سريع",
+                "التالية (${queueLessons.size})",
+                "التعليقات ($commentCount)",
+            ).forEachIndexed { idx, title ->
+                Tab(
+                    selected = activeTab == idx,
+                    onClick = { activeTab = idx },
+                    text = {
+                        Text(
+                            text = title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (activeTab == idx) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
         }
 
         when (activeTab) {
@@ -722,7 +728,29 @@ fun InAppVideoPlayerScreen(
                 }
             }
 
-            1 -> {
+            1 -> VideoNotesTabContent(
+                lessonId = lesson.id,
+                accountKey = accountKey,
+                currentTimestampSec = sessionWatchedSec,
+                modifier = Modifier.weight(1f),
+            )
+
+            2 -> VideoQuickQuizTabContent(
+                lesson = lesson,
+                accountKey = accountKey,
+                onQuizCompleted = { passed, _, _ ->
+                    if (passed && !isWatched) {
+                        if (WatchAndDownloadStore.markLessonCompleted(context, lesson.id, accountKey)) {
+                            isWatched = true
+                            showAutoAwardBanner = true
+                            onMarkLessonDone(lesson)
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+
+            3 -> {
                 val others = remember(queueLessons, lesson.id) {
                     queueLessons.filter { it.id != lesson.id }
                 }
@@ -826,7 +854,7 @@ fun InAppVideoPlayerScreen(
                 }
             }
 
-            2 -> {
+            4 -> {
                 Column(
                     modifier = Modifier
                         .weight(1f)

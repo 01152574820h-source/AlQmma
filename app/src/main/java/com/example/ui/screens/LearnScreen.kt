@@ -69,7 +69,11 @@ import com.example.data.CurriculumFilter
 import com.example.data.EducationSystem
 import com.example.data.Exam
 import com.example.data.ExamAttempt
+import com.example.data.Grade
 import com.example.data.Lesson
+import com.example.data.MistakeEntry
+import com.example.data.SmartLearningStores
+import com.example.data.Track
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
@@ -126,17 +130,18 @@ fun LearnScreen(
         } else "صفي فقط"
     }
 
+    val lessons = (lessonsState as? UiState.Success)?.data.orEmpty()
+    val accountKey = profile?.userId?.ifBlank { authorUsername } ?: authorUsername
+
     if (activeExam != null) {
         ExamRunnerScreen(
             exam = activeExam,
+            accountKey = accountKey,
             onBack = { onSelectExam(null) },
             onSubmit = { score, total, cb -> onSubmitExam(activeExam, score, total, cb) },
         )
         return
     }
-
-    val lessons = (lessonsState as? UiState.Success)?.data.orEmpty()
-    val accountKey = profile?.userId?.ifBlank { authorUsername } ?: authorUsername
 
     if (activeLesson != null) {
         val queueLessons = remember(lessons, activeLesson.subject, activeLesson.grade) {
@@ -169,11 +174,12 @@ fun LearnScreen(
     val q = searchQuery.trim()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PrimaryTabRow(
+        androidx.compose.material3.PrimaryScrollableTabRow(
             selectedTabIndex = selectedTab,
             containerColor = MaterialTheme.colorScheme.surface,
+            edgePadding = 12.dp,
         ) {
-            listOf("الفيديوهات", "الامتحانات", "نتائجي").forEachIndexed { idx, title ->
+            listOf("الفيديوهات", "ترند YouTube", "الامتحانات", "نتائجي").forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
@@ -183,7 +189,7 @@ fun LearnScreen(
             }
         }
 
-        if (selectedTab == 1) {
+        if (selectedTab == 2) {
             Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 AlQimmaSearchBar(
                     query = searchQuery,
@@ -238,7 +244,16 @@ fun LearnScreen(
                 )
             }
 
-            1 -> {
+            1 -> LiveYouTubeFeedScreen(
+                system = system,
+                grade = userGrade ?: Grade.THIRD,
+                track = userTrack ?: Track.SCIENCE,
+                bacTrack = bacTrack,
+                onPlayLessonInApp = { onSelectLesson(it) },
+                onOpenCuratedLessons = { selectedTab = 0 },
+            )
+
+            2 -> {
                 when (examsState) {
                     is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل الامتحانات...")
                     is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(examsState.message) }
@@ -306,7 +321,7 @@ fun LearnScreen(
                 }
             }
 
-            2 -> {
+            3 -> {
                 when (attemptsState) {
                     is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل نتائجك...")
                     is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(attemptsState.message) }
@@ -318,7 +333,7 @@ fun LearnScreen(
                                     message = "ابدأ أول اختبار من تبويب «الامتحانات» وهنا هتشوف درجاتك وتطورك.",
                                     icon = Icons.Rounded.Quiz,
                                     actionLabel = "استعراض الامتحانات",
-                                    onAction = { selectedTab = 1 },
+                                    onAction = { selectedTab = 2 },
                                 )
                             }
                         } else {
@@ -403,10 +418,12 @@ fun LearnScreen(
 @Composable
 private fun ExamRunnerScreen(
     exam: Exam,
+    accountKey: String,
     onBack: () -> Unit,
     onSubmit: (Int, Int, (ExamAttempt?) -> Unit) -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val questions = exam.questions
     val selectedAnswers = remember(exam.id) { mutableStateMapOf<Int, Int>() }
     var submitted by remember(exam.id) { mutableStateOf(false) }
@@ -420,6 +437,23 @@ private fun ExamRunnerScreen(
         if (submitted) return
         val score = questions.indices.count { i ->
             selectedAnswers[i] == questions[i].correctIndex.toInt()
+        }
+        val wrongEntries = questions.mapIndexedNotNull { idx, q ->
+            val chosen = selectedAnswers[idx] ?: -1
+            if (chosen != q.correctIndex.toInt()) {
+                MistakeEntry(
+                    subject = exam.subject,
+                    examTitle = exam.title,
+                    questionText = q.text,
+                    options = q.options,
+                    correctIndex = q.correctIndex.toInt(),
+                    chosenIndex = chosen,
+                    explanation = q.explanation,
+                )
+            } else null
+        }
+        if (wrongEntries.isNotEmpty()) {
+            SmartLearningStores.recordMistakes(context, accountKey, wrongEntries)
         }
         resultScore = score
         submitted = true

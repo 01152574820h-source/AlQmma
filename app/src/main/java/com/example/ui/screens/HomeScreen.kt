@@ -36,19 +36,22 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,8 +79,10 @@ import com.example.data.CurriculumFilter
 import com.example.data.EducationSystem
 import com.example.data.Exam
 import com.example.data.ExamAttempt
+import com.example.data.LeagueTier
 import com.example.data.Lesson
 import com.example.data.OWNER_USERNAME
+import com.example.data.SmartLearningStores
 import com.example.data.StudyTask
 import com.example.data.UserProfile
 import com.example.data.WatchAndDownloadStore
@@ -127,6 +132,8 @@ fun HomeScreen(
     onStartExam: (Exam) -> Unit,
     onOpenLesson: (Lesson) -> Unit,
     onOpenShorts: () -> Unit = { onOpenTools(1) },
+    onOpenMistakesBank: () -> Unit = {},
+    onOpenTrending: () -> Unit = onOpenLearn,
 ) {
     val context = LocalContext.current
     val showOwnerEntry = isAdmin && !previewAsStudent
@@ -150,6 +157,10 @@ fun HomeScreen(
     val lastLessonId = remember(accountKey, watchedIds.size) {
         WatchAndDownloadStore.getLastWatchedLessonId(context, accountKey)
     }
+    val mistakesCount = remember(accountKey, attempts.size) {
+        SmartLearningStores.unmasteredMistakesCount(context, accountKey)
+    }
+    val daysToExams = remember { SmartLearningStores.daysUntilFinalExams() }
 
     val grade = profile?.gradeEnum
     val track = profile?.trackEnum
@@ -346,6 +357,78 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // 1.5 Weekly League & Exam Countdown Strip
+            item {
+                val league = LeagueTier.forXp(xp)
+                val leagueProgress = league.progressFor(xp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        onClick = onOpenAchievements,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.4f)),
+                        modifier = Modifier.weight(1.3f),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(18.dp))
+                                Text(league.labelAr, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = QimmaGold, maxLines = 1)
+                            }
+                            LinearProgressIndicator(
+                                progress = { leagueProgress },
+                                color = QimmaGold,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(100.dp)),
+                            )
+                            Text(
+                                text = if (league == LeagueTier.QIMMA) "أعلى مستوى! حافظ على الصدارة" else "باقي ${(league.nextXp - xp).coerceAtLeast(0L)} XP للترقية",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.38f)),
+                        modifier = Modifier.weight(0.95f),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(Icons.Rounded.Event, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "$daysToExams يوم",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AccentCyan,
+                            )
+                            Text(
+                                text = "على الامتحانات",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -588,7 +671,51 @@ fun HomeScreen(
                 }
             }
 
-            // 6. Smart Tools Strip (Nibras + Timer + Parent Mode)
+            // 5.5 Live YouTube Trending Banner (auto-updated by API for student's grade/track!)
+            item {
+                Surface(
+                    onClick = onOpenTrending,
+                    shape = RoundedCornerShape(20.dp),
+                    color = AccentRose.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, AccentRose.copy(alpha = 0.44f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_live_youtube_trending_card"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(AccentRose.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = AccentRose)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ترند YouTube المباشر لصفك",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AccentRose,
+                            )
+                            Text(
+                                text = "أحدث وأكثر الفيديوهات مشاهدة لـ $gradeLabel — تُشغّل داخل التطبيق",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6. Smart Tools Strip (Nibras + Timer + Personal Mistakes Bank)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -611,11 +738,11 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f),
                     )
                     CompactToolChip(
-                        title = "ولي الأمر",
-                        subtitle = "${attempts.size} اختبار",
-                        icon = Icons.Rounded.FamilyRestroom,
-                        accent = AccentEmerald,
-                        onClick = onOpenParentMode,
+                        title = "بنك الأخطاء",
+                        subtitle = if (mistakesCount > 0) "$mistakesCount للمراجعة" else "ممتاز ✓",
+                        icon = Icons.Rounded.Psychology,
+                        accent = if (mistakesCount > 0) AccentRose else AccentEmerald,
+                        onClick = onOpenMistakesBank,
                         modifier = Modifier.weight(1f),
                     )
                 }

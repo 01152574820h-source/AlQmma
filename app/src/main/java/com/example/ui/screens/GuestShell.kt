@@ -135,6 +135,8 @@ fun GuestModeContent(
     var activeCommunity by remember { mutableStateOf<Community?>(null) }
     var chatMessages by remember { mutableStateOf<List<CommunityMessage>>(emptyList()) }
     var localShorts by remember { mutableStateOf(shorts) }
+    var showMistakesBank by remember { mutableStateOf(false) }
+    var showTrendingFeed by remember { mutableStateOf(false) }
 
     val asUserProfile = remember(guestProfile) { guestProfile.toUserProfile() }
     val localMeta = remember(guestProfile) {
@@ -161,12 +163,34 @@ fun GuestModeContent(
         )
     }
 
-    val hasOverlay = toolsInitialTab != null || showParentMode || showCompetitions
+    val hasOverlay = toolsInitialTab != null || showParentMode || showCompetitions || showMistakesBank || showTrendingFeed
     BackHandler(enabled = !hasOverlay && selectedTab != 0) {
         onSelectTab(0)
     }
 
-    if (showCompetitions) {
+    if (showMistakesBank) {
+        MistakesBankScreen(
+            accountKey = accountId,
+            onBack = { showMistakesBank = false },
+        )
+    } else if (showTrendingFeed) {
+        LiveYouTubeFeedScreen(
+            system = guestProfile.system,
+            grade = guestProfile.grade,
+            track = guestProfile.track,
+            bacTrack = guestProfile.baccalaureateTrack,
+            onPlayLessonInApp = { lesson ->
+                showTrendingFeed = false
+                activeLesson = lesson
+                onSelectTab(1)
+            },
+            onBack = { showTrendingFeed = false },
+            onOpenCuratedLessons = {
+                showTrendingFeed = false
+                onSelectTab(1)
+            },
+        )
+    } else if (showCompetitions) {
         CompetitionsScreen(
             profile = asUserProfile,
             competitionsState = UiState.Success(competitions),
@@ -321,6 +345,8 @@ fun GuestModeContent(
                                 onSelectTab(1)
                             },
                             onOpenShorts = { onSelectTab(5) },
+                            onOpenMistakesBank = { showMistakesBank = true },
+                            onOpenTrending = { showTrendingFeed = true },
                         )
 
                         1 -> LearnScreen(

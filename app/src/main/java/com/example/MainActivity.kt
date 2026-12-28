@@ -131,6 +131,8 @@ import com.example.ui.screens.CompetitionsScreen
 import com.example.ui.screens.GuestModeContent
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LearnScreen
+import com.example.ui.screens.LiveYouTubeFeedScreen
+import com.example.ui.screens.MistakesBankScreen
 import com.example.ui.screens.NibrasScreen
 import com.example.ui.screens.OwnerDashboardScreen
 import com.example.ui.screens.ParentModeScreen
@@ -702,6 +704,8 @@ private fun AuthenticatedShell(
     var toolsInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var supportInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var showParentMode by rememberSaveable { mutableStateOf(false) }
+    var showMistakesBank by rememberSaveable { mutableStateOf(false) }
+    var showTrendingFeed by rememberSaveable { mutableStateOf(false) }
     var showRedeemDialog by remember { mutableStateOf(false) }
     var showPlansSheet by remember { mutableStateOf(false) }
     var localMeta by remember(uid, isAdmin) {
@@ -721,7 +725,7 @@ private fun AuthenticatedShell(
     }
 
     val showOwnerOverlay = showOwnerDashboard && isAdmin
-    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode
+    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode || showMistakesBank || showTrendingFeed
     val hideChromeForFullScreenMedia = activeLesson != null && selectedTab == TAB_VIDEOS
 
     // Return to Home on back press when viewing secondary tabs (Videos handles its own internal stack)
@@ -846,6 +850,32 @@ private fun AuthenticatedShell(
                         onBack = { supportInitialTab = null },
                     )
                 }
+            } else if (showMistakesBank) {
+                Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
+                    MistakesBankScreen(
+                        accountKey = uid,
+                        onBack = { showMistakesBank = false },
+                    )
+                }
+            } else if (showTrendingFeed) {
+                Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
+                    LiveYouTubeFeedScreen(
+                        system = localMeta.system,
+                        grade = profile?.gradeEnum ?: Grade.THIRD,
+                        track = profile?.trackEnum ?: Track.SCIENCE,
+                        bacTrack = localMeta.baccalaureateTrack,
+                        onPlayLessonInApp = { lesson ->
+                            showTrendingFeed = false
+                            activeLesson = lesson
+                            selectedTab = TAB_VIDEOS
+                        },
+                        onBack = { showTrendingFeed = false },
+                        onOpenCuratedLessons = {
+                            showTrendingFeed = false
+                            selectedTab = TAB_VIDEOS
+                        },
+                    )
+                }
             } else if (showParentMode) {
                 Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
                     ParentModeScreen(
@@ -942,6 +972,8 @@ private fun AuthenticatedShell(
                                                 selectedTab = TAB_VIDEOS
                                             },
                                             onOpenShorts = { selectedTab = TAB_SHORTS },
+                                            onOpenMistakesBank = { showMistakesBank = true },
+                                            onOpenTrending = { showTrendingFeed = true },
                                         )
 
                                         TAB_VIDEOS -> LearnScreen(

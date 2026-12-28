@@ -131,7 +131,7 @@ fun OwnerDashboardScreen(
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("نظرة عامة", "مولد الأكواد", "المحتوى", "المسابقات", "المكتبة/Shorts", "الأسئلة والدعم", "المجموعات", "الطلاب")
+    val tabs = listOf("نظرة عامة", "التحليلات والترند", "مولد الأكواد", "المحتوى", "المسابقات", "المكتبة/Shorts", "الأسئلة والدعم", "المجموعات", "الطلاب")
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
@@ -179,12 +179,20 @@ fun OwnerDashboardScreen(
                 announcements = (announcementsState as? UiState.Success)?.data.orEmpty(),
                 isBusy = isBusy,
                 onSeedCurriculum = onSeedCurriculum,
-                onOpenCodeGenerator = { selectedTab = 1 },
+                onOpenCodeGenerator = { selectedTab = 2 },
                 onCreateAnnouncement = onCreateAnnouncement,
                 onDeleteAnnouncement = onDeleteAnnouncement,
             )
 
-            1 -> OwnerCodeGeneratorTab(
+            1 -> OwnerAnalyticsTab(
+                users = (usersState as? UiState.Success)?.data.orEmpty(),
+                codes = (codesState as? UiState.Success)?.data.orEmpty(),
+                lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+                onPublishTrendingLesson = onCreateLesson,
+                onNotify = onNotify,
+            )
+
+            2 -> OwnerCodeGeneratorTab(
                 codesState = codesState,
                 lastGeneratedCodes = lastGeneratedCodes,
                 isBusy = isBusy,
@@ -195,7 +203,7 @@ fun OwnerDashboardScreen(
                 onNotify = onNotify,
             )
 
-            2 -> OwnerContentTab(
+            3 -> OwnerContentTab(
                 lessonsState = lessonsState,
                 examsState = examsState,
                 onCreateLesson = onCreateLesson,
@@ -205,13 +213,13 @@ fun OwnerDashboardScreen(
                 onDeleteExam = onDeleteExam,
             )
 
-            3 -> OwnerCompetitionsTab(
+            4 -> OwnerCompetitionsTab(
                 competitionsState = competitionsState,
                 onCreateCompetition = onCreateCompetition,
                 onDeleteCompetition = onDeleteCompetition,
             )
 
-            4 -> OwnerLibraryAndShortsTab(
+            5 -> OwnerLibraryAndShortsTab(
                 libraryState = libraryState,
                 shortsState = shortsState,
                 onCreateLibrary = onCreateLibrary,
@@ -220,20 +228,20 @@ fun OwnerDashboardScreen(
                 onDeleteShort = onDeleteShort,
             )
 
-            5 -> OwnerSupportTab(
+            6 -> OwnerSupportTab(
                 questionsState = teacherQuestionsState,
                 ticketsState = supportTicketsState,
                 onAnswerQuestion = onAnswerQuestion,
                 onReplyTicket = onReplyTicket,
             )
 
-            6 -> OwnerCommunitiesTab(
+            7 -> OwnerCommunitiesTab(
                 communitiesState = communitiesState,
                 onCreateCommunity = onCreateCommunity,
                 onDeleteCommunity = onDeleteCommunity,
             )
 
-            7 -> OwnerUsersTab(
+            8 -> OwnerUsersTab(
                 usersState = usersState,
                 onUpdateUser = onUpdateUser,
             )
