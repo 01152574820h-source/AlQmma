@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -49,9 +50,11 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HeadsetMic
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -100,6 +103,7 @@ import com.example.core.UiState
 import com.example.core.attemptAutoSignIn
 import com.example.core.configureAppCheck
 import com.example.core.signOutUser
+import com.example.core.suppressAutoSignInThisSession
 import com.example.data.AlQimmaRepository
 import com.example.data.Community
 import com.example.data.CurriculumFilter
@@ -131,6 +135,7 @@ import com.example.ui.screens.NibrasScreen
 import com.example.ui.screens.OwnerDashboardScreen
 import com.example.ui.screens.ParentModeScreen
 import com.example.ui.screens.RedeemCodeDialog
+import com.example.ui.screens.ShortsFeedContent
 import com.example.ui.screens.StudyToolsScreen
 import com.example.ui.screens.SupportHubScreen
 import com.example.ui.theme.AlQimmaTheme
@@ -146,12 +151,13 @@ import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 // Floating bottom bar order (RTL):
-// Start (Right) -> Competitions | Videos | [HOME center elevated] | Communities | Nibras -> End (Left)
+// Start (Right) -> Lessons | Shorts | [HOME center elevated] | Communities | Nibras -> End (Left)
 private const val TAB_HOME = 0
 private const val TAB_VIDEOS = 1
 private const val TAB_NIBRAS = 2
 private const val TAB_COMMUNITIES = 3
 private const val TAB_ACCOUNT = 4
+private const val TAB_SHORTS = 5
 
 private data class FloatingNavItem(
     val label: String,
@@ -163,8 +169,8 @@ private data class FloatingNavItem(
 )
 
 private val SIDE_NAV_ITEMS = listOf(
-    FloatingNavItem("المسابقات", Icons.Rounded.EmojiEvents, Icons.Outlined.EmojiEvents, "nav_competitions", isCompetitions = true),
-    FloatingNavItem("الفيديوهات", Icons.Rounded.PlayCircle, Icons.Outlined.PlayCircle, "nav_learn", tabIndex = TAB_VIDEOS),
+    FloatingNavItem("الدروس", Icons.Rounded.PlayCircle, Icons.Outlined.PlayCircle, "nav_learn", tabIndex = TAB_VIDEOS),
+    FloatingNavItem("شورتس", Icons.Rounded.VideoLibrary, Icons.Outlined.VideoLibrary, "nav_shorts", tabIndex = TAB_SHORTS),
     FloatingNavItem("المجتمع", Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_communities", tabIndex = TAB_COMMUNITIES),
     FloatingNavItem("نِبراس", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_nibras", tabIndex = TAB_NIBRAS),
 )
@@ -227,7 +233,13 @@ private fun AlQimmaAppRoot(
                 onUpdateGuest = { guestProfile = it },
                 onToggleTheme = onToggleTheme,
                 onExitToLogin = {
-                    LocalSocialStore.clearGuestProfile(context)
+                    suppressAutoSignInThisSession = true
+                    LocalSocialStore.signOutLocalAccount(context)
+                    guestProfile = null
+                    initAttempt += 1
+                },
+                onDeleteAccount = {
+                    LocalSocialStore.deleteLocalAccount(context, g.accountId)
                     guestProfile = null
                     initAttempt += 1
                 },
@@ -306,14 +318,19 @@ private fun AlQimmaAppRoot(
             onUpdateGuest = { guestProfile = it },
             onToggleTheme = onToggleTheme,
             onExitToLogin = {
-                LocalSocialStore.clearGuestProfile(context)
+                suppressAutoSignInThisSession = true
+                LocalSocialStore.signOutLocalAccount(context)
+                guestProfile = null
+            },
+            onDeleteAccount = {
+                LocalSocialStore.deleteLocalAccount(context, activeGuest.accountId)
                 guestProfile = null
             },
         )
     } else {
         AuthScreen(
             onAuthSuccess = {
-                LocalSocialStore.clearGuestProfile(context)
+                LocalSocialStore.signOutLocalAccount(context)
                 guestProfile = null
                 currentUser = runCatching { firebaseAuth.currentUser }.getOrNull()
             },
@@ -478,7 +495,7 @@ private fun StartupRecoveryScreen(
                             .testTag("recovery_enter_guest_button"),
                         shape = RoundedCornerShape(14.dp),
                     ) {
-                        Text("الدخول المباشر بالاسم والصف (بدون حساب)")
+                        Text("دخول أو إنشاء حساب بالبريد وكلمة السر")
                     }
                 }
             }
@@ -493,20 +510,25 @@ private fun GuestShell(
     onUpdateGuest: (GuestProfile) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
     onExitToLogin: () -> Unit,
+    onDeleteAccount: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
+    var showCompetitions by rememberSaveable { mutableStateOf(false) }
     var toolsInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var showParentMode by rememberSaveable { mutableStateOf(false) }
     var showPlansSheet by remember { mutableStateOf(false) }
 
-    val hasOverlay = toolsInitialTab != null || showParentMode
+    val hasOverlay = toolsInitialTab != null || showParentMode || showCompetitions
     val handleNavSelect: (FloatingNavItem) -> Unit = { item ->
         if (item.isCompetitions) {
-            scope.launch { snackbarHostState.showSnackbar("المسابقات المباشرة تتطلب تسجيل الدخول بحساب Google.") }
+            toolsInitialTab = null
+            showParentMode = false
+            showCompetitions = true
         } else {
+            showCompetitions = false
             toolsInitialTab = null
             showParentMode = false
             selectedTab = item.tabIndex
@@ -530,9 +552,9 @@ private fun GuestShell(
                     if (useRail && !hasOverlay) {
                         FloatingTabletRail(
                             selectedTab = selectedTab,
-                            showCompetitions = false,
+                            showCompetitions = showCompetitions,
                             isAdmin = false,
-                            onHomeClick = { selectedTab = TAB_HOME },
+                            onHomeClick = { showCompetitions = false; selectedTab = TAB_HOME },
                             onSelectItem = handleNavSelect,
                             onOpenOwner = {},
                             modifier = Modifier
@@ -551,6 +573,7 @@ private fun GuestShell(
                                         "السلام عليكم، أحتاج مساعدة في تطبيق القمة.\nالاسم: ${guestProfile.displayName}\nاليوزر: @${guestProfile.username}",
                                     )
                                 },
+                                onOpenLibrary = { toolsInitialTab = 0 },
                                 onOpenTimer = { toolsInitialTab = 2 },
                                 onOpenAccount = { selectedTab = TAB_ACCOUNT },
                                 onOpenOwner = {},
@@ -576,13 +599,16 @@ private fun GuestShell(
                                 darkTheme = darkTheme,
                                 onUpdateGuest = onUpdateGuest,
                                 onToggleTheme = onToggleTheme,
-                                onSelectTab = { selectedTab = it },
+                                onSelectTab = { showCompetitions = false; selectedTab = it },
                                 onSetToolsTab = { toolsInitialTab = it },
                                 onSetParentMode = { showParentMode = it },
                                 onExitToLogin = onExitToLogin,
                                 onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                 showPlansSheet = showPlansSheet,
                                 onSetPlansSheet = { showPlansSheet = it },
+                                showCompetitions = showCompetitions,
+                                onSetCompetitions = { showCompetitions = it },
+                                onDeleteAccount = onDeleteAccount,
                             )
                         }
                     }
@@ -591,8 +617,8 @@ private fun GuestShell(
                 if (!useRail && !hasOverlay) {
                     FloatingBottomPillBar(
                         selectedTab = selectedTab,
-                        showCompetitions = false,
-                        onHomeClick = { selectedTab = TAB_HOME },
+                        showCompetitions = showCompetitions,
+                        onHomeClick = { showCompetitions = false; selectedTab = TAB_HOME },
                         onSelectItem = handleNavSelect,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -696,9 +722,10 @@ private fun AuthenticatedShell(
 
     val showOwnerOverlay = showOwnerDashboard && isAdmin
     val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode
+    val hideChromeForFullScreenMedia = activeLesson != null && selectedTab == TAB_VIDEOS
 
     // Return to Home on back press when viewing secondary tabs (Videos handles its own internal stack)
-    BackHandler(enabled = !hasOverlay && selectedTab in setOf(TAB_NIBRAS, TAB_COMMUNITIES, TAB_ACCOUNT)) {
+    BackHandler(enabled = !hasOverlay && selectedTab in setOf(TAB_NIBRAS, TAB_COMMUNITIES, TAB_ACCOUNT, TAB_SHORTS)) {
         selectedTab = TAB_HOME
     }
 
@@ -797,6 +824,13 @@ private fun AuthenticatedShell(
                         system = localMeta.system,
                         bacTrack = localMeta.baccalaureateTrack,
                         onOpenPlans = { showPlansSheet = true },
+                        accountKey = uid,
+                        onShortWatchedReward = { short ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar("تمت مشاهدة «${short.title}» داخل التطبيق ✓")
+                            }
+                        },
+                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                     )
                 }
             } else if (supportInitialTab != null) {
@@ -828,7 +862,7 @@ private fun AuthenticatedShell(
                         .padding(innerPadding),
                 ) {
                     Row(modifier = Modifier.fillMaxSize()) {
-                        if (useRail) {
+                        if (useRail && !hideChromeForFullScreenMedia) {
                             FloatingTabletRail(
                                 selectedTab = selectedTab,
                                 showCompetitions = showCompetitions,
@@ -843,17 +877,20 @@ private fun AuthenticatedShell(
                         }
 
                         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            // Top Floating Pill Bar (matches user screenshot aesthetic with Al-Qimma brand)
-                            FloatingTopPillBar(
-                                isAccountSelected = selectedTab == TAB_ACCOUNT,
-                                isAdmin = isAdmin && !previewAsStudent,
-                                onOpenSupport = { supportInitialTab = 1 },
-                                onOpenTimer = { toolsInitialTab = 2 },
-                                onOpenAccount = { selectedTab = TAB_ACCOUNT },
-                                onOpenOwner = { showOwnerDashboard = true },
-                                onLogoClick = { selectedTab = TAB_HOME },
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
+                            // Top Floating Pill Bar
+                            if (!hideChromeForFullScreenMedia) {
+                                FloatingTopPillBar(
+                                    isAccountSelected = selectedTab == TAB_ACCOUNT,
+                                    isAdmin = isAdmin && !previewAsStudent,
+                                    onOpenSupport = { supportInitialTab = 1 },
+                                    onOpenLibrary = { toolsInitialTab = 0 },
+                                    onOpenTimer = { toolsInitialTab = 2 },
+                                    onOpenAccount = { selectedTab = TAB_ACCOUNT },
+                                    onOpenOwner = { showOwnerDashboard = true },
+                                    onLogoClick = { selectedTab = TAB_HOME },
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -904,6 +941,7 @@ private fun AuthenticatedShell(
                                                 activeLesson = lesson
                                                 selectedTab = TAB_VIDEOS
                                             },
+                                            onOpenShorts = { selectedTab = TAB_SHORTS },
                                         )
 
                                         TAB_VIDEOS -> LearnScreen(
@@ -950,6 +988,7 @@ private fun AuthenticatedShell(
                                                 )
                                             },
                                             onOpenRedeemCode = { showRedeemDialog = true },
+                                            onOpenCompetitions = { showCompetitions = true },
                                         )
 
                                         TAB_ACCOUNT -> AccountScreen(
@@ -979,6 +1018,23 @@ private fun AuthenticatedShell(
                                             },
                                             onOpenPlans = { showPlansSheet = true },
                                         )
+
+                                        TAB_SHORTS -> ShortsFeedContent(
+                                            shortsState = shortsState,
+                                            userGrade = profile?.gradeEnum,
+                                            accountKey = uid,
+                                            onLike = vm::likeShort,
+                                            authorName = effectiveAuthorName,
+                                            authorUsername = effectiveUsername,
+                                            authorVerified = effectiveVerified,
+                                            onShortWatchedReward = { short ->
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("تمت مشاهدة «${short.title}» داخل التطبيق ✓")
+                                                }
+                                            },
+                                            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                            bottomInsetPadding = if (!useRail) 90 else 12,
+                                        )
                                     }
                                 }
                             }
@@ -986,7 +1042,7 @@ private fun AuthenticatedShell(
                     }
 
                     // Phone Floating Pill Bottom Bar with elevated glowing Home button
-                    if (!useRail && !hasOverlay) {
+                    if (!useRail && !hasOverlay && !hideChromeForFullScreenMedia) {
                         FloatingBottomPillBar(
                             selectedTab = selectedTab,
                             showCompetitions = showCompetitions,
@@ -1065,6 +1121,7 @@ private fun FloatingTopPillBar(
     isAccountSelected: Boolean,
     isAdmin: Boolean,
     onOpenSupport: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenTimer: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenOwner: () -> Unit,
@@ -1135,8 +1192,18 @@ private fun FloatingTopPillBar(
                 )
             }
 
-            // Timer + Optional Owner + Account
+            // Library PDF + Timer + Optional Owner + Account
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onOpenLibrary,
+                    modifier = Modifier.testTag("top_library_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = "مكتبة PDF",
+                        tint = QimmaGold,
+                    )
+                }
                 IconButton(
                     onClick = onOpenTimer,
                     modifier = Modifier.testTag("top_timer_button"),

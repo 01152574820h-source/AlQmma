@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,6 +16,7 @@ import java.util.UUID
 
 const val TELEGRAM_SUPPORT_URL = "https://t.me/Students_support_team"
 const val OWNER_USERNAME = "Hamo"
+private const val OWNER_RESERVED_EMAIL = "01152574820h@gmail.com"
 
 enum class EducationSystem(val labelAr: String) {
     THANAWEya("الثانوية العامة"),
@@ -26,28 +29,50 @@ enum class EducationSystem(val labelAr: String) {
     }
 }
 
-enum class BaccalaureateTrack(val labelAr: String, val grade2Choices: String, val grade3Subjects: String) {
+/**
+ * Official Egyptian Baccalaureate (البكالوريا المصرية) 4 specialized tracks
+ * for 2nd and 3rd secondary grades. Grade 1 is the common foundation year.
+ */
+enum class BaccalaureateTrack(
+    val labelAr: String,
+    val grade2Core: String,
+    val electiveChoices: List<String>,
+    val grade2Activities: String,
+    val grade3Subjects: String,
+    val examRuleNote: String = "فرصتان امتحانيتان في السنة (مايو مجاني إلزامي • يوليو اختياري للتحسين وتُحتسب الدرجة الأعلى).",
+) {
     MEDICINE_LIFE(
-        "الطب وعلوم الحياة",
-        "عربي + إنجليزي + تاريخ + (أحياء/رياضيات/فيزياء)",
-        "أحياء (مستوى متقدم) + كيمياء (مستوى متقدم) + تربية دينية",
+        labelAr = "الطب وعلوم الحياة",
+        grade2Core = "اللغة العربية + اللغة الإنجليزية + التاريخ المصري",
+        electiveChoices = listOf("الرياضيات", "الفيزياء"),
+        grade2Activities = "الثقافة المالية + التربية الرياضية",
+        grade3Subjects = "أحياء (مستوى متقدم) + كيمياء (مستوى متقدم) + تربية دينية (نجاح 70%)",
     ),
     ENGINEERING_CS(
-        "الهندسة وعلوم الحاسب",
-        "عربي + إنجليزي + تاريخ + (كيمياء/برمجة وذكاء اصطناعي)",
-        "رياضيات (مستوى متقدم) + فيزياء (مستوى متقدم) + تربية دينية",
+        labelAr = "الهندسة وعلوم الحاسب",
+        grade2Core = "اللغة العربية + اللغة الإنجليزية + التاريخ المصري",
+        electiveChoices = listOf("الكيمياء", "البرمجة والذكاء الاصطناعي"),
+        grade2Activities = "الثقافة المالية + التربية الرياضية",
+        grade3Subjects = "رياضيات (مستوى متقدم) + فيزياء (مستوى متقدم) + تربية دينية (نجاح 70%)",
     ),
     BUSINESS(
-        "الأعمال",
-        "عربي + إنجليزي + تاريخ + (محاسبة/إدارة أعمال)",
-        "اقتصاد (مستوى متقدم) + رياضيات + تربية دينية",
+        labelAr = "الأعمال",
+        grade2Core = "اللغة العربية + اللغة الإنجليزية + التاريخ المصري",
+        electiveChoices = listOf("المحاسبة", "إدارة الأعمال"),
+        grade2Activities = "الثقافة المالية + التربية الرياضية",
+        grade3Subjects = "اقتصاد (مستوى متقدم) + رياضيات + تربية دينية (نجاح 70%)",
     ),
     ARTS_HUMANITIES(
-        "الآداب والفنون",
-        "عربي + إنجليزي + تاريخ + (علم نفس/لغة ثانية)",
-        "جغرافيا (مستوى متقدم) + إحصاء + تربية دينية",
+        labelAr = "الآداب والفنون",
+        grade2Core = "اللغة العربية + اللغة الإنجليزية + التاريخ المصري",
+        electiveChoices = listOf("علم النفس", "اللغة الأجنبية الثانية"),
+        grade2Activities = "الثقافة المالية + التربية الرياضية",
+        grade3Subjects = "جغرافيا (مستوى متقدم) + إحصاء + تربية دينية (نجاح 70%)",
     ),
     ;
+
+    val grade2Choices: String
+        get() = "$grade2Core + اختياري (${electiveChoices.joinToString(" / ")})"
 
     companion object {
         fun safeParse(raw: String?): BaccalaureateTrack =
@@ -73,6 +98,7 @@ data class SubscriptionPlanOffer(
     val priceLabel: String,
     val durationLabel: String,
     val badge: String? = null,
+    val highlighted: Boolean = false,
     val perks: List<String>,
 )
 
@@ -83,10 +109,10 @@ val SUBSCRIPTION_PLAN_OFFERS: List<SubscriptionPlanOffer> = listOf(
         priceLabel = "0 ج.م",
         durationLabel = "مدى الحياة",
         perks = listOf(
-            "دروس YouTube المجانية المنظمة",
-            "امتحانات تجريبية محددة",
-            "مؤقت بومودورو وعدّاد الثانوية",
-            "التعليقات وحفظ الدروس للمراجعة",
+            "دروس YouTube المنظمة حسب صفك وتخصصك",
+            "امتحانات تدريبية بالتصحيح الفوري",
+            "مؤقت بومودورو وعدّاد الثانوية ومخطط اليوم",
+            "التعليقات وحفظ المهام محلياً وسحابياً",
         ),
     ),
     SubscriptionPlanOffer(
@@ -95,78 +121,89 @@ val SUBSCRIPTION_PLAN_OFFERS: List<SubscriptionPlanOffer> = listOf(
         priceLabel = "59 ج.م",
         durationLabel = "لمدة شهرين",
         perks = listOf(
-            "كل محاضرات المادة مرتبة بالفصول",
-            "مذكرات PDF وملخصات شاملة",
-            "بنك أسئلة المادة بالتصحيح الفوري",
-            "دعم مباشر عبر تليجرام",
+            "كل محاضرات المادة مرتبة بالفصول والوحدات",
+            "مذكرات PDF وملخصات شاملة للمراجعة",
+            "بنك أسئلة المادة مع التفسير التفصيلي",
+            "دعم مباشر عبر تليجرام الطلاب",
         ),
     ),
     SubscriptionPlanOffer(
         tier = PlanTier.MONTHLY,
-        title = "الباقة الشهرية",
+        title = "الباقة الشهرية VIP",
         priceLabel = "99 ج.م",
         durationLabel = "30 يوم كاملة",
         badge = "الأكثر مرونة",
         perks = listOf(
             "فتح جميع المواد والمدرسين (VIP)",
-            "مسابقات حية ولوحة متصدرين",
-            "وصول كامل للمساعد الذكي نِبراس",
-            "إلغاء إعلانات الترقية داخل التطبيق",
+            "مسابقات أسبوعية ولوحة متصدرين",
+            "وصول كامل للمعلم الذكي نِبراس بالصور",
+            "إخفاء إعلانات الترقية داخل التطبيق",
         ),
     ),
     SubscriptionPlanOffer(
         tier = PlanTier.TERM,
-        title = "باقة الترم الكامل",
+        title = "باقة الترم الكامل VIP",
         priceLabel = "299 ج.م",
         durationLabel = "4 شهور",
         badge = "وفّر 25%",
+        highlighted = true,
         perks = listOf(
-            "كل مميزات VIP طوال الترم كامل",
+            "كل مميزات VIP لجميع المواد طوال الترم",
             "مراجعات نهائية وورش حل مكثفة",
-            "تقارير متابعة لولي الأمر",
-            "أولوية الرد من فريق الدعم",
+            "تقارير متابعة جاهزة لولي الأمر",
+            "أولوية الرد والدعم عبر تليجرام",
         ),
     ),
     SubscriptionPlanOffer(
         tier = PlanTier.YEARLY,
         title = "باقة العام الكامل VIP",
         priceLabel = "549 ج.م",
-        durationLabel = "سنة كاملة",
+        durationLabel = "سنة دراسية كاملة",
         badge = "الأفضل قيمة",
         perks = listOf(
-            "كل مواد الثانوية العامة والبكالوريا",
-            "مراجعات ليلة الامتحان طوال السنة",
-            "شارة VIP الذهبية وتوثيق أسرع",
+            "كل مواد الثانوية العامة والبكالوريا المصرية",
+            "مراجعات ليلة الامتحان طوال العام",
+            "شارة VIP ومراجعة أسرع لطلب التوثيق",
             "دعم فني وأكاديمي مخصص 24/7",
         ),
     ),
 )
 
 data class GuestProfile(
+    val accountId: String = "guest_local",
     val displayName: String,
     val username: String,
+    val email: String = "",
     val system: EducationSystem,
     val grade: Grade,
     val track: Track,
     val baccalaureateTrack: BaccalaureateTrack,
+    val selectedBacElective: String = "",
     val school: String = "",
     val xp: Long = 0L,
     val lessonsCompleted: Long = 0L,
     val examsTaken: Long = 0L,
+    val hasPassword: Boolean = false,
 ) {
     val gradeTitleAr: String
         get() = when (system) {
             EducationSystem.THANAWEya -> "${grade.labelAr} • ${track.labelAr}"
             EducationSystem.BACCALAUREATE -> when (grade) {
-                Grade.FIRST -> "أولى بكالوريا (التمهيدي)"
-                Grade.SECOND -> "ثانية بكالوريا • ${baccalaureateTrack.labelAr}"
+                Grade.FIRST -> "أولى بكالوريا (السنة التأسيسية)"
+                Grade.SECOND -> buildString {
+                    append("ثانية بكالوريا • ")
+                    append(baccalaureateTrack.labelAr)
+                    if (selectedBacElective.isNotBlank()) {
+                        append(" ($selectedBacElective)")
+                    }
+                }
                 Grade.THIRD -> "ثالثة بكالوريا • ${baccalaureateTrack.labelAr}"
             }
         }
 
     fun toUserProfile(): UserProfile = UserProfile(
-        id = "guest_local",
-        userId = "guest_local",
+        id = accountId,
+        userId = accountId,
         displayName = displayName,
         grade = grade.name,
         track = track.name,
@@ -196,10 +233,38 @@ data class LocalAccountMeta(
     val username: String = "",
     val system: EducationSystem = EducationSystem.THANAWEya,
     val baccalaureateTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
+    val selectedBacElective: String = "",
     val verificationStatus: VerificationStatus = VerificationStatus.NONE,
     val verificationNote: String = "",
     val onboardingCompleted: Boolean = false,
 )
+
+/** Salted SHA-256 hashing utility so passwords are NEVER stored in plaintext. */
+object PasswordHasher {
+    private val random = SecureRandom()
+
+    fun generateSaltHex(): String {
+        val bytes = ByteArray(16)
+        random.nextBytes(bytes)
+        return bytes.toHex()
+    }
+
+    fun hashPassword(password: String, saltHex: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val input = "$saltHex:$password".toByteArray(Charsets.UTF_8)
+        return digest.digest(input).toHex()
+    }
+
+    fun verify(password: String, saltHex: String, expectedHashHex: String): Boolean {
+        val actual = hashPassword(password, saltHex)
+        return MessageDigest.isEqual(
+            actual.toByteArray(Charsets.UTF_8),
+            expectedHashHex.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+}
 
 object CurriculumFilter {
     fun allowedSubjects(
@@ -222,14 +287,20 @@ object CurriculumFilter {
         }
         EducationSystem.BACCALAUREATE -> when (grade) {
             Grade.FIRST -> setOf(
-                "اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الفيزياء",
-                "الكيمياء", "الرياضيات", "علوم متكاملة", "البرمجة والذكاء الاصطناعي",
+                "اللغة العربية", "اللغة الإنجليزية", "التاريخ",
+                "الرياضيات", "علوم متكاملة", "الفلسفة", "البرمجة والذكاء الاصطناعي",
             )
-            Grade.SECOND, Grade.THIRD -> when (bacTrack) {
-                BaccalaureateTrack.MEDICINE_LIFE -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الأحياء", "الكيمياء", "الفيزياء", "الرياضيات")
-                BaccalaureateTrack.ENGINEERING_CS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الكيمياء", "الفيزياء", "الرياضيات", "البرمجة والذكاء الاصطناعي")
-                BaccalaureateTrack.BUSINESS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الاقتصاد", "المحاسبة", "إدارة الأعمال", "الرياضيات")
-                BaccalaureateTrack.ARTS_HUMANITIES -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الجغرافيا", "علم النفس", "الإحصاء", "اللغة الفرنسية")
+            Grade.SECOND -> when (bacTrack) {
+                BaccalaureateTrack.MEDICINE_LIFE -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الفيزياء", "الرياضيات", "الكيمياء", "الأحياء")
+                BaccalaureateTrack.ENGINEERING_CS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الكيمياء", "البرمجة والذكاء الاصطناعي", "الفيزياء", "الرياضيات")
+                BaccalaureateTrack.BUSINESS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "المحاسبة", "إدارة الأعمال", "الاقتصاد", "الرياضيات")
+                BaccalaureateTrack.ARTS_HUMANITIES -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "علم النفس", "اللغة الفرنسية", "الجغرافيا", "الإحصاء")
+            }
+            Grade.THIRD -> when (bacTrack) {
+                BaccalaureateTrack.MEDICINE_LIFE -> setOf("اللغة العربية", "اللغة الإنجليزية", "الأحياء", "الكيمياء")
+                BaccalaureateTrack.ENGINEERING_CS -> setOf("اللغة العربية", "اللغة الإنجليزية", "الرياضيات", "الفيزياء", "البرمجة والذكاء الاصطناعي")
+                BaccalaureateTrack.BUSINESS -> setOf("اللغة العربية", "اللغة الإنجليزية", "الاقتصاد", "الرياضيات", "المحاسبة")
+                BaccalaureateTrack.ARTS_HUMANITIES -> setOf("اللغة العربية", "اللغة الإنجليزية", "الجغرافيا", "الإحصاء", "علم النفس")
             }
         }
     }
@@ -249,10 +320,10 @@ object CurriculumFilter {
             if (system == EducationSystem.THANAWEya) return false
             val hay = "${lesson.title} ${lesson.subject} ${lesson.unitName} ${lesson.summary}"
             val trackKeyword = when (bacTrack) {
-                BaccalaureateTrack.MEDICINE_LIFE -> listOf("طب", "أحياء", "علوم الحياة", "كيمياء")
+                BaccalaureateTrack.MEDICINE_LIFE -> listOf("طب", "أحياء", "علوم الحياة", "كيمياء", "فيزياء")
                 BaccalaureateTrack.ENGINEERING_CS -> listOf("هندسة", "برمجة", "ذكاء اصطناعي", "حاسب", "فيزياء", "رياضيات")
                 BaccalaureateTrack.BUSINESS -> listOf("أعمال", "اقتصاد", "محاسبة", "إدارة")
-                BaccalaureateTrack.ARTS_HUMANITIES -> listOf("آداب", "فنون", "جغرافيا", "علم نفس", "تاريخ")
+                BaccalaureateTrack.ARTS_HUMANITIES -> listOf("آداب", "فنون", "جغرافيا", "علم نفس", "تاريخ", "إحصاء")
             }
             return trackKeyword.any { hay.contains(it, ignoreCase = true) } || subjectMatch
         }
@@ -271,10 +342,10 @@ object CurriculumFilter {
         bacTrack: BaccalaureateTrack,
     ): Boolean {
         if (exam.grade != grade.name) return false
-        if (grade == Grade.FIRST || exam.track == Track.GENERAL.name) return true
         val subjectMatch = allowedSubjects(system, grade, track, bacTrack).any {
             exam.subject.contains(it, ignoreCase = true) || it.contains(exam.subject, ignoreCase = true)
         }
+        if (grade == Grade.FIRST || exam.track == Track.GENERAL.name) return subjectMatch
         return if (system == EducationSystem.THANAWEya) {
             exam.track == track.name && subjectMatch
         } else {
@@ -295,22 +366,69 @@ object CurriculumFilter {
     ): String = when (system) {
         EducationSystem.THANAWEya -> "${grade.labelAr} • ${track.labelAr}"
         EducationSystem.BACCALAUREATE -> when (grade) {
-            Grade.FIRST -> "أولى بكالوريا (التمهيدي)"
+            Grade.FIRST -> "أولى بكالوريا (السنة التأسيسية)"
             Grade.SECOND -> "ثانية بكالوريا • ${bacTrack.labelAr}"
             Grade.THIRD -> "ثالثة بكالوريا • ${bacTrack.labelAr}"
+        }
+    }
+
+    /** Generates a concrete daily study plan tailored to the student's exact grade & track. */
+    fun generateLocalStudyPlan(
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+        hoursPerDay: Int = 4,
+    ): List<StudyTask> {
+        val subjects = allowedSubjects(system, grade, track, bacTrack).toList()
+        val slots = listOf("4:00 م", "5:30 م", "7:30 م", "9:00 م", "10:15 م")
+        val count = hoursPerDay.coerceIn(2, 5)
+        return (0 until count).map { idx ->
+            val subj = subjects.getOrElse(idx % subjects.size) { "مراجعة عامة" }
+            val focus = when (idx % 3) {
+                0 -> "مذاكرة الدرس الأساسي + تلخيص القوانين والأفكار"
+                1 -> "حل 15 سؤال نظام حديث + مراجعة الأخطاء"
+                else -> "مراجعة سريعة + بطاقات تثبيت المفاهيم"
+            }
+            val prio = when (idx) {
+                0 -> TaskPriority.HIGH
+                1 -> TaskPriority.HIGH
+                else -> TaskPriority.MEDIUM
+            }
+            StudyTask(
+                id = "plan_${UUID.randomUUID()}",
+                title = "$subj: $focus",
+                subject = subj,
+                dueLabel = "اليوم ${slots.getOrElse(idx) { "8:00 م" }}",
+                priority = prio.name,
+                completed = false,
+            )
         }
     }
 }
 
 object LocalSocialStore {
     private const val PREFS_GUEST = "alqimma_guest_profile"
+    private const val PREFS_ACCOUNTS = "alqimma_local_accounts_v2"
     private const val PREFS_META = "alqimma_account_meta"
     private const val PREFS_COMMENTS = "alqimma_comments_store"
     private const val PREFS_USERNAMES = "alqimma_usernames_registry"
+    private const val PREFS_COMMUNITY_CHAT = "alqimma_local_community_chat"
+
+    private const val KEY_ACTIVE_ID = "active_account_id"
+    private const val KEY_ACCOUNTS_JSON = "accounts_registry_json"
 
     fun sanitizeUsername(raw: String): String {
         val cleaned = raw.trim().removePrefix("@").replace(Regex("[^a-zA-Z0-9_.]"), "")
         return cleaned.take(24)
+    }
+
+    fun isValidEmail(raw: String): Boolean {
+        val clean = raw.trim().lowercase(Locale.ROOT)
+        return clean.length >= 5 &&
+            clean.contains("@") &&
+            clean.substringAfter("@").contains(".") &&
+            !clean.contains(" ")
     }
 
     fun isUsernameAvailable(
@@ -347,48 +465,305 @@ object LocalSocialStore {
         return true
     }
 
-    // --- Guest Profile ---
-    fun loadGuestProfile(context: Context): GuestProfile? {
-        val prefs = context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
-        val name = prefs.getString("display_name", null)?.takeIf { it.isNotBlank() } ?: return null
-        return GuestProfile(
-            displayName = name,
-            username = prefs.getString("username", "student") ?: "student",
-            system = EducationSystem.safeParse(prefs.getString("system", null)),
-            grade = Grade.safeParse(prefs.getString("grade", null)),
-            track = Track.safeParse(prefs.getString("track", null)),
-            baccalaureateTrack = BaccalaureateTrack.safeParse(prefs.getString("bac_track", null)),
-            school = prefs.getString("school", "") ?: "",
-            xp = prefs.getLong("xp", 0L),
-            lessonsCompleted = prefs.getLong("lessons_done", 0L),
-            examsTaken = prefs.getLong("exams_taken", 0L),
+    private fun releaseUsername(context: Context, ownerKey: String) {
+        val prefs = context.getSharedPreferences(PREFS_USERNAMES, Context.MODE_PRIVATE)
+        val prev = prefs.getString("owner_$ownerKey", null)
+        val editor = prefs.edit()
+        if (!prev.isNullOrBlank()) {
+            editor.remove("u_$prev")
+        }
+        editor.remove("owner_$ownerKey")
+        editor.apply()
+    }
+
+    // --- Persistent Multi-Account Vault (Email/Username + Salted SHA-256 Password) ---
+
+    private fun readAccountsArray(context: Context): JSONArray {
+        val raw = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .getString(KEY_ACCOUNTS_JSON, null) ?: return JSONArray()
+        return runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+    }
+
+    private fun writeAccountsArray(context: Context, arr: JSONArray) {
+        context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ACCOUNTS_JSON, arr.toString())
+            .apply()
+    }
+
+    private fun jsonToProfile(o: JSONObject): GuestProfile = GuestProfile(
+        accountId = o.optString("accountId", "guest_local"),
+        displayName = o.optString("displayName", "طالب القمة"),
+        username = o.optString("username", "student"),
+        email = o.optString("email", ""),
+        system = EducationSystem.safeParse(o.optString("system", "")),
+        grade = Grade.safeParse(o.optString("grade", "")),
+        track = Track.safeParse(o.optString("track", "")),
+        baccalaureateTrack = BaccalaureateTrack.safeParse(o.optString("bac_track", "")),
+        selectedBacElective = o.optString("bac_elective", ""),
+        school = o.optString("school", ""),
+        xp = o.optLong("xp", 0L),
+        lessonsCompleted = o.optLong("lessons_done", 0L),
+        examsTaken = o.optLong("exams_taken", 0L),
+        hasPassword = o.optString("password_hash", "").isNotBlank(),
+    )
+
+    private fun profileToJson(profile: GuestProfile, existing: JSONObject? = null): JSONObject {
+        val o = existing ?: JSONObject()
+        o.put("accountId", profile.accountId)
+        o.put("displayName", profile.displayName.trim())
+        o.put("username", sanitizeUsername(profile.username).ifBlank { "student" })
+        o.put("email", profile.email.trim().lowercase(Locale.ROOT))
+        o.put("system", profile.system.name)
+        o.put("grade", profile.grade.name)
+        o.put("track", profile.track.name)
+        o.put("bac_track", profile.baccalaureateTrack.name)
+        o.put("bac_elective", profile.selectedBacElective.trim())
+        o.put("school", profile.school.trim())
+        o.put("xp", profile.xp)
+        o.put("lessons_done", profile.lessonsCompleted)
+        o.put("exams_taken", profile.examsTaken)
+        return o
+    }
+
+    fun listSavedAccountsCount(context: Context): Int = readAccountsArray(context).length()
+
+    fun registerLocalAccount(
+        context: Context,
+        displayName: String,
+        username: String,
+        email: String,
+        password: String,
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+        bacElective: String,
+    ): Result<GuestProfile> {
+        val cleanName = displayName.trim()
+        val cleanHandle = sanitizeUsername(username)
+        val cleanEmail = email.trim().lowercase(Locale.ROOT)
+        if (cleanName.length < 2) {
+            return Result.failure(IllegalArgumentException("اكتب اسمك الكامل (حرفين على الأقل)."))
+        }
+        if (cleanHandle.length < 3) {
+            return Result.failure(IllegalArgumentException("اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل."))
+        }
+        if (cleanHandle.equals(OWNER_USERNAME, ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("اسم المستخدم @$OWNER_USERNAME محجوز رسمياً لمالك المنصة (يتطلب دخول Google)."))
+        }
+        if (!isValidEmail(cleanEmail)) {
+            return Result.failure(IllegalArgumentException("أدخل بريداً إلكترونياً صحيحاً (مثال: name@example.com)."))
+        }
+        if (cleanEmail == OWNER_RESERVED_EMAIL) {
+            return Result.failure(IllegalArgumentException("هذا البريد مخصص لحساب المالك عبر تسجيل الدخول بـ Google."))
+        }
+        if (password.length < 6) {
+            return Result.failure(IllegalArgumentException("كلمة السر يجب أن تكون 6 أحرف أو أرقام على الأقل."))
+        }
+
+        val arr = readAccountsArray(context)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("email").equals(cleanEmail, ignoreCase = true)) {
+                return Result.failure(IllegalArgumentException("هذا البريد مسجّل بالفعل — افتح تبويب «تسجيل الدخول»."))
+            }
+            if (o.optString("username").equals(cleanHandle, ignoreCase = true)) {
+                return Result.failure(IllegalArgumentException("اليوزر @$cleanHandle محجوز لطالب آخر — اختر اسماً مختلفاً."))
+            }
+        }
+
+        val accountId = "local_${UUID.randomUUID()}"
+        if (!claimUsername(context, cleanHandle, accountId, isVerifiedOwner = false)) {
+            return Result.failure(IllegalArgumentException("اليوزر @$cleanHandle مستخدم بالفعل — اختر اسماً آخر."))
+        }
+
+        val salt = PasswordHasher.generateSaltHex()
+        val hash = PasswordHasher.hashPassword(password, salt)
+        val profile = GuestProfile(
+            accountId = accountId,
+            displayName = cleanName,
+            username = cleanHandle,
+            email = cleanEmail,
+            system = system,
+            grade = grade,
+            track = track,
+            baccalaureateTrack = bacTrack,
+            selectedBacElective = bacElective.ifBlank {
+                if (system == EducationSystem.BACCALAUREATE && grade == Grade.SECOND) {
+                    bacTrack.electiveChoices.firstOrNull().orEmpty()
+                } else ""
+            },
+            hasPassword = true,
         )
+        val record = profileToJson(profile).apply {
+            put("password_salt", salt)
+            put("password_hash", hash)
+            put("created_at", System.currentTimeMillis())
+        }
+        arr.put(record)
+        writeAccountsArray(context, arr)
+        setActiveLocalAccountId(context, accountId)
+        return Result.success(profile)
+    }
+
+    fun loginLocalAccount(
+        context: Context,
+        emailOrUsername: String,
+        password: String,
+    ): Result<GuestProfile> {
+        val identifier = emailOrUsername.trim().removePrefix("@").lowercase(Locale.ROOT)
+        if (identifier.isBlank() || password.isEmpty()) {
+            return Result.failure(IllegalArgumentException("أدخل البريد الإلكتروني (أو اليوزر) وكلمة السر."))
+        }
+        val arr = readAccountsArray(context)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val savedEmail = o.optString("email").lowercase(Locale.ROOT)
+            val savedUser = o.optString("username").lowercase(Locale.ROOT)
+            if (savedEmail == identifier || savedUser == identifier) {
+                val salt = o.optString("password_salt")
+                val hash = o.optString("password_hash")
+                if (salt.isBlank() || hash.isBlank()) {
+                    return Result.failure(IllegalArgumentException("هذا الحساب القديم بدون كلمة سر — أنشئ حساباً جديداً بكلمة سر."))
+                }
+                if (!PasswordHasher.verify(password, salt, hash)) {
+                    return Result.failure(IllegalArgumentException("كلمة السر غير صحيحة. حاول مرة أخرى."))
+                }
+                val profile = jsonToProfile(o)
+                setActiveLocalAccountId(context, profile.accountId)
+                return Result.success(profile)
+            }
+        }
+        return Result.failure(IllegalArgumentException("لا يوجد حساب بهذا البريد أو اليوزر على هذا الجهاز."))
+    }
+
+    private fun setActiveLocalAccountId(context: Context, accountId: String?) {
+        val editor = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE).edit()
+        if (accountId.isNullOrBlank()) {
+            editor.remove(KEY_ACTIVE_ID)
+        } else {
+            editor.putString(KEY_ACTIVE_ID, accountId)
+        }
+        editor.apply()
+    }
+
+    /** Sign Out ONLY clears the active session pointer. ALL student data remains safely stored. */
+    fun signOutLocalAccount(context: Context) {
+        setActiveLocalAccountId(context, null)
+    }
+
+    /** Permanently deletes a local account and all its tasks/attempts ONLY on explicit user confirmation. */
+    fun deleteLocalAccount(context: Context, accountId: String) {
+        val arr = readAccountsArray(context)
+        val remaining = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("accountId") != accountId) {
+                remaining.put(o)
+            }
+        }
+        writeAccountsArray(context, remaining)
+        val prefs = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+        val active = prefs.getString(KEY_ACTIVE_ID, null)
+        prefs.edit()
+            .remove("tasks_$accountId")
+            .remove("attempts_$accountId")
+            .apply {
+                if (active == accountId) remove(KEY_ACTIVE_ID)
+            }
+            .apply()
+        releaseUsername(context, accountId)
+        if (accountId == "guest_local") {
+            context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+    }
+
+    /** Migrates legacy single GuestProfile into the persistent vault transparently if present. */
+    private fun migrateLegacyGuestIfNeeded(context: Context) {
+        val legacyPrefs = context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
+        val name = legacyPrefs.getString("display_name", null)?.takeIf { it.isNotBlank() } ?: return
+        val accPrefs = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+        if (accPrefs.getString(KEY_ACTIVE_ID, null) != null) return
+
+        val profile = GuestProfile(
+            accountId = "guest_local",
+            displayName = name,
+            username = legacyPrefs.getString("username", "student") ?: "student",
+            system = EducationSystem.safeParse(legacyPrefs.getString("system", null)),
+            grade = Grade.safeParse(legacyPrefs.getString("grade", null)),
+            track = Track.safeParse(legacyPrefs.getString("track", null)),
+            baccalaureateTrack = BaccalaureateTrack.safeParse(legacyPrefs.getString("bac_track", null)),
+            school = legacyPrefs.getString("school", "") ?: "",
+            xp = legacyPrefs.getLong("xp", 0L),
+            lessonsCompleted = legacyPrefs.getLong("lessons_done", 0L),
+            examsTaken = legacyPrefs.getLong("exams_taken", 0L),
+        )
+        val arr = readAccountsArray(context)
+        var exists = false
+        for (i in 0 until arr.length()) {
+            if (arr.getJSONObject(i).optString("accountId") == "guest_local") exists = true
+        }
+        if (!exists) {
+            arr.put(profileToJson(profile))
+            writeAccountsArray(context, arr)
+        }
+        // Migrate legacy tasks/attempts into scoped keys
+        legacyPrefs.getString("tasks_json", null)?.let { tasksJson ->
+            accPrefs.edit().putString("tasks_guest_local", tasksJson).apply()
+        }
+        legacyPrefs.getString("attempts_json", null)?.let { attemptsJson ->
+            accPrefs.edit().putString("attempts_guest_local", attemptsJson).apply()
+        }
+        setActiveLocalAccountId(context, "guest_local")
+        legacyPrefs.edit().clear().apply()
+    }
+
+    // --- Active Profile Load/Save (Backwards compatible with existing callers) ---
+    fun loadGuestProfile(context: Context): GuestProfile? {
+        migrateLegacyGuestIfNeeded(context)
+        val accPrefs = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+        val activeId = accPrefs.getString(KEY_ACTIVE_ID, null) ?: return null
+        val arr = readAccountsArray(context)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("accountId") == activeId) {
+                return jsonToProfile(o)
+            }
+        }
+        return null
     }
 
     fun saveGuestProfile(context: Context, profile: GuestProfile) {
         val safeHandle = sanitizeUsername(profile.username).ifBlank { "student" }
-        context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE).edit()
-            .putString("display_name", profile.displayName.trim())
-            .putString("username", safeHandle)
-            .putString("system", profile.system.name)
-            .putString("grade", profile.grade.name)
-            .putString("track", profile.track.name)
-            .putString("bac_track", profile.baccalaureateTrack.name)
-            .putString("school", profile.school.trim())
-            .putLong("xp", profile.xp)
-            .putLong("lessons_done", profile.lessonsCompleted)
-            .putLong("exams_taken", profile.examsTaken)
-            .apply()
-        claimUsername(context, safeHandle, "guest_local", isVerifiedOwner = false)
+        val arr = readAccountsArray(context)
+        var updated = false
+        val newArr = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("accountId") == profile.accountId) {
+                newArr.put(profileToJson(profile.copy(username = safeHandle), existing = o))
+                updated = true
+            } else {
+                newArr.put(o)
+            }
+        }
+        if (!updated) {
+            newArr.put(profileToJson(profile.copy(username = safeHandle)))
+        }
+        writeAccountsArray(context, newArr)
+        setActiveLocalAccountId(context, profile.accountId)
+        claimUsername(context, safeHandle, profile.accountId, isVerifiedOwner = false)
     }
 
+    /** Clears active session pointer ONLY — preserves all accounts and data. */
     fun clearGuestProfile(context: Context) {
-        context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE).edit().clear().apply()
+        signOutLocalAccount(context)
     }
 
-    fun loadGuestTasks(context: Context): List<StudyTask> {
-        val raw = context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
-            .getString("tasks_json", null) ?: return emptyList()
+    fun loadLocalTasks(context: Context, accountId: String): List<StudyTask> {
+        val raw = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .getString("tasks_$accountId", null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
@@ -409,7 +784,7 @@ object LocalSocialStore {
         }.getOrDefault(emptyList())
     }
 
-    fun saveGuestTasks(context: Context, tasks: List<StudyTask>) {
+    fun saveLocalTasks(context: Context, accountId: String, tasks: List<StudyTask>) {
         val arr = JSONArray()
         tasks.forEach { t ->
             arr.put(
@@ -423,13 +798,25 @@ object LocalSocialStore {
                 }
             )
         }
-        context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
-            .edit().putString("tasks_json", arr.toString()).apply()
+        context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .edit().putString("tasks_$accountId", arr.toString()).apply()
     }
 
-    fun loadGuestAttempts(context: Context): List<ExamAttempt> {
-        val raw = context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
-            .getString("attempts_json", null) ?: return emptyList()
+    fun loadGuestTasks(context: Context): List<StudyTask> {
+        val activeId = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_ID, null) ?: "guest_local"
+        return loadLocalTasks(context, activeId)
+    }
+
+    fun saveGuestTasks(context: Context, tasks: List<StudyTask>) {
+        val activeId = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_ID, null) ?: "guest_local"
+        saveLocalTasks(context, activeId, tasks)
+    }
+
+    fun loadLocalAttempts(context: Context, accountId: String): List<ExamAttempt> {
+        val raw = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .getString("attempts_$accountId", null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
@@ -452,7 +839,7 @@ object LocalSocialStore {
         }.getOrDefault(emptyList())
     }
 
-    fun saveGuestAttempts(context: Context, attempts: List<ExamAttempt>) {
+    fun saveLocalAttempts(context: Context, accountId: String, attempts: List<ExamAttempt>) {
         val arr = JSONArray()
         attempts.forEach { a ->
             arr.put(
@@ -468,8 +855,66 @@ object LocalSocialStore {
                 }
             )
         }
-        context.getSharedPreferences(PREFS_GUEST, Context.MODE_PRIVATE)
-            .edit().putString("attempts_json", arr.toString()).apply()
+        context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .edit().putString("attempts_$accountId", arr.toString()).apply()
+    }
+
+    fun loadGuestAttempts(context: Context): List<ExamAttempt> {
+        val activeId = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_ID, null) ?: "guest_local"
+        return loadLocalAttempts(context, activeId)
+    }
+
+    fun saveGuestAttempts(context: Context, attempts: List<ExamAttempt>) {
+        val activeId = context.getSharedPreferences(PREFS_ACCOUNTS, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_ID, null) ?: "guest_local"
+        saveLocalAttempts(context, activeId, attempts)
+    }
+
+    // --- Local Persistent Study-Group Messages (Full Local Community Experience) ---
+    fun loadLocalCommunityMessages(context: Context, communityId: String): List<CommunityMessage> {
+        val raw = context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+            .getString("chat_$communityId", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        CommunityMessage(
+                            id = o.optString("id"),
+                            authorUid = o.optString("authorUid"),
+                            authorName = o.optString("authorName"),
+                            authorRole = o.optString("authorRole", UserRole.STUDENT.name),
+                            body = o.optString("body"),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun appendLocalCommunityMessage(
+        context: Context,
+        communityId: String,
+        message: CommunityMessage,
+    ): List<CommunityMessage> {
+        val updated = loadLocalCommunityMessages(context, communityId) + message
+        val arr = JSONArray()
+        updated.takeLast(120).forEach { m ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", m.id)
+                    put("authorUid", m.authorUid)
+                    put("authorName", m.authorName)
+                    put("authorRole", m.authorRole)
+                    put("body", m.body)
+                }
+            )
+        }
+        context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+            .edit().putString("chat_$communityId", arr.toString()).apply()
+        return updated
     }
 
     // --- Account Metadata (@username, Baccalaureate, Verification) ---
@@ -484,6 +929,7 @@ object LocalSocialStore {
             username = if (isOwner) OWNER_USERNAME else savedUser.ifBlank { defaultUsername },
             system = EducationSystem.safeParse(prefs.getString("${prefix}system", null)),
             baccalaureateTrack = BaccalaureateTrack.safeParse(prefs.getString("${prefix}bac_track", null)),
+            selectedBacElective = prefs.getString("${prefix}bac_elective", "").orEmpty(),
             verificationStatus = if (isOwner) VerificationStatus.VERIFIED else {
                 if (savedVer == null) defaultVer else VerificationStatus.safeParse(savedVer)
             },
@@ -499,6 +945,7 @@ object LocalSocialStore {
             .putString("${prefix}username", handle)
             .putString("${prefix}system", meta.system.name)
             .putString("${prefix}bac_track", meta.baccalaureateTrack.name)
+            .putString("${prefix}bac_elective", meta.selectedBacElective.trim())
             .putString("${prefix}verification", if (isOwner) VerificationStatus.VERIFIED.name else meta.verificationStatus.name)
             .putString("${prefix}ver_note", meta.verificationNote.trim())
             .putBoolean("${prefix}onboarded", meta.onboardingCompleted)

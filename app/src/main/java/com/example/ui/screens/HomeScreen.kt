@@ -1,17 +1,20 @@
 package com.example.ui.screens
 
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,28 +22,34 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
-import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,9 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.core.UiState
-import com.example.data.AccessLevel
 import com.example.data.Announcement
 import com.example.data.BaccalaureateTrack
 import com.example.data.CurriculumFilter
@@ -70,28 +77,26 @@ import com.example.data.EducationSystem
 import com.example.data.Exam
 import com.example.data.ExamAttempt
 import com.example.data.Lesson
+import com.example.data.OWNER_USERNAME
 import com.example.data.StudyTask
 import com.example.data.UserProfile
-import com.example.ui.components.AlQimmaAmbientBackground
+import com.example.data.WatchAndDownloadStore
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
-import com.example.ui.components.AlQimmaDrawableImage
-import com.example.ui.components.AlQimmaEmptyState
-import com.example.ui.components.AlQimmaSectionHeader
-import com.example.ui.components.AlQimmaXpRing
-import com.example.ui.components.VerifiedHandleBadge
-import com.example.ui.components.VipPromoBanner
+import com.example.ui.components.AlQimmaGradientButton
+import com.example.ui.components.YouTubeThumbnailImage
 import com.example.ui.components.accentTextColor
-import com.example.ui.components.computeStudentLevel
 import com.example.ui.theme.AccentCoral
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentRose
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.QimmaPrimaryDeep
+import com.example.ui.theme.StatusSuccessDark
 import java.util.Calendar
 
 @Composable
@@ -121,16 +126,30 @@ fun HomeScreen(
     onOpenPlans: () -> Unit = onOpenRedeemCode,
     onStartExam: (Exam) -> Unit,
     onOpenLesson: (Lesson) -> Unit,
+    onOpenShorts: () -> Unit = { onOpenTools(1) },
 ) {
     val context = LocalContext.current
     val showOwnerEntry = isAdmin && !previewAsStudent
     val allLessons = (lessonsState as? UiState.Success)?.data.orEmpty()
     val allExams = (examsState as? UiState.Success)?.data.orEmpty()
+    val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
     val tasks = (tasksState as? UiState.Success)?.data.orEmpty()
+    val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
 
     var promoDismissed by remember { mutableStateOf(false) }
     var heroVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { heroVisible = true }
+
+    val accountKey = profile?.userId?.ifBlank { username } ?: username
+    val watchedIds = remember(accountKey, allLessons.size) {
+        WatchAndDownloadStore.getWatchedLessonIds(context, accountKey)
+    }
+    val watchedMinutes = remember(accountKey, watchedIds.size) {
+        WatchAndDownloadStore.getTotalWatchedMinutes(context, accountKey)
+    }
+    val lastLessonId = remember(accountKey, watchedIds.size) {
+        WatchAndDownloadStore.getLastWatchedLessonId(context, accountKey)
+    }
 
     val grade = profile?.gradeEnum
     val track = profile?.trackEnum
@@ -142,7 +161,7 @@ fun HomeScreen(
         }
     }
 
-    // Strict grade & system/track filtering — NEVER mixes in other grades!
+    // Strict grade & system/track filtering
     val myLessons = remember(allLessons, system, grade, track, bacTrack) {
         if (grade == null || track == null) {
             allLessons
@@ -159,143 +178,407 @@ fun HomeScreen(
             if (strict.isNotEmpty()) strict else allExams.filter { it.grade == grade.name }
         }
     }
-
-    val watchedIds = remember(myLessons) {
-        runCatching {
-            context.getSharedPreferences("alqimma_video_prefs", Context.MODE_PRIVATE)
-                .getStringSet("watched_lessons", emptySet())
-                ?: emptySet()
-        }.getOrDefault(emptySet())
+    val mySubjects = remember(myLessons) {
+        myLessons.map { it.subject }.distinct().sorted()
     }
-    val nextLesson = remember(myLessons, watchedIds) {
-        myLessons.firstOrNull { it.id !in watchedIds && it.accessEnum == AccessLevel.FREE }
+    val continueLesson = remember(myLessons, lastLessonId) {
+        myLessons.firstOrNull { it.id == lastLessonId }
             ?: myLessons.firstOrNull { it.id !in watchedIds }
             ?: myLessons.firstOrNull()
     }
-    val resumeLessons = remember(myLessons) {
-        myLessons.take(3)
-    }
 
-    val levelInfo = remember(profile?.xp) { computeStudentLevel(profile?.xp ?: 0L) }
     val greeting = remember {
-        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 4..11 -> "صباح الخير"
-            in 12..16 -> "أهلاً بيك"
-            else -> "مساء النور"
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when (hour) {
+            in 4..11 -> "صباح الإنجاز"
+            in 12..16 -> "نهارك سعيد"
+            else -> "مساء التركيز"
         }
     }
-    val completedTasksCount = tasks.count { it.completed }
-    val hasPro = profile?.hasProAccess == true && !previewAsStudent
 
-    AlQimmaAmbientBackground {
+    val xp = profile?.xp ?: 0L
+    val xpGoalProgress by animateFloatAsState(
+        targetValue = ((xp % 500L) / 500f).coerceIn(0.08f, 1f),
+        animationSpec = tween(700),
+        label = "xp_ring",
+    )
+    val streakDays = profile?.streakDays ?: 1L
+    val watchedCount = (watchedIds.size.toLong()).coerceAtLeast(profile?.lessonsCompleted ?: 0L)
+    val hasPro = profile?.hasProAccess == true
+    val pendingTasks = tasks.count { !it.completed }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Joyful Hero Card
+            // 1. Sleek Obsidian + Emerald + Gold Student Hero
             item {
                 AnimatedVisibility(
                     visible = heroVisible,
-                    enter = fadeIn() + slideInVertically { -it / 8 },
+                    enter = fadeIn(tween(340)) + slideInVertically(tween(340)) { -it / 8 },
                 ) {
                     Surface(
                         shape = RoundedCornerShape(26.dp),
-                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.28f)),
-                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.34f)),
+                        color = Color.Transparent,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(QimmaPrimaryDeep, NavyDeep, NavyDeep)
+                                )
+                            ),
                     ) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            AlQimmaDrawableImage(
-                                resId = R.drawable.img_hero_alqimma_1798324064479,
-                                contentDescription = "بانر القمة",
-                                modifier = Modifier.matchParentSize(),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(
-                                                NavyDeep.copy(alpha = 0.90f),
-                                                QimmaPrimaryDeep.copy(alpha = 0.78f),
-                                                QimmaPrimary.copy(alpha = 0.56f),
-                                            )
-                                        )
-                                    )
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AlQimmaBadge(
-                                        text = gradeLabel,
-                                        containerColor = Color.White.copy(alpha = 0.16f),
-                                        contentColor = Color.White,
-                                        icon = Icons.Rounded.School,
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(100.dp),
-                                        color = AccentCoral.copy(alpha = 0.22f),
-                                        border = BorderStroke(1.dp, AccentCoral.copy(alpha = 0.5f)),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.LocalFireDepartment,
-                                                contentDescription = "أيام الالتزام",
-                                                tint = QimmaGold,
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                            Text(
-                                                text = "${profile?.streakDays ?: 1} يوم",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    AlQimmaXpRing(
-                                        level = levelInfo.level,
-                                        progress = levelInfo.progress,
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Text(
                                             text = "$greeting، ${profile?.displayName?.ifBlank { "بطل القمة" } ?: "بطل القمة"}",
-                                            style = MaterialTheme.typography.headlineSmall,
+                                            style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        VerifiedHandleBadge(
-                                            username = username,
-                                            verified = isVerified,
-                                            proBadge = hasPro,
+                                        if (isVerified) {
+                                            TelegramVerifiedCircle(size = 18.dp)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = "@$username",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = QimmaGold,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(100.dp),
+                                            color = Color.White.copy(alpha = 0.12f),
+                                        ) {
+                                            Text(
+                                                text = gradeLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // XP Progress Ring
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(62.dp)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onOpenAchievements),
+                                ) {
+                                    CircularProgressIndicator(
+                                        progress = { xpGoalProgress },
+                                        color = QimmaGold,
+                                        trackColor = Color.White.copy(alpha = 0.16f),
+                                        strokeWidth = 5.dp,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "$xp",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold,
                                         )
                                         Text(
-                                            text = "${profile?.xp ?: 0} XP • ${levelInfo.titleAr}",
+                                            text = "XP",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.85f),
+                                            color = QimmaGold,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3-Column Live Study Telemetry Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HeroMetricPill(
+                                    icon = Icons.Rounded.Schedule,
+                                    value = "$watchedMinutes د",
+                                    label = "مشاهدة",
+                                    accent = QimmaElectric,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroMetricPill(
+                                    icon = Icons.Rounded.CheckCircle,
+                                    value = "$watchedCount",
+                                    label = "درس مكتمل",
+                                    accent = AccentEmerald,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroMetricPill(
+                                    icon = Icons.Rounded.LocalFireDepartment,
+                                    value = "$streakDays يوم",
+                                    label = "استمرارية",
+                                    accent = QimmaGold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Owner Shortcut (admin only)
+            if (showOwnerEntry) {
+                item {
+                    Surface(
+                        onClick = onOpenOwnerDashboard,
+                        shape = RoundedCornerShape(18.dp),
+                        color = QimmaGold.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_owner_dashboard_card"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(QimmaGold.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = QimmaGold)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("لوحة تحكم المالك (@$OWNER_USERNAME)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = QimmaGold)
+                                Text("إدارة الدروس والملفات والطلاب وأكواد الاشتراك", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Continue Watching Featured Card
+            if (continueLesson != null) {
+                item {
+                    val isWatched = continueLesson.id in watchedIds
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeaderRow(
+                            title = if (lastLessonId != null && continueLesson.id == lastLessonId) "كمّل مذاكرتك من حيث وقفت" else "ابدأ بهذا الدرس المقترح",
+                            actionLabel = "كل الدروس",
+                            onAction = onOpenLearn,
+                        )
+                        Surface(
+                            onClick = { onOpenLesson(continueLesson) },
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.36f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_continue_watching_card"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(126.dp)
+                                        .aspectRatio(16f / 10f)
+                                        .clip(RoundedCornerShape(14.dp)),
+                                ) {
+                                    YouTubeThumbnailImage(
+                                        videoUrl = continueLesson.videoUrl,
+                                        subject = continueLesson.subject,
+                                        contentDescription = continueLesson.title,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(NavyDeep.copy(alpha = 0.38f)),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(QimmaPrimary.copy(alpha = 0.92f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = "تشغيل الدرس",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = NavyDeep.copy(alpha = 0.8f),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "${continueLesson.durationMinutes} د",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        AlQimmaBadge(text = continueLesson.subject)
+                                        if (isWatched) {
+                                            AlQimmaBadge(
+                                                text = "تمت ✓",
+                                                containerColor = StatusSuccessDark.copy(0.18f),
+                                                contentColor = StatusSuccessDark,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = continueLesson.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${continueLesson.teacherName} • تشغيل داخل التطبيق",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. 2x2 Premium Bento Hub
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "مركز المذاكرة",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        BentoHubTile(
+                            title = "الدروس والشرح",
+                            subtitle = "${myLessons.size} فيديو مخصص لصفك",
+                            icon = Icons.Rounded.PlayCircle,
+                            accent = QimmaElectric,
+                            onClick = onOpenLearn,
+                            tag = "home_bento_lessons",
+                            modifier = Modifier.weight(1f),
+                        )
+                        BentoHubTile(
+                            title = "شورتس سريعة",
+                            subtitle = "ملخصات داخل التطبيق",
+                            icon = Icons.Rounded.VideoLibrary,
+                            accent = AccentRose,
+                            onClick = onOpenShorts,
+                            tag = "home_bento_shorts",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        BentoHubTile(
+                            title = "مذكرات PDF",
+                            subtitle = "معاينة وتنزيل أوفلاين",
+                            icon = Icons.Rounded.PictureAsPdf,
+                            accent = QimmaGold,
+                            onClick = { onOpenTools(0) },
+                            tag = "home_bento_pdf",
+                            modifier = Modifier.weight(1f),
+                        )
+                        BentoHubTile(
+                            title = "المسابقات الحية",
+                            subtitle = "نافس وارفع ترتيبك",
+                            icon = Icons.Rounded.EmojiEvents,
+                            accent = AccentCyan,
+                            onClick = onOpenCompetitions,
+                            tag = "home_bento_competitions",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            // 5. Horizontal Subject Quick Strip
+            if (mySubjects.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "موادك الدراسية",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(mySubjects) { subj ->
+                                Surface(
+                                    onClick = onOpenLearn,
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.3f)),
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.MenuBook,
+                                            contentDescription = null,
+                                            tint = accentTextColor(),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = subj,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
                                         )
                                     }
                                 }
@@ -305,165 +588,197 @@ fun HomeScreen(
                 }
             }
 
-            // 2. Owner Control Card (only when owner is not previewing as student)
-            if (showOwnerEntry) {
+            // 6. Smart Tools Strip (Nibras + Timer + Parent Mode)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CompactToolChip(
+                        title = "نِبراس",
+                        subtitle = if (pendingTasks > 0) "$pendingTasks مهام" else "خطة يومية",
+                        icon = Icons.Rounded.AutoAwesome,
+                        accent = AccentViolet,
+                        onClick = onOpenNibras,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactToolChip(
+                        title = "المؤقت",
+                        subtitle = "تركيز بومودورو",
+                        icon = Icons.Rounded.Timer,
+                        accent = AccentCoral,
+                        onClick = { onOpenTools(2) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactToolChip(
+                        title = "ولي الأمر",
+                        subtitle = "${attempts.size} اختبار",
+                        icon = Icons.Rounded.FamilyRestroom,
+                        accent = AccentEmerald,
+                        onClick = onOpenParentMode,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // 7. Recommended Lessons Carousel with live YouTube thumbnails
+            if (myLessons.isNotEmpty()) {
                 item {
-                    Surface(
-                        onClick = onOpenOwnerDashboard,
-                        shape = RoundedCornerShape(20.dp),
-                        color = QimmaGold.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_owner_dashboard_button"),
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeaderRow(
+                            title = "دروس مقترحة لك",
+                            actionLabel = "عرض الكل",
+                            onAction = onOpenLearn,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(myLessons.take(8), key = { it.id }) { lesson ->
+                                val watched = lesson.id in watchedIds
+                                Surface(
+                                    onClick = { onOpenLesson(lesson) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (watched) StatusSuccessDark.copy(0.45f)
+                                        else MaterialTheme.colorScheme.outlineVariant.copy(0.6f),
+                                    ),
+                                    modifier = Modifier.width(232.dp),
+                                ) {
+                                    Column {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(16f / 9f)
+                                                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
+                                        ) {
+                                            YouTubeThumbnailImage(
+                                                videoUrl = lesson.videoUrl,
+                                                subject = lesson.subject,
+                                                contentDescription = lesson.title,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(NavyDeep.copy(alpha = 0.25f)),
+                                            )
+                                            if (watched) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(100.dp),
+                                                    color = StatusSuccessDark,
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(8.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "تمت ✓",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.Center)
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(NavyDeep.copy(alpha = 0.72f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.PlayArrow,
+                                                    contentDescription = "تشغيل",
+                                                    tint = QimmaGold,
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = lesson.subject,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = accentTextColor(),
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = lesson.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${lesson.teacherName} • ${lesson.durationMinutes} د",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8. Official Verified Channel Banner
+            item {
+                Surface(
+                    onClick = onOpenCommunities,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.42f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(QimmaGold.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(QimmaGold.copy(alpha = 0.25f)),
-                                contentAlignment = Alignment.Center,
+                            Icon(Icons.Rounded.Campaign, contentDescription = null, tint = QimmaGold)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AdminPanelSettings,
-                                    contentDescription = "لوحة المالك",
-                                    tint = QimmaGold,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "لوحة المالك والإدارة",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    text = "قناة القمة الرسمية",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
                                 )
-                                Text(
-                                    text = "إدارة الطلاب، الأكواد، القنوات والمحتوى",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                TelegramVerifiedCircle(size = 16.dp)
                             }
-                            AlQimmaBadge(
-                                text = "فتح",
-                                containerColor = QimmaGold,
-                                contentColor = NavyDeep,
+                            Text(
+                                text = announcements.firstOrNull()?.title ?: "تابع أحدث المراجعات والجداول والتنبيهات يومياً",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
             }
 
-            // 3. Smart Daily Study Coach Card («مدرّبك الذكي»)
-            item {
-                SmartCoachCard(
-                    nextLesson = nextLesson,
-                    completedTasks = completedTasksCount,
-                    totalTasks = tasks.size,
-                    onStartLesson = { lesson -> onOpenLesson(lesson) },
-                    onOpenLearn = onOpenLearn,
-                    onOpenNibras = onOpenNibras,
-                )
-            }
-
-            // 4. Clean 2×2 Core Sections Grid
-            item {
-                AlQimmaSectionHeader(
-                    title = "ابدأ رحلتك",
-                    subtitle = "محتوى مخصص بالكامل لصفك الدراسي",
-                )
-                Spacer(Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CoreSectionCard(
-                            title = "دروسي وفيديوهاتي",
-                            subtitle = "${myLessons.size} شرح لصفك",
-                            icon = Icons.Rounded.PlayCircle,
-                            accent = AccentEmerald,
-                            onClick = onOpenLearn,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_section_videos"),
-                        )
-                        CoreSectionCard(
-                            title = "الامتحانات",
-                            subtitle = "${myExams.size} اختبار فوري",
-                            icon = Icons.Rounded.Quiz,
-                            accent = QimmaGold,
-                            onClick = {
-                                val firstExam = myExams.firstOrNull()
-                                if (firstExam != null) onStartExam(firstExam) else onOpenLearn()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_section_exams"),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CoreSectionCard(
-                            title = "المكتبة والـ Shorts",
-                            subtitle = "مذكرات وملخصات",
-                            icon = Icons.Rounded.VideoLibrary,
-                            accent = AccentRose,
-                            onClick = { onOpenTools(0) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_section_library"),
-                        )
-                        CoreSectionCard(
-                            title = "المجتمع والمسابقات",
-                            subtitle = "قناة القمة وتحديات",
-                            icon = Icons.Rounded.Groups,
-                            accent = AccentCyan,
-                            onClick = onOpenCommunities,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_section_community"),
-                        )
-                    }
-                }
-            }
-
-            // 5. Compact "أكمل مذاكرتك" Shelf (max 3 lessons strictly for this grade)
-            item {
-                AlQimmaSectionHeader(
-                    title = "أكمل مذاكرتك",
-                    actionLabel = "كل الدروس",
-                    onAction = onOpenLearn,
-                )
-            }
-            if (resumeLessons.isEmpty()) {
+            // 9. Quick Exam Card if available
+            myExams.firstOrNull()?.let { exam ->
                 item {
-                    AlQimmaEmptyState(
-                        title = "لا توجد دروس منشورة لصفك بعد",
-                        message = if (showOwnerEntry) {
-                            "افتح لوحة المالك وجهّز المحتوى الأساسي لإضافة دروس هذا الصف فوراً."
-                        } else {
-                            "سيتم إضافة دروس صفك الدراسي قريباً من فريق القمة."
-                        },
-                        icon = Icons.Rounded.PlayCircle,
-                        actionLabel = if (showOwnerEntry) "لوحة المالك" else null,
-                        onAction = if (showOwnerEntry) onOpenOwnerDashboard else null,
-                    )
-                }
-            } else {
-                items(resumeLessons, key = { it.id }) { lesson ->
-                    val isPro = lesson.accessEnum == AccessLevel.PRO && !hasPro
                     AlQimmaCard(
-                        onClick = {
-                            if (isPro) onOpenPlans() else onOpenLesson(lesson)
-                        },
+                        onClick = { onStartExam(exam) },
+                        borderColor = QimmaPrimary.copy(alpha = 0.35f),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -474,56 +789,73 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(46.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (isPro) QimmaGold.copy(alpha = 0.18f)
-                                        else QimmaPrimary.copy(alpha = 0.16f)
-                                    ),
+                                    .background(QimmaPrimary.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = if (isPro) Icons.Rounded.WorkspacePremium else Icons.Rounded.PlayArrow,
-                                    contentDescription = lesson.title,
-                                    tint = if (isPro) QimmaGold else accentTextColor(),
-                                    modifier = Modifier.size(24.dp),
-                                )
+                                Icon(Icons.Rounded.Quiz, contentDescription = null, tint = accentTextColor())
                             }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = lesson.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${lesson.subject} • ${lesson.teacherName} • ${lesson.durationMinutes} د",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("اختبر نفسك الآن", style = MaterialTheme.typography.labelSmall, color = accentTextColor(), fontWeight = FontWeight.Bold)
+                                Text(exam.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${exam.questionCount} سؤال • ${exam.durationMinutes} دقيقة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronLeft,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }
             }
 
-            // 6. Optional Dismissible VIP Promo Banner for free users
+            // 10. Dismissible VIP Subscription Banner
             if (!hasPro && !promoDismissed) {
                 item {
-                    VipPromoBanner(
-                        onOpenPlans = onOpenPlans,
-                        onRedeemCode = onOpenRedeemCode,
-                        onDismiss = { promoDismissed = true },
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = QimmaGold.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.48f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = QimmaGold)
+                                    Text(
+                                        text = "افتح كل المذكرات والشروحات VIP",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = QimmaGold,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { promoDismissed = true },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "إخفاء", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Text(
+                                text = "باقات مرنة مع متابعة يومية ومراجعات ليلة الامتحان — فعّل كودك أو اشترك عبر تليجرام.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            AlQimmaGradientButton(
+                                text = "استعراض الباقات والاشتراك",
+                                icon = Icons.Rounded.WorkspacePremium,
+                                goldAccent = true,
+                                onClick = onOpenPlans,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -531,128 +863,88 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SmartCoachCard(
-    nextLesson: Lesson?,
-    completedTasks: Int,
-    totalTasks: Int,
-    onStartLesson: (Lesson) -> Unit,
-    onOpenLearn: () -> Unit,
-    onOpenNibras: () -> Unit,
+private fun HeroMetricPill(
+    icon: ImageVector,
+    value: String,
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.45f)),
-        tonalElevation = 2.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("smart_coach_card"),
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(listOf(QimmaPrimary, QimmaElectric))
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = "مدرّبك الذكي",
-                        tint = NavyDeep,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "مدرّبك الذكي",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accentTextColor(),
-                    )
-                    Text(
-                        text = if (totalTasks > 0) "أنجزت $completedTasks من $totalTasks مهام اليوم"
-                        else "خطوتك الجاية في المذاكرة جاهزة",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Text(
-                text = if (nextLesson != null) {
-                    "يلا نذاكر النهارده: «${nextLesson.title}» في ${nextLesson.subject} — جاهز في ${nextLesson.durationMinutes} دقيقة!"
-                } else {
-                    "ابدأ يومك بمراجعة سريعة أو اسأل نِبراس يعملك جدول مذاكرة مخصص لصفك."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            if (totalTasks > 0) {
-                LinearProgressIndicator(
-                    progress = { completedTasks.toFloat() / totalTasks.toFloat() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(100.dp)),
-                    color = QimmaPrimary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Button(
-                    onClick = {
-                        if (nextLesson != null) onStartLesson(nextLesson) else onOpenLearn()
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = QimmaPrimary,
-                        contentColor = NavyDeep,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("smart_coach_start_lesson"),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("ابدأ الدرس", fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = onOpenNibras,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("smart_coach_ask_nibras"),
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accentTextColor(), modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("اسأل نِبراس", fontWeight = FontWeight.Bold, color = accentTextColor(), maxLines = 1)
-                }
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Column {
+                Text(value, style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.68f), maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-private fun CoreSectionCard(
+private fun BentoHubTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
+        modifier = modifier
+            .heightIn(min = 112.dp)
+            .testTag(tag),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactToolChip(
     title: String,
     subtitle: String,
     icon: ImageVector,
@@ -662,47 +954,52 @@ private fun CoreSectionCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-        tonalElevation = 1.dp,
-        modifier = modifier.heightIn(min = 122.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        modifier = modifier.heightIn(min = 66.dp),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = accent,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
+    }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    title: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = actionLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = accentTextColor(),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onAction)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        )
     }
 }

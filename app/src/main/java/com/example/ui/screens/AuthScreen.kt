@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -22,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,15 +36,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.HeadsetMic
+import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,15 +75,23 @@ import com.example.data.openTelegramSupport
 import com.example.ui.components.AlQimmaAmbientBackground
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaDrawableImage
-import com.example.ui.components.GuestEntryDialog
+import com.example.ui.components.LocalAuthDialog
 import com.example.ui.theme.AccentCyan
-import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.QimmaPrimaryDeep
 import kotlinx.coroutines.delay
+
+private data class OnboardingSlide(
+    val badge: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val bannerRes: Int,
+    val accent: Color,
+)
 
 @Composable
 fun AuthScreen(
@@ -84,18 +103,51 @@ fun AuthScreen(
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showGuestDialog by remember { mutableStateOf(false) }
+    var showLocalAuthDialog by remember { mutableStateOf(false) }
 
-    var showHero by remember { mutableStateOf(false) }
-    var showFeatures by remember { mutableStateOf(false) }
-    var showCta by remember { mutableStateOf(false) }
+    val slides = remember {
+        listOf(
+            OnboardingSlide(
+                badge = "مشاهدة ذكية داخل التطبيق",
+                title = "فيديوهات وشورتس بدون ما تطلع بره",
+                subtitle = "شاهد شروحاتك ومقاطع المراجعة السريعة داخل التطبيق مع تسجيل تلقائي لوقت المذاكرة ورفع ترتيبك في الدفعة.",
+                icon = Icons.Rounded.PlayCircle,
+                bannerRes = R.drawable.img_hero_alqimma_1798324064479,
+                accent = QimmaElectric,
+            ),
+            OnboardingSlide(
+                badge = "مكتبة PDF محمية",
+                title = "معاينة وتنزيل المذكرات بضغطة",
+                subtitle = "افتح ملخصاتك ومذكرات PDF داخل التطبيق بحماية كاملة ونزّل نسخة للقراءة في أي وقت بدون إنترنت.",
+                icon = Icons.Rounded.PictureAsPdf,
+                bannerRes = R.drawable.img_library_banner_1798324065537,
+                accent = QimmaGold,
+            ),
+            OnboardingSlide(
+                badge = "الثانوية • البكالوريا المصرية",
+                title = "مجتمعات، مسابقات ونِبراس الذكي",
+                subtitle = "محتوى مخصص لصفك ومسارك بدقة، قناة رسمية موثّقة، تحديات أسبوعية، ومساعد مذاكرة يرتب يومك.",
+                icon = Icons.Rounded.AutoAwesome,
+                bannerRes = R.drawable.img_nibras_ai_1798324065257,
+                accent = AccentCyan,
+            ),
+        )
+    }
+
+    val pagerState = rememberPagerState(pageCount = { slides.size })
+    var visible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        showHero = true
-        delay(90L)
-        showFeatures = true
-        delay(90L)
-        showCta = true
+        visible = true
+    }
+
+    // Gentle auto-advance across slides while user is reading
+    LaunchedEffect(pagerState.currentPage) {
+        delay(5200L)
+        if (!pagerState.isScrollInProgress) {
+            val next = (pagerState.currentPage + 1) % slides.size
+            pagerState.animateScrollToPage(next, animationSpec = tween(550))
+        }
     }
 
     AlQimmaAmbientBackground(
@@ -112,27 +164,84 @@ fun AuthScreen(
                 .widthIn(max = 520.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 24.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Top Brand Header
             AnimatedVisibility(
-                visible = showHero,
-                enter = fadeIn(tween(380)) + slideInVertically(tween(380)) { -it / 6 },
+                visible = visible,
+                enter = fadeIn(tween(380)) + slideInVertically(tween(380)) { -it / 5 },
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(
-                        shape = RoundedCornerShape(26.dp),
-                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.28f)),
-                        shadowElevation = 10.dp,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.7f)),
+                            shadowElevation = 6.dp,
+                        ) {
+                            AlQimmaDrawableImage(
+                                resId = R.drawable.ic_alqimma_logo,
+                                contentDescription = "شعار القمة",
+                                modifier = Modifier.size(44.dp).padding(2.dp),
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "منصة القمّة",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = "رفيقك للتفوق في الثانوية المصرية",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QimmaGold,
+                            )
+                        }
+                    }
+
+                    AlQimmaBadge(
+                        text = "نسخة 2026",
+                        containerColor = QimmaPrimary.copy(alpha = 0.16f),
+                        contentColor = QimmaElectric,
+                        icon = Icons.Rounded.VerifiedUser,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // Swipeable Hero Showcase Carousel
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+                pageSpacing = 14.dp,
+            ) { page ->
+                val slide = slides[page]
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    border = BorderStroke(1.dp, slide.accent.copy(alpha = 0.42f)),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(16f / 9.2f),
+                                .aspectRatio(16f / 9.8f),
                         ) {
                             AlQimmaDrawableImage(
-                                resId = R.drawable.img_auth_banner_1798324065917,
-                                contentDescription = "منصة القمة التعليمية",
+                                resId = slide.bannerRes,
+                                contentDescription = slide.title,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             Box(
@@ -142,93 +251,129 @@ fun AuthScreen(
                                         Brush.verticalGradient(
                                             listOf(
                                                 Color.Transparent,
-                                                NavyDeep.copy(alpha = 0.45f),
-                                                NavyDeep.copy(alpha = 0.92f),
+                                                NavyDeep.copy(alpha = 0.42f),
+                                                NavyDeep.copy(alpha = 0.94f),
                                             )
                                         )
-                                    )
+                                    ),
                             )
                             Row(
                                 modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    .align(Alignment.TopStart)
+                                    .padding(14.dp),
                             ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = Color.White,
-                                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.65f)),
-                                    ) {
-                                        AlQimmaDrawableImage(
-                                            resId = R.drawable.ic_alqimma_logo,
-                                            contentDescription = "شعار القمة",
-                                            modifier = Modifier.size(52.dp).padding(2.dp),
-                                        )
-                                    }
-                                Column {
-                                    Text(
-                                        text = "منصة القمّة",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                    )
-                                    Text(
-                                        text = "بوابتك الذكية للتفوق في الثانوية المصرية",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = QimmaGold,
-                                    )
-                                }
+                                AlQimmaBadge(
+                                    text = slide.badge,
+                                    containerColor = NavyDeep.copy(alpha = 0.78f),
+                                    contentColor = slide.accent,
+                                    icon = slide.icon,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                            ) {
+                                Text(
+                                    text = slide.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                )
                             }
                         }
+
+                        Text(
+                            text = slide.subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        )
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
 
-                    AlQimmaBadge(
-                        text = "الثانوية العامة • البكالوريا المصرية",
-                        containerColor = QimmaPrimary.copy(alpha = 0.2f),
-                        contentColor = QimmaElectric,
-                        icon = Icons.Rounded.VerifiedUser,
+            // Animated Carousel Dots
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                slides.indices.forEach { idx ->
+                    val selected = idx == pagerState.currentPage
+                    val dotWidth by animateDpAsState(if (selected) 26.dp else 8.dp, label = "dot_w")
+                    val dotColor by animateColorAsState(
+                        if (selected) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        label = "dot_c",
                     )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = "ذاكر بذكاء، نافس أبطال دفعتك، واستعن بالمعلم الذكي نِبراس في كل خطوة",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center,
+                    Box(
+                        modifier = Modifier
+                            .width(dotWidth)
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
 
-            AnimatedVisibility(
-                visible = showFeatures,
-                enter = fadeIn(tween(380)) + slideInVertically(tween(380)) { it / 6 },
+            // Highlight Strip (compact 3 trust chips)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FeatureGrid()
+                TrustMiniPill(
+                    icon = Icons.Rounded.PlayCircle,
+                    label = "مشغّل مدمج",
+                    accent = QimmaElectric,
+                    modifier = Modifier.weight(1f),
+                )
+                TrustMiniPill(
+                    icon = Icons.Rounded.PictureAsPdf,
+                    label = "PDF أوفلاين",
+                    accent = QimmaGold,
+                    modifier = Modifier.weight(1f),
+                )
+                TrustMiniPill(
+                    icon = Icons.Rounded.Groups,
+                    label = "تخصيص الصف",
+                    accent = AccentCyan,
+                    modifier = Modifier.weight(1f),
+                )
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(Modifier.height(22.dp))
 
-            AnimatedVisibility(
-                visible = showCta,
-                enter = fadeIn(tween(360)) + slideInVertically(tween(360)) { it / 5 },
+            // Sleek Bottom Auth Action Card
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                tonalElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "ابدأ رحلتك نحو القمة الآن",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+
                     if (errorMessage != null) {
                         var copiedErr by remember(errorMessage) { mutableStateOf(false) }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -240,10 +385,10 @@ fun AuthScreen(
                                     color = MaterialTheme.colorScheme.error,
                                     textAlign = TextAlign.Center,
                                 )
-                                androidx.compose.material3.TextButton(
+                                TextButton(
                                     onClick = {
-                                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("AlQimmaAuthError", errorMessage))
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("AlQimmaAuthError", errorMessage))
                                         copiedErr = true
                                     },
                                     modifier = Modifier.heightIn(min = 48.dp),
@@ -259,6 +404,7 @@ fun AuthScreen(
                         }
                     }
 
+                    // Primary Google Sign-In
                     Surface(
                         onClick = {
                             if (!isLoading) {
@@ -284,7 +430,7 @@ fun AuthScreen(
                         },
                         enabled = !isLoading,
                         shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, QimmaElectric.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, QimmaElectric.copy(alpha = 0.5f)),
                         color = Color.Transparent,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -306,7 +452,7 @@ fun AuthScreen(
                                     strokeWidth = 2.5.dp,
                                     modifier = Modifier.size(22.dp),
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Text(
                                     text = "جاري تسجيل الدخول...",
                                     style = MaterialTheme.typography.labelLarge,
@@ -319,9 +465,9 @@ fun AuthScreen(
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp),
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Text(
-                                    text = "الدخول الآمن بحساب Google",
+                                    text = "الدخول السريع بحساب Google",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
@@ -330,145 +476,110 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { showGuestDialog = true },
-                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.65f)),
+                    // Secondary Persistent Email + Password
+                    OutlinedButton(
+                        onClick = { showLocalAuthDialog = true },
+                        border = BorderStroke(1.2.dp, QimmaGold.copy(alpha = 0.8f)),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
                             .testTag("guest_entry_button"),
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MailOutline,
+                            contentDescription = null,
+                            tint = QimmaGold,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "الدخول المباشر بالاسم والصف (بدون حساب)",
+                            text = "دخول أو حساب جديد بالبريد وكلمة السر",
                             style = MaterialTheme.typography.labelLarge,
                             color = QimmaGold,
                             fontWeight = FontWeight.Bold,
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
                     Text(
-                        text = "سجّل بـ Google لحفظ تقدمك سحابياً ومنافسة الطلاب، أو ادخل مباشرة بالاسم والصف",
+                        text = "بياناتك ونقاطك ومشاهداتك محفوظة بالكامل حتى بعد تسجيل الخروج • حساب Google للمزامنة ولوحة المالك.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-
-                    androidx.compose.material3.TextButton(
-                        onClick = {
-                            openTelegramSupport(
-                                context,
-                                "السلام عليكم، أحتاج مساعدة في تسجيل الدخول أو الاشتراك في منصة القمة.",
-                            )
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            text = "مشكلة في الدخول؟ تواصل عبر تليجرام الدعم",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = QimmaElectric,
-                        )
-                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(6.dp))
+
+            TextButton(
+                onClick = {
+                    openTelegramSupport(
+                        context,
+                        "السلام عليكم، أحتاج مساعدة في تسجيل الدخول أو الاشتراك في منصة القمة.",
+                    )
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.HeadsetMic,
+                    contentDescription = null,
+                    tint = QimmaElectric,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "تواصل مع فريق دعم القمة عبر تليجرام",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = QimmaElectric,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 
-    if (showGuestDialog) {
-        GuestEntryDialog(
-            onEnter = { guest ->
-                showGuestDialog = false
-                onEnterGuest(guest)
+    if (showLocalAuthDialog) {
+        LocalAuthDialog(
+            onAuthenticated = { account ->
+                showLocalAuthDialog = false
+                onEnterGuest(account)
             },
-            onDismiss = { showGuestDialog = false },
+            onDismiss = { showLocalAuthDialog = false },
         )
     }
 }
 
 @Composable
-private fun FeatureGrid() {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            AuthFeatureTile(
-                title = "دروس وامتحانات",
-                subtitle = "تصحيح فوري وتفسير",
-                icon = Icons.Rounded.Quiz,
-                accent = QimmaElectric,
-                modifier = Modifier.weight(1f),
-            )
-            AuthFeatureTile(
-                title = "نِبراس الذكي",
-                subtitle = "حل بالصورة وبطاقات",
-                icon = Icons.Rounded.AutoAwesome,
-                accent = QimmaGold,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            AuthFeatureTile(
-                title = "مسابقات حية",
-                subtitle = "سرعة + دقة + تتويج",
-                icon = Icons.Rounded.EmojiEvents,
-                accent = AccentEmerald,
-                modifier = Modifier.weight(1f),
-            )
-            AuthFeatureTile(
-                title = "مجتمعات وقنوات",
-                subtitle = "تفاعل ومراجعات يومية",
-                icon = Icons.Rounded.Groups,
-                accent = AccentCyan,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AuthFeatureTile(
-    title: String,
-    subtitle: String,
+private fun TrustMiniPill(
     icon: ImageVector,
+    label: String,
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(14.dp),
+        color = accent.copy(alpha = 0.1f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
             )
+            Spacer(Modifier.width(5.dp))
             Text(
-                text = subtitle,
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
     }

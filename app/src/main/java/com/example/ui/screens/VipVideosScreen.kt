@@ -88,6 +88,7 @@ import com.example.data.EducationSystem
 import com.example.data.Lesson
 import com.example.data.LocalSocialStore
 import com.example.data.UserProfile
+import com.example.data.WatchAndDownloadStore
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaDrawableImage
@@ -97,6 +98,7 @@ import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.CommentsBottomSheet
+import com.example.ui.components.YouTubeThumbnailImage
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentCoral
 import com.example.ui.theme.AccentCyan
@@ -112,7 +114,7 @@ import com.example.ui.theme.StatusSuccessDark
 
 private const val CURRENT_BATCH_YEAR = "2027"
 
-internal fun subjectBannerRes(subject: String): Int = when {
+fun subjectBannerRes(subject: String): Int = when {
     subject.contains("عرب") -> R.drawable.img_subj_arabic_1798360641396
     subject.contains("إنجليز") || subject.contains("انجليز") -> R.drawable.img_subj_english_1798360642033
     subject.contains("فيزياء") -> R.drawable.img_subj_physics_1798360641662
@@ -200,7 +202,10 @@ fun VideosHubContent(
     val context = LocalContext.current
     val hasPro = (profile?.hasProAccess == true) && !forceFreePreview
     var bookmarkedIds by remember { mutableStateOf(readStringSet(context, KEY_BOOKMARKS)) }
-    var watchedIds by remember { mutableStateOf(readStringSet(context, KEY_WATCHED)) }
+    val accountKey = profile?.userId?.ifBlank { authorUsername } ?: authorUsername
+    var watchedIds by remember(accountKey) {
+        mutableStateOf(readStringSet(context, KEY_WATCHED) + WatchAndDownloadStore.getWatchedLessonIds(context, accountKey))
+    }
     var commentLesson by remember { mutableStateOf<Lesson?>(null) }
     val commentCounts = remember { mutableStateMapOf<String, Int>() }
 
@@ -213,6 +218,7 @@ fun VideosHubContent(
         val updated = watchedIds + lesson.id
         watchedIds = updated
         writeStringSet(context, KEY_WATCHED, updated)
+        WatchAndDownloadStore.markLessonCompleted(context, lesson.id, accountKey)
         onMarkLessonDone(lesson)
     }
 
@@ -1487,7 +1493,6 @@ private fun FreeYouTubeVideosScreen(
                 Surface(
                     onClick = {
                         if (locked) onOpenRedeemCode()
-                        else if (lesson.videoUrl.isNotBlank()) onPlayVideoUrl(lesson.videoUrl)
                         else onSelectLesson(lesson)
                     },
                     shape = RoundedCornerShape(18.dp),
@@ -1499,15 +1504,16 @@ private fun FreeYouTubeVideosScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
-                        // YouTube-style thumbnail banner
+                        // YouTube-style thumbnail banner (live YouTube thumbnail + subject fallback)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 7.5f)
                                 .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
                         ) {
-                            AlQimmaDrawableImage(
-                                resId = subjectBannerRes(lesson.subject),
+                            YouTubeThumbnailImage(
+                                videoUrl = lesson.videoUrl,
+                                subject = lesson.subject,
                                 contentDescription = lesson.title,
                                 modifier = Modifier.fillMaxSize(),
                             )

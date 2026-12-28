@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
@@ -85,6 +86,7 @@ fun CommunitiesScreen(
     onOpenRedeemCode: () -> Unit,
     isGuestMode: Boolean = false,
     onRequireSignIn: (() -> Unit)? = null,
+    onOpenCompetitions: (() -> Unit)? = null,
 ) {
     if (activeCommunity != null) {
         CommunityChatScreen(
@@ -124,6 +126,39 @@ fun CommunitiesScreen(
                 onQueryChange = { searchQuery = it },
                 placeholder = "ابحث عن مجموعة أو قناة مادة...",
             )
+        }
+
+        if (onOpenCompetitions != null) {
+            Surface(
+                onClick = onOpenCompetitions,
+                shape = RoundedCornerShape(16.dp),
+                color = QimmaGold.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.42f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("communities_competitions_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(QimmaGold.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(20.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("المسابقات والتحديات الحية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = QimmaGold)
+                        Text("نافس أبطال دفعتك وارفع ترتيبك في القمة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
 
         when (communitiesState) {
@@ -248,7 +283,7 @@ fun CommunitiesScreen(
 }
 
 @Composable
-private fun TelegramVerifiedCircle(size: androidx.compose.ui.unit.Dp = 18.dp) {
+fun TelegramVerifiedCircle(size: androidx.compose.ui.unit.Dp = 18.dp) {
     Box(
         modifier = Modifier
             .size(size)

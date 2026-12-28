@@ -24,11 +24,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -41,12 +45,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -303,12 +312,17 @@ fun SubscriptionPlansSheet(
                 val isCurrent = offer.tier == currentPlan
                 Surface(
                     onClick = { selectedTier = offer.tier },
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isSelected) QimmaPrimary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    color = when {
+                        isSelected -> QimmaPrimary.copy(alpha = 0.16f)
+                        offer.highlighted -> QimmaGold.copy(alpha = 0.08f)
+                        else -> MaterialTheme.colorScheme.surfaceContainer
+                    },
                     border = BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
+                        width = if (isSelected || offer.highlighted) 2.dp else 1.dp,
                         color = when {
                             isSelected -> QimmaGold
+                            offer.highlighted -> QimmaGold.copy(alpha = 0.65f)
                             isCurrent -> QimmaPrimary
                             else -> MaterialTheme.colorScheme.outlineVariant
                         },
@@ -682,17 +696,48 @@ fun GuestEntryDialog(
     onEnter: (GuestProfile) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    LocalAuthDialog(
+        onAuthenticated = onEnter,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+fun LocalAuthDialog(
+    onAuthenticated: (GuestProfile) -> Unit,
+    onDismiss: () -> Unit,
+    initialTab: Int = 1,
+) {
     val context = LocalContext.current
+    val hasSavedAccounts = remember { LocalSocialStore.listSavedAccountsCount(context) > 0 }
+    var activeTab by remember { mutableIntStateOf(if (hasSavedAccounts) 0 else initialTab) }
+
+    // Login state
+    var loginIdentifier by remember { mutableStateOf("") }
+    var loginPassword by remember { mutableStateOf("") }
+    var showLoginPassword by remember { mutableStateOf(false) }
+
+    // Register state
     var name by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var regPassword by remember { mutableStateOf("") }
+    var showRegPassword by remember { mutableStateOf(false) }
     var system by remember { mutableStateOf(EducationSystem.THANAWEya) }
     var grade by remember { mutableStateOf(Grade.THIRD) }
     var track by remember { mutableStateOf(Track.SCIENCE) }
     var bacTrack by remember { mutableStateOf(BaccalaureateTrack.MEDICINE_LIFE) }
+    var bacElective by remember { mutableStateOf(BaccalaureateTrack.MEDICINE_LIFE.electiveChoices.first()) }
     var usernameError by remember { mutableStateOf<String?>(null) }
+    var authError by remember { mutableStateOf<String?>(null) }
 
     val cleanHandle = LocalSocialStore.sanitizeUsername(username)
-    val canSubmit = name.trim().length >= 2 && cleanHandle.length >= 3 && usernameError == null
+    val canRegister = name.trim().length >= 2 &&
+        cleanHandle.length >= 3 &&
+        usernameError == null &&
+        LocalSocialStore.isValidEmail(email) &&
+        regPassword.length >= 6
+    val canLogin = loginIdentifier.trim().isNotEmpty() && loginPassword.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -701,8 +746,11 @@ fun GuestEntryDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.School, contentDescription = null, tint = QimmaElectric)
-                Text("إنشاء ملفك الدراسي")
+                Icon(Icons.Rounded.School, contentDescription = null, tint = QimmaGold)
+                Text(
+                    text = if (activeTab == 0) "تسجيل الدخول" else "إنشاء حساب طالب جديد",
+                    fontWeight = FontWeight.ExtraBold,
+                )
             }
         },
         text = {
@@ -710,77 +758,185 @@ fun GuestEntryDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "اختر صفك ومسارك بدقة لتظهر لك فقط دروس وملفات وامتحانات سنتك الدراسية — وكل بياناتك ومهامك تُحفظ تلقائياً على جهازك.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("الاسم الكامل") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("guest_name_input"),
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { raw ->
-                        val cleaned = LocalSocialStore.sanitizeUsername(raw)
-                        username = cleaned
-                        usernameError = when {
-                            cleaned.isBlank() -> null
-                            cleaned.length < 3 -> "اسم المستخدم يجب أن يكون 3 أحرف على الأقل"
-                            !LocalSocialStore.isUsernameAvailable(context, cleaned, "guest_local", false) ->
-                                "هذا اليوزر محجوز لطالب آخر أو للمالك — اختر اسماً مختلفاً"
-                            else -> null
-                        }
-                    },
-                    isError = usernameError != null,
-                    supportingText = usernameError?.let { msg -> { Text(msg) } },
-                    label = { Text("اسم المستخدم الفريد (@username)") },
-                    placeholder = { Text("مثال: ahmed_2027") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("guest_username_input"),
-                )
-                AcademicSelectorsBlock(
-                    system = system,
-                    grade = grade,
-                    track = track,
-                    bacTrack = bacTrack,
-                    onSystemChange = { system = it },
-                    onGradeChange = { grade = it },
-                    onTrackChange = { track = it },
-                    onBacTrackChange = { bacTrack = it },
-                )
+                PrimaryTabRow(
+                    selectedTabIndex = activeTab,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)),
+                ) {
+                    Tab(
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0; authError = null },
+                        text = { Text("دخول", fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Normal) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("local_auth_tab_login"),
+                    )
+                    Tab(
+                        selected = activeTab == 1,
+                        onClick = { activeTab = 1; authError = null },
+                        text = { Text("حساب جديد", fontWeight = if (activeTab == 1) FontWeight.Bold else FontWeight.Normal) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("local_auth_tab_register"),
+                    )
+                }
+
+                authError?.let { msg ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+
+                if (activeTab == 0) {
+                    Text(
+                        text = "ادخل بالبريد الإلكتروني أو اسم المستخدم وكلمة السر. كل درجاتك ومهامك محفوظة حتى لو سجلت خروجاً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = loginIdentifier,
+                        onValueChange = { loginIdentifier = it; authError = null },
+                        label = { Text("البريد الإلكتروني أو @username") },
+                        leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("local_login_identifier"),
+                    )
+                    OutlinedTextField(
+                        value = loginPassword,
+                        onValueChange = { loginPassword = it; authError = null },
+                        label = { Text("كلمة السر") },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { showLoginPassword = !showLoginPassword }) {
+                                Icon(
+                                    imageVector = if (showLoginPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showLoginPassword) "إخفاء كلمة السر" else "إظهار كلمة السر",
+                                )
+                            }
+                        },
+                        visualTransformation = if (showLoginPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("local_login_password"),
+                    )
+                } else {
+                    Text(
+                        text = "لا نطلب تأكيد بريد إلكتروني. بياناتك تُحفظ بأمان ومشفرة بكلمة سرك ولا تُمسح عند تسجيل الخروج.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it; authError = null },
+                        label = { Text("الاسم الكامل") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("guest_name_input"),
+                    )
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { raw ->
+                            val cleaned = LocalSocialStore.sanitizeUsername(raw)
+                            username = cleaned
+                            authError = null
+                            usernameError = when {
+                                cleaned.isBlank() -> null
+                                cleaned.length < 3 -> "3 أحرف إنجليزية على الأقل"
+                                !LocalSocialStore.isUsernameAvailable(context, cleaned, "pending_new", false) ->
+                                    "هذا اليوزر محجوز لطالب آخر أو للمالك"
+                                else -> null
+                            }
+                        },
+                        isError = usernameError != null,
+                        supportingText = usernameError?.let { msg -> { Text(msg) } },
+                        label = { Text("اسم المستخدم الفريد (@username)") },
+                        placeholder = { Text("مثال: ahmed_2027") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("guest_username_input"),
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it; authError = null },
+                        label = { Text("البريد الإلكتروني") },
+                        placeholder = { Text("example@mail.com") },
+                        leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("local_register_email"),
+                    )
+                    OutlinedTextField(
+                        value = regPassword,
+                        onValueChange = { regPassword = it; authError = null },
+                        label = { Text("كلمة السر (6 أحرف أو أرقام على الأقل)") },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { showRegPassword = !showRegPassword }) {
+                                Icon(
+                                    imageVector = if (showRegPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showRegPassword) "إخفاء كلمة السر" else "إظهار كلمة السر",
+                                )
+                            }
+                        },
+                        visualTransformation = if (showRegPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("local_register_password"),
+                    )
+                    AcademicSelectorsBlock(
+                        system = system,
+                        grade = grade,
+                        track = track,
+                        bacTrack = bacTrack,
+                        bacElective = bacElective,
+                        onSystemChange = { system = it },
+                        onGradeChange = { grade = it },
+                        onTrackChange = { track = it },
+                        onBacTrackChange = { newTrack ->
+                            bacTrack = newTrack
+                            bacElective = newTrack.electiveChoices.firstOrNull().orEmpty()
+                        },
+                        onBacElectiveChange = { bacElective = it },
+                    )
+                }
             }
         },
         confirmButton = {
-            AlQimmaGradientButton(
-                text = "ابدأ المذاكرة الآن",
-                enabled = canSubmit,
-                onClick = {
-                    val finalHandle = cleanHandle
-                    if (!LocalSocialStore.isUsernameAvailable(context, finalHandle, "guest_local", false)) {
-                        usernameError = "هذا اليوزر مستخدم بالفعل — اختر اسماً آخر"
-                        return@AlQimmaGradientButton
-                    }
-                    onEnter(
-                        GuestProfile(
-                            displayName = name.trim(),
-                            username = finalHandle,
+            if (activeTab == 0) {
+                AlQimmaGradientButton(
+                    text = "تسجيل الدخول",
+                    enabled = canLogin,
+                    onClick = {
+                        LocalSocialStore.loginLocalAccount(context, loginIdentifier, loginPassword)
+                            .onSuccess(onAuthenticated)
+                            .onFailure { authError = it.message }
+                    },
+                    modifier = Modifier.testTag("local_login_confirm_button"),
+                )
+            } else {
+                AlQimmaGradientButton(
+                    text = "إنشاء الحساب وابدأ",
+                    enabled = canRegister,
+                    onClick = {
+                        LocalSocialStore.registerLocalAccount(
+                            context = context,
+                            displayName = name,
+                            username = cleanHandle,
+                            email = email,
+                            password = regPassword,
                             system = system,
                             grade = grade,
                             track = track,
-                            baccalaureateTrack = bacTrack,
+                            bacTrack = bacTrack,
+                            bacElective = bacElective,
                         )
-                    )
-                },
-                modifier = Modifier.testTag("guest_enter_confirm_button"),
-            )
+                            .onSuccess(onAuthenticated)
+                            .onFailure { authError = it.message }
+                    },
+                    modifier = Modifier.testTag("guest_enter_confirm_button"),
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("إلغاء") }
@@ -901,10 +1057,12 @@ private fun AcademicSelectorsBlock(
     grade: Grade,
     track: Track,
     bacTrack: BaccalaureateTrack,
+    bacElective: String = bacTrack.electiveChoices.firstOrNull().orEmpty(),
     onSystemChange: (EducationSystem) -> Unit,
     onGradeChange: (Grade) -> Unit,
     onTrackChange: (Track) -> Unit,
     onBacTrackChange: (BaccalaureateTrack) -> Unit,
+    onBacElectiveChange: (String) -> Unit = {},
 ) {
     Text("النظام الدراسي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -949,7 +1107,7 @@ private fun AcademicSelectorsBlock(
                 }
             }
         } else {
-            Text("مسار البكالوريا المصرية (المواد التخصصية)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text("مسار البكالوريا المصرية (الرسمي)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(BaccalaureateTrack.entries) { bt ->
                     FilterChip(
@@ -960,20 +1118,57 @@ private fun AcademicSelectorsBlock(
                     )
                 }
             }
+            if (grade == Grade.SECOND) {
+                Text("المادة التخصصية الاختيارية (ثانية بكالوريا)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(bacTrack.electiveChoices) { choice ->
+                        FilterChip(
+                            selected = bacElective == choice,
+                            onClick = { onBacElectiveChange(choice) },
+                            label = { Text(choice) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+            }
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = QimmaPrimary.copy(alpha = 0.12f),
                 border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = if (grade == Grade.SECOND) "مواد المسار: ${bacTrack.grade2Choices}"
-                    else "مواد التخصص: ${bacTrack.grade3Subjects}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                Column(
                     modifier = Modifier.padding(10.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = if (grade == Grade.SECOND) "مواد المسار: ${bacTrack.grade2Choices}"
+                        else "مواد التخصص: ${bacTrack.grade3Subjects}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = bacTrack.examRuleNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+        }
+    } else if (system == EducationSystem.BACCALAUREATE) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = QimmaPrimary.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "السنة التأسيسية (داخل المجموع): عربي • إنجليزي • تاريخ • رياضيات • علوم متكاملة • فلسفة • تربية دينية (+ البرمجة واللغة الثانية خارج المجموع).",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(10.dp),
+            )
         }
     }
 }

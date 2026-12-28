@@ -1,12 +1,7 @@
 package com.example.ui.screens
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.view.WindowManager
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -40,14 +35,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
@@ -64,7 +63,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,8 +80,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.BaccalaureateTrack
@@ -92,8 +90,10 @@ import com.example.data.EducationSystem
 import com.example.data.Grade
 import com.example.data.LibraryItem
 import com.example.data.LocalSocialStore
+import com.example.data.MediaUrlHelper
 import com.example.data.StudyShort
 import com.example.data.UserProfile
+import com.example.data.WatchAndDownloadStore
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaEmptyState
@@ -102,9 +102,10 @@ import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.CommentsBottomSheet
+import com.example.ui.components.InAppPdfViewerScreen
+import com.example.ui.components.InAppYouTubeWebView
+import com.example.ui.components.YouTubeThumbnailImage
 import com.example.ui.components.accentTextColor
-import com.example.ui.theme.DarkPrimaryContainer
-import com.example.ui.theme.Navy
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
@@ -130,12 +131,33 @@ fun StudyToolsScreen(
     system: EducationSystem = EducationSystem.THANAWEya,
     bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onOpenPlans: () -> Unit = onOpenRedeemCode,
+    accountKey: String = profile?.userId?.ifBlank { authorUsername } ?: authorUsername,
+    onShortWatchedReward: (StudyShort) -> Unit = {},
+    onNotify: (String) -> Unit = {},
 ) {
-    BackHandler(onBack = onBack)
-    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var activeNote by remember { mutableStateOf<LibraryItem?>(null) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
+    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     val hasPro = profile?.hasProAccess == true
+
+    // Full-screen in-app PDF & Digital Booklet Viewer replaces the old external browser jump!
+    activeNote?.let { note ->
+        InAppPdfViewerScreen(
+            item = note,
+            onBack = { activeNote = null },
+            onNotify = onNotify,
+            onOpenCompanionVideo = { url -> videoPlayerUrl = url },
+        )
+        videoPlayerUrl?.let { url ->
+            EmbeddedVideoSheet(
+                rawUrl = url,
+                onDismiss = { videoPlayerUrl = null },
+            )
+        }
+        return
+    }
+
+    BackHandler(onBack = onBack)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
@@ -156,11 +178,17 @@ fun StudyToolsScreen(
             selectedTabIndex = selectedTab,
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
-            listOf("المكتبة PDF", "مقاطع Shorts", "مؤقت التركيز").forEachIndexed { idx, label ->
+            listOf("مكتبة PDF", "شورتس", "مؤقت التركيز").forEachIndexed { idx, label ->
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(label, maxLines = 1, fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Normal) },
+                    text = {
+                        Text(
+                            label,
+                            maxLines = 1,
+                            fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -176,74 +204,20 @@ fun StudyToolsScreen(
                 } else "صفي فقط",
                 onOpenNote = { activeNote = it },
                 onOpenRedeemCode = onOpenPlans,
+                onNotify = onNotify,
             )
-            1 -> ShortsTab(
+            1 -> ShortsFeedContent(
                 shortsState = shortsState,
                 userGrade = profile?.gradeEnum,
+                accountKey = accountKey,
                 onLike = onLikeShort,
-                onWatchUrl = { videoPlayerUrl = it },
                 authorName = authorName,
                 authorUsername = authorUsername,
                 authorVerified = authorVerified,
+                onShortWatchedReward = onShortWatchedReward,
+                onNotify = onNotify,
             )
             2 -> PomodoroTimerTab()
-        }
-    }
-
-    // Protected PDF Note viewer with FLAG_SECURE screenshot protection
-    activeNote?.let { note ->
-        val context = LocalContext.current
-        DisposableEffect(Unit) {
-            val window = (context as? Activity)?.window
-            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            onDispose {
-                window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-        }
-        ModalBottomSheet(
-            onDismissRequest = { activeNote = null },
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AlQimmaBadge(text = note.subject)
-                    AlQimmaBadge(
-                        text = "حماية الشاشة مفعّلة",
-                        containerColor = StatusSuccessDark.copy(0.18f),
-                        contentColor = StatusSuccessDark,
-                        icon = Icons.Rounded.Security,
-                    )
-                }
-                Text(note.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    "${note.teacherName} • ${note.pagesCount} صفحة • ${note.gradeScopeEnum.labelAr}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                AlQimmaCard {
-                    Text("محتوى المذكرة والملخص", style = MaterialTheme.typography.titleSmall, color = accentTextColor())
-                    Spacer(Modifier.height(6.dp))
-                    Text(note.description, style = MaterialTheme.typography.bodyMedium)
-                }
-                if (note.pdfUrl.isNotBlank()) {
-                    AlQimmaGradientButton(
-                        text = "فتح ملف الـ PDF",
-                        icon = Icons.Rounded.PictureAsPdf,
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(note.pdfUrl)))
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-            }
         }
     }
 
@@ -263,10 +237,15 @@ private fun LibraryTab(
     gradeLabel: String,
     onOpenNote: (LibraryItem) -> Unit,
     onOpenRedeemCode: () -> Unit,
+    onNotify: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     var selectedSubject by remember { mutableStateOf("الكل") }
     var searchQuery by remember { mutableStateOf("") }
     var filterMyGrade by remember { mutableStateOf(true) }
+    var showOfflineOnly by remember { mutableStateOf(false) }
+    val savedFlags = remember { mutableStateMapOf<String, Boolean>() }
+
     when (libraryState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المذكرات...")
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(libraryState.message) }
@@ -276,9 +255,11 @@ private fun LibraryTab(
             } else libraryState.data
             val subjects = remember(gradeScoped) { listOf("الكل") + gradeScoped.map { it.subject }.distinct().sorted() }
             val q = searchQuery.trim()
-            val filtered = gradeScoped.filter {
-                (selectedSubject == "الكل" || it.subject == selectedSubject) &&
-                    (q.isEmpty() || it.title.contains(q, true) || it.subject.contains(q, true) || it.teacherName.contains(q, true))
+            val filtered = gradeScoped.filter { item ->
+                val isSaved = savedFlags[item.id] ?: WatchAndDownloadStore.isLibrarySavedOffline(context, item.id)
+                (selectedSubject == "الكل" || item.subject == selectedSubject) &&
+                    (!showOfflineOnly || isSaved) &&
+                    (q.isEmpty() || item.title.contains(q, true) || item.subject.contains(q, true) || item.teacherName.contains(q, true))
             }
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
@@ -305,6 +286,14 @@ private fun LibraryTab(
                             )
                         }
                     }
+                    item {
+                        FilterChip(
+                            selected = showOfflineOnly,
+                            onClick = { showOfflineOnly = !showOfflineOnly },
+                            label = { Text(if (showOfflineOnly) "المحفوظة ✓" else "المحفوظة") },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
                     items(subjects) { s ->
                         FilterChip(
                             selected = selectedSubject == s,
@@ -317,8 +306,12 @@ private fun LibraryTab(
                 if (filtered.isEmpty()) {
                     Box(Modifier.padding(16.dp)) {
                         AlQimmaEmptyState(
-                            title = "لا توجد مذكرات متاحة لصفك",
-                            message = "ستظهر هنا مذكرات PDF والملخصات فور إضافتها أو اضغط «كل الصفوف».",
+                            title = if (showOfflineOnly) "لا توجد مذكرات محفوظة بعد" else "لا توجد مذكرات متاحة لصفك",
+                            message = if (showOfflineOnly) {
+                                "اضغط أيقونة التنزيل بجانب أي مذكرة لقراءتها في أي وقت."
+                            } else {
+                                "ستظهر هنا مذكرات PDF والملخصات فور إضافتها أو اضغط «كل الصفوف»."
+                            },
                             icon = Icons.Rounded.PictureAsPdf,
                         )
                     }
@@ -329,6 +322,8 @@ private fun LibraryTab(
                     ) {
                         items(filtered, key = { it.id }) { item ->
                             val locked = item.accessEnum == AccessLevel.PRO && !hasPro
+                            val isSaved = savedFlags[item.id]
+                                ?: remember(item.id) { WatchAndDownloadStore.isLibrarySavedOffline(context, item.id) }
                             AlQimmaCard(
                                 onClick = { if (locked) onOpenRedeemCode() else onOpenNote(item) },
                             ) {
@@ -338,7 +333,7 @@ private fun LibraryTab(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(48.dp)
+                                            .size(52.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(if (locked) QimmaGold.copy(0.2f) else QimmaPrimary.copy(0.18f)),
                                         contentAlignment = Alignment.Center,
@@ -357,14 +352,49 @@ private fun LibraryTab(
                                                 containerColor = if (locked) QimmaGold.copy(0.2f) else StatusSuccessDark.copy(0.18f),
                                                 contentColor = if (locked) QimmaGold else StatusSuccessDark,
                                             )
+                                            if (isSaved) {
+                                                AlQimmaBadge(
+                                                    text = "محفوظ ✓",
+                                                    containerColor = StatusSuccessDark.copy(0.16f),
+                                                    contentColor = StatusSuccessDark,
+                                                    icon = Icons.Rounded.BookmarkAdded,
+                                                )
+                                            }
                                         }
                                         Spacer(Modifier.height(6.dp))
-                                        Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         Text(
-                                            "${item.teacherName} • ${item.pagesCount} صفحة • حماية لقطات الشاشة",
+                                            item.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${item.teacherName} • ${item.pagesCount} صفحة • معاينة وتنزيل داخل التطبيق",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                    }
+                                    if (!locked) {
+                                        IconButton(
+                                            onClick = {
+                                                WatchAndDownloadStore.downloadLibraryItem(context, item)
+                                                    .onSuccess { msg ->
+                                                        savedFlags[item.id] = true
+                                                        onNotify(msg)
+                                                    }
+                                                    .onFailure {
+                                                        onNotify("تعذّر التنزيل حالياً")
+                                                    }
+                                            },
+                                            modifier = Modifier.testTag("library_download_${item.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isSaved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                                contentDescription = if (isSaved) "محفوظة" else "تنزيل المذكرة",
+                                                tint = if (isSaved) StatusSuccessDark else QimmaGold,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -376,21 +406,32 @@ private fun LibraryTab(
     }
 }
 
+/**
+ * Full-screen In-App Vertical Shorts Player (used BOTH in the main bottom-bar Shorts tab
+ * and inside StudyToolsScreen). Plays the currently settled Short directly INSIDE the app
+ * via secure embedded YouTube WebView, tracks watched Shorts (+10 XP), and supports likes & comments.
+ */
 @Composable
-private fun ShortsTab(
+fun ShortsFeedContent(
     shortsState: UiState<List<StudyShort>>,
     userGrade: Grade?,
+    accountKey: String,
     onLike: (String) -> Unit,
-    onWatchUrl: (String) -> Unit,
     authorName: String = "طالب القمة",
     authorUsername: String = "student",
     authorVerified: Boolean = false,
+    onShortWatchedReward: (StudyShort) -> Unit = {},
+    onNotify: (String) -> Unit = {},
+    bottomInsetPadding: Int = 0,
 ) {
     val context = LocalContext.current
     var activeCommentShort by remember { mutableStateOf<StudyShort?>(null) }
     val commentCounts = remember { mutableStateMapOf<String, Int>() }
+    val likedState = remember { mutableStateMapOf<String, Boolean>() }
+    val watchedState = remember { mutableStateMapOf<String, Boolean>() }
+
     when (shortsState) {
-        is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المقاطع السريعة...")
+        is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل مقاطع شورتس...")
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(shortsState.message) }
         is UiState.Success -> {
             val shorts = remember(shortsState.data, userGrade) {
@@ -403,169 +444,335 @@ private fun ShortsTab(
             if (shorts.isEmpty()) {
                 Box(Modifier.padding(16.dp)) {
                     AlQimmaEmptyState(
-                        title = "لا توجد مقاطع Shorts بعد",
-                        message = "سيتم نشر أفكار الامتحان في 60 ثانية هنا باستمرار.",
+                        title = "لا توجد مقاطع شورتس بعد",
+                        message = "سيتم نشر أفكار الامتحان السريعة هنا باستمرار.",
                         icon = Icons.Rounded.VideoLibrary,
                     )
                 }
                 return
             }
+
             val pagerState = rememberPagerState(pageCount = { shorts.size })
-            VerticalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                val short = shorts[page]
-                val gradient = listOf(
-                    listOf(QimmaPrimaryDeep, NavyDeep),
-                    listOf(Navy, NavyDeep),
-                    listOf(DarkPrimaryContainer, NavyDeep),
-                )[page % 3]
+            val currentShort = shorts[pagerState.settledPage]
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Brush.verticalGradient(gradient))
-                        .padding(22.dp),
-                ) {
-                    // Vertical dot indicator on end edge
-                    if (shorts.size > 1) {
-                        Column(
-                            modifier = Modifier.align(Alignment.CenterEnd),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            shorts.indices.take(8).forEach { i ->
-                                val active = i == page
-                                Box(
-                                    modifier = Modifier
-                                        .width(5.dp)
-                                        .height(if (active) 20.dp else 6.dp)
-                                        .clip(CircleShape)
-                                        .background(if (active) QimmaGold else Color.White.copy(0.32f)),
-                                )
-                            }
-                        }
+            // Auto-record a Short as watched after 4 seconds on the settled page
+            LaunchedEffect(currentShort.id, accountKey) {
+                delay(4000L)
+                val newlyWatched = WatchAndDownloadStore.markShortWatched(context, currentShort.id, accountKey)
+                watchedState[currentShort.id] = true
+                if (newlyWatched) {
+                    onShortWatchedReward(currentShort)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NavyDeep),
+            ) {
+                VerticalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    val short = shorts[page]
+                    val isSettled = page == pagerState.settledPage
+                    val hasEmbed = remember(short.youtubeUrl) {
+                        MediaUrlHelper.extractYouTubeVideoId(short.youtubeUrl) != null
                     }
+                    val isWatched = watchedState[short.id]
+                        ?: remember(short.id, accountKey) {
+                            WatchAndDownloadStore.getWatchedShortIds(context, accountKey).contains(short.id)
+                        }
+                    val isLiked = likedState[short.id]
+                        ?: remember(short.id, accountKey) {
+                            WatchAndDownloadStore.isShortLiked(context, short.id, accountKey)
+                        }
 
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(end = if (shorts.size > 1) 14.dp else 0.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                            .padding(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = 8.dp,
+                                bottom = (bottomInsetPadding + 12).dp,
+                            )
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(NavyDeep),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AlQimmaBadge(text = short.subject, containerColor = QimmaGold.copy(0.22f), contentColor = QimmaGold)
-                                AlQimmaBadge(text = "${short.durationSec} ثانية", containerColor = Color.White.copy(0.16f), contentColor = Color.White)
-                            }
-                            Text(
-                                "${page + 1} / ${shorts.size}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(0.76f),
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(QimmaGold.copy(0.24f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = short.teacherName.firstOrNull()?.toString() ?: "أ",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = QimmaGold,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                Text(
-                                    "شرح: ${short.teacherName}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = QimmaGold,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                            Text(
-                                short.title,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = Color.White.copy(0.09f),
-                                border = BorderStroke(1.dp, Color.White.copy(0.16f)),
-                            ) {
-                                Text(
-                                    short.keyTakeaway,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(16.dp),
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (short.youtubeUrl.isNotBlank()) {
-                                AlQimmaGradientButton(
-                                    text = "شاهد الفيديو الآن",
-                                    icon = Icons.Rounded.PlayArrow,
-                                    goldAccent = true,
-                                    onClick = { onWatchUrl(short.youtubeUrl) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            val targetId = "short_${short.id}"
-                            val count = commentCounts[targetId] ?: remember(targetId) { LocalSocialStore.commentCount(context, targetId) }
-                            Surface(
-                                onClick = { activeCommentShort = short },
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(0.14f),
-                                border = BorderStroke(1.dp, Color.White.copy(0.3f)),
+                        // Top 58% embedded LIVE video player right inside the card (only for settled page!)
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
                                 modifier = Modifier
-                                    .heightIn(min = 50.dp)
-                                    .testTag("short_comments_${short.id}"),
+                                    .fillMaxWidth()
+                                    .weight(0.58f)
+                                    .background(Color.Black),
                             ) {
+                                if (isSettled && hasEmbed) {
+                                    InAppYouTubeWebView(
+                                        rawUrl = short.youtubeUrl,
+                                        autoplay = false,
+                                        loop = true,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .testTag("short_player_${short.id}"),
+                                    )
+                                } else {
+                                    YouTubeThumbnailImage(
+                                        videoUrl = short.youtubeUrl,
+                                        subject = short.subject,
+                                        contentDescription = short.title,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(NavyDeep.copy(alpha = 0.45f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(CircleShape)
+                                                .background(QimmaPrimary.copy(alpha = 0.88f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = "تشغيل المقطع",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(34.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Top floating pills inside the video frame
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(NavyDeep.copy(alpha = 0.78f), Color.Transparent)
+                                            )
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "التعليقات", tint = Color.White)
-                                    Text("$count", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        AlQimmaBadge(
+                                            text = short.subject,
+                                            containerColor = QimmaGold.copy(0.28f),
+                                            contentColor = QimmaGold,
+                                        )
+                                        AlQimmaBadge(
+                                            text = "${short.durationSec} ث",
+                                            containerColor = NavyDeep.copy(0.75f),
+                                            contentColor = Color.White,
+                                        )
+                                        if (isWatched) {
+                                            AlQimmaBadge(
+                                                text = "تمت ✓",
+                                                containerColor = StatusSuccessDark.copy(0.28f),
+                                                contentColor = StatusSuccessDark,
+                                                icon = Icons.Rounded.CheckCircle,
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(100.dp),
+                                        color = NavyDeep.copy(alpha = 0.72f),
+                                    ) {
+                                        Text(
+                                            text = "${page + 1} / ${shorts.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
-                            Surface(
-                                onClick = { onLike(short.id) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = StatusDangerDark.copy(0.2f),
-                                border = BorderStroke(1.dp, StatusDangerDark.copy(0.45f)),
-                                modifier = Modifier.heightIn(min = 50.dp),
+
+                            // Bottom 42%: Clean info, key takeaway & vertical action controls
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(0.42f)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(QimmaPrimaryDeep.copy(alpha = 0.42f), NavyDeep)
+                                        )
+                                    )
+                                    .padding(16.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Icon(Icons.Rounded.Favorite, contentDescription = "إعجاب", tint = StatusDangerDark)
-                                    Text("${short.likesCount}", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(QimmaGold.copy(0.24f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = short.teacherName.firstOrNull()?.toString() ?: "أ",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = QimmaGold,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            Text(
+                                                text = short.teacherName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = QimmaGold,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "اسحب للأعلى للتالي ↑",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.58f),
+                                            )
+                                        }
+
+                                        Text(
+                                            text = short.title,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = Color.White.copy(0.08f),
+                                            border = BorderStroke(1.dp, Color.White.copy(0.14f)),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                text = short.keyTakeaway,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(12.dp),
+                                            )
+                                        }
+                                    }
+
+                                    // Action Row: Like, Comments, External fallback
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Surface(
+                                            onClick = {
+                                                val nowLiked = WatchAndDownloadStore.toggleShortLike(context, short.id, accountKey)
+                                                likedState[short.id] = nowLiked
+                                                if (nowLiked) onLike(short.id)
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isLiked) StatusDangerDark.copy(0.28f) else Color.White.copy(0.1f),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isLiked) StatusDangerDark.copy(0.6f) else Color.White.copy(0.22f),
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("short_like_${short.id}"),
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                    contentDescription = "إعجاب",
+                                                    tint = if (isLiked) StatusDangerDark else Color.White,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = "${short.likesCount + if (isLiked) 1 else 0}",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+
+                                        val targetId = "short_${short.id}"
+                                        val count = commentCounts[targetId]
+                                            ?: remember(targetId) { LocalSocialStore.commentCount(context, targetId) }
+                                        Surface(
+                                            onClick = { activeCommentShort = short },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = Color.White.copy(0.1f),
+                                            border = BorderStroke(1.dp, Color.White.copy(0.22f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("short_comments_${short.id}"),
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.ChatBubbleOutline,
+                                                    contentDescription = "التعليقات",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("$count", color = Color.White, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+
+                                        if (short.youtubeUrl.isNotBlank() && MediaUrlHelper.isSafeHttpsUrl(short.youtubeUrl)) {
+                                            Surface(
+                                                onClick = {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(short.youtubeUrl)))
+                                                    }.onFailure {
+                                                        onNotify("تعذّر فتح الرابط الخارجي")
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = Color.White.copy(0.1f),
+                                                border = BorderStroke(1.dp, Color.White.copy(0.22f)),
+                                                modifier = Modifier.heightIn(min = 48.dp),
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.AutoMirrored.Rounded.OpenInNew,
+                                                        contentDescription = "فتح في YouTube",
+                                                        tint = QimmaElectric,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -738,7 +945,6 @@ private fun PomodoroTimerTab() {
 @Composable
 fun EmbeddedVideoSheet(rawUrl: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val embedUrl = remember(rawUrl) { extractYouTubeEmbedUrl(rawUrl) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -749,46 +955,14 @@ fun EmbeddedVideoSheet(rawUrl: String, onDismiss: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("مشغّل الشرح المدمج", style = MaterialTheme.typography.titleLarge)
-            if (embedUrl != null) {
-                var webViewFailed by remember(embedUrl) { mutableStateOf(false) }
-                if (!webViewFailed) {
-                    AndroidView(
-                        factory = { ctx ->
-                            try {
-                                WebView(ctx).apply {
-                                    webViewClient = WebViewClient()
-                                    settings.javaScriptEnabled = true
-                                    settings.domStorageEnabled = true
-                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                    loadUrl(embedUrl)
-                                }
-                            } catch (_: Throwable) {
-                                webViewFailed = true
-                                android.view.View(ctx)
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(16.dp)),
-                    )
-                } else {
-                    AlQimmaCard {
-                        Text(
-                            "اضغط الزر بالأسفل لفتح الفيديو مباشرة في YouTube.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            } else {
-                AlQimmaCard {
-                    Text(
-                        "هذا الرابط يفتح قائمة فيديوهات أو بحث يوتيوب خارجي مباشرة.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
+            Text("مشغّل الشرح داخل التطبيق", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            InAppYouTubeWebView(
+                rawUrl = rawUrl,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
             Button(
                 onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))) }
@@ -804,14 +978,4 @@ fun EmbeddedVideoSheet(rawUrl: String, onDismiss: () -> Unit) {
             Spacer(Modifier.height(14.dp))
         }
     }
-}
-
-private fun extractYouTubeEmbedUrl(url: String): String? {
-    val watchMatch = Regex("[?&]v=([A-Za-z0-9_-]{11})").find(url)
-    val shortMatch = Regex("youtu\\.be/([A-Za-z0-9_-]{11})").find(url)
-    val shortsMatch = Regex("youtube\\.com/shorts/([A-Za-z0-9_-]{11})").find(url)
-    val id = watchMatch?.groupValues?.get(1)
-        ?: shortMatch?.groupValues?.get(1)
-        ?: shortsMatch?.groupValues?.get(1)
-    return id?.let { "https://www.youtube-nocookie.com/embed/$it?rel=0" }
 }

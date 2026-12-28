@@ -80,6 +80,7 @@ import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaQuestionJumpStrip
 import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.AlQimmaStatTile
+import com.example.ui.components.InAppVideoPlayerScreen
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
@@ -135,6 +136,27 @@ fun LearnScreen(
     }
 
     val lessons = (lessonsState as? UiState.Success)?.data.orEmpty()
+    val accountKey = profile?.userId?.ifBlank { authorUsername } ?: authorUsername
+
+    if (activeLesson != null) {
+        val queueLessons = remember(lessons, activeLesson.subject, activeLesson.grade) {
+            val sameSubject = lessons.filter { it.subject == activeLesson.subject && it.grade == activeLesson.grade }
+            if (sameSubject.size > 1) sameSubject else lessons.filter { it.grade == activeLesson.grade }
+        }
+        InAppVideoPlayerScreen(
+            lesson = activeLesson,
+            queueLessons = queueLessons,
+            accountKey = accountKey,
+            authorName = authorName,
+            authorUsername = authorUsername,
+            authorVerified = authorVerified,
+            onSelectNextLesson = { onSelectLesson(it) },
+            onMarkLessonDone = onMarkLessonDone,
+            onBack = { onSelectLesson(null) },
+        )
+        return
+    }
+
     val exams = (examsState as? UiState.Success)?.data.orEmpty()
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
     val subjects = remember(exams, filterMyGrade, userGrade, userTrack, system, bacTrack) {
@@ -366,61 +388,6 @@ fun LearnScreen(
                         }
                     }
                 }
-            }
-        }
-    }
-
-    if (activeLesson != null) {
-        ModalBottomSheet(
-            onDismissRequest = { onSelectLesson(null) },
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AlQimmaBadge(text = activeLesson.subject)
-                    AlQimmaBadge(text = activeLesson.gradeEnum.labelAr)
-                }
-                Text(activeLesson.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    "${activeLesson.unitName} • ${activeLesson.teacherName} • ${activeLesson.durationMinutes} دقيقة",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (activeLesson.summary.isNotBlank()) {
-                    AlQimmaCard {
-                        Text("ملخص الدرس", style = MaterialTheme.typography.titleSmall, color = accentTextColor())
-                        Spacer(Modifier.height(6.dp))
-                        Text(activeLesson.summary, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                if (activeLesson.videoUrl.isNotBlank()) {
-                    AlQimmaGradientButton(
-                        text = "مشاهدة الشرح بالفيديو",
-                        icon = Icons.Rounded.PlayArrow,
-                        onClick = { embeddedVideoUrl = activeLesson.videoUrl },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                OutlinedButton(
-                    onClick = {
-                        onMarkLessonDone(activeLesson)
-                        onSelectLesson(null)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("تحديد كمكتمل (+25 XP)")
-                }
-                Spacer(Modifier.height(16.dp))
             }
         }
     }

@@ -124,6 +124,7 @@ fun AccountScreen(
     onToggleTask: (String, Boolean) -> Unit,
     onDeleteTask: (String) -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: (() -> Unit)? = null,
     localMeta: LocalAccountMeta = LocalAccountMeta(),
     onSaveMeta: (LocalAccountMeta) -> Unit = {},
     onOpenPlans: () -> Unit = onOpenRedeemCode,
@@ -132,6 +133,7 @@ fun AccountScreen(
     var showEditProfile by remember { mutableStateOf(false) }
     var showAddTask by remember { mutableStateOf(false) }
     var showVerificationDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val tasks = (tasksState as? UiState.Success)?.data.orEmpty()
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
@@ -484,7 +486,32 @@ fun AccountScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("تسجيل الخروج")
+                            Text("تسجيل الخروج (تبقى بياناتك محفوظة)")
+                        }
+                    }
+
+                    if (onDeleteAccount != null) {
+                        item {
+                            TextButton(
+                                onClick = { showDeleteConfirm = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("delete_account_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "حذف الحساب وبياناته نهائياً",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
@@ -677,6 +704,16 @@ fun AccountScreen(
             onDismiss = { showVerificationDialog = false },
         )
     }
+
+    if (showDeleteConfirm && onDeleteAccount != null) {
+        DeleteAccountConfirmDialog(
+            onConfirm = {
+                showDeleteConfirm = false
+                onDeleteAccount()
+            },
+            onDismiss = { showDeleteConfirm = false },
+        )
+    }
 }
 
 @Composable
@@ -725,6 +762,35 @@ private fun AchievementTile(badge: StudentAchievement, modifier: Modifier = Modi
             )
         }
     }
+}
+
+@Composable
+private fun DeleteAccountConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تأكيد حذف الحساب", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Text(
+                "سيتم حذف حسابك وكل مهامك وسجل امتحاناتك نهائياً من هذا الجهاز ولا يمكن التراجع. أما تسجيل الخروج العادي فيحفظ كل بياناتك لتعود لها بكلمة سرك لاحقاً.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+        confirmButton = {
+            OutlinedButton(
+                onClick = onConfirm,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_delete_account_button"),
+            ) {
+                Text("حذف نهائي", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        },
+    )
 }
 
 @Composable
