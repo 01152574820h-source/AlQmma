@@ -4,87 +4,79 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.UiState
+import com.example.data.Announcement
+import com.example.data.CodeStatus
 import com.example.data.Community
 import com.example.data.CommunityMessage
+import com.example.data.Competition
 import com.example.data.CompetitionRanking
-import com.example.data.CurriculumFilter
 import com.example.data.CurriculumSeed
+import com.example.data.EgyptLocations
 import com.example.data.Exam
 import com.example.data.ExamAttempt
 import com.example.data.GuestProfile
 import com.example.data.LeaderboardEntry
 import com.example.data.Lesson
+import com.example.data.LibraryItem
 import com.example.data.LocalAccountMeta
 import com.example.data.LocalSocialStore
+import com.example.data.NibrasAiViewModel
 import com.example.data.PlanTier
+import com.example.data.StudentLocation
+import com.example.data.StudyShort
 import com.example.data.StudyTask
+import com.example.data.SubscriptionCode
+import com.example.data.SupportTicket
+import com.example.data.TaskPriority
+import com.example.data.TeacherQuestion
+import com.example.data.UserProfile
 import com.example.data.UserRole
 import com.example.data.VerificationStatus
 import com.example.data.openTelegramSupport
-import com.example.ui.components.AlQimmaBadge
-import com.example.ui.components.AlQimmaCard
-import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.SubscriptionPlansSheet
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.QimmaGold
-import com.example.ui.theme.QimmaPrimary
+import java.security.SecureRandom
 import java.util.UUID
 
 /**
- * Full-featured persistent Email/Username + Password student experience.
- * ALL XP, tasks, exam attempts, bookmarks, competitions practice scores,
- * and study-group messages persist on-device scoped to `accountId`.
- * Sign Out clears ONLY the active session pointer — data is NEVER lost
- * unless the user explicitly confirms Delete Account.
+ * Full-featured Email/Username + Password student & local Owner Studio experience.
+ * Unlocks REAL Nibras AI (via Firebase AI Logic + App Check), auto-joined Egypt
+ * School/District/Governorate groups, Offline Hub, endless Shorts, and the Owner
+ * Studio dashboard when signed in as the verified local owner (`@Hamo` + `OWNER_ACCESS_CODE`).
  */
 @Composable
 fun GuestModeContent(
@@ -104,18 +96,29 @@ fun GuestModeContent(
     onSetPlansSheet: (Boolean) -> Unit,
     showCompetitions: Boolean = false,
     onSetCompetitions: (Boolean) -> Unit = {},
+    showOwnerDashboard: Boolean = false,
+    onSetOwnerDashboard: (Boolean) -> Unit = {},
+    showOfflineHub: Boolean = false,
+    onSetOfflineHub: (Boolean) -> Unit = {},
     onDeleteAccount: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val accountId = guestProfile.accountId
+    val isLocalOwner = guestProfile.isLocalOwner
+    val aiVm: NibrasAiViewModel = viewModel(key = "nibras_$accountId")
 
-    val lessons = remember { CurriculumSeed.localBundledLessons() }
-    val exams = remember { CurriculumSeed.localBundledExams() }
-    val competitions = remember { CurriculumSeed.localBundledCompetitions() }
-    val shorts = remember { CurriculumSeed.localBundledShorts() }
-    val library = remember { CurriculumSeed.localBundledLibrary() }
-    val announcements = remember { CurriculumSeed.localBundledAnnouncements() }
-    val bundledCommunities = remember { CurriculumSeed.localBundledCommunities() }
+    val localLessons = remember { mutableStateListOf<Lesson>().apply { addAll(CurriculumSeed.localBundledLessons()) } }
+    val localExams = remember { mutableStateListOf<Exam>().apply { addAll(CurriculumSeed.localBundledExams()) } }
+    val localCompetitions = remember { mutableStateListOf<Competition>().apply { addAll(CurriculumSeed.localBundledCompetitions()) } }
+    val localShorts = remember { mutableStateListOf<StudyShort>().apply { addAll(CurriculumSeed.localBundledShorts()) } }
+    val localLibrary = remember { mutableStateListOf<LibraryItem>().apply { addAll(CurriculumSeed.localBundledLibrary()) } }
+    val localAnnouncements = remember { mutableStateListOf<Announcement>().apply { addAll(CurriculumSeed.localBundledAnnouncements()) } }
+    val localCommunities = remember { mutableStateListOf<Community>().apply { addAll(CurriculumSeed.localBundledCommunities()) } }
+    val localCodes = remember { mutableStateListOf<SubscriptionCode>() }
+    val localUsers = remember(guestProfile) { mutableStateListOf(guestProfile.toUserProfile()) }
+    val localTeacherQuestions = remember { mutableStateListOf<TeacherQuestion>() }
+    val localSupportTickets = remember { mutableStateListOf<SupportTicket>() }
+    var lastGeneratedCodes by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val localTasks = remember(accountId) {
         mutableStateListOf<StudyTask>().apply {
@@ -127,14 +130,23 @@ fun GuestModeContent(
             addAll(LocalSocialStore.loadLocalAttempts(context, accountId))
         }
     }
-    val localRankings = remember(accountId) {
-        mutableStateListOf<CompetitionRanking>()
+    val localRankings = remember(accountId) { mutableStateListOf<CompetitionRanking>() }
+    var studentLocation by remember(accountId) {
+        val saved = EgyptLocations.loadLocation(context, accountId)
+        mutableStateOf(
+            if (saved.governorate.isNotBlank() || saved.schoolName.isNotBlank()) saved
+            else StudentLocation(
+                governorate = guestProfile.governorate,
+                district = guestProfile.district,
+                schoolName = if (guestProfile.governorate.isBlank()) guestProfile.school else "",
+            )
+        )
     }
+
     var activeExam by remember { mutableStateOf<Exam?>(null) }
     var activeLesson by remember { mutableStateOf<Lesson?>(null) }
     var activeCommunity by remember { mutableStateOf<Community?>(null) }
     var chatMessages by remember { mutableStateOf<List<CommunityMessage>>(emptyList()) }
-    var localShorts by remember { mutableStateOf(shorts) }
     var showMistakesBank by remember { mutableStateOf(false) }
     var showTrendingFeed by remember { mutableStateOf(false) }
 
@@ -145,8 +157,13 @@ fun GuestModeContent(
             system = guestProfile.system,
             baccalaureateTrack = guestProfile.baccalaureateTrack,
             selectedBacElective = guestProfile.selectedBacElective,
-            verificationStatus = VerificationStatus.NONE,
+            verificationStatus = if (isLocalOwner) VerificationStatus.VERIFIED else VerificationStatus.NONE,
         )
+    }
+    val mergedCommunities = remember(studentLocation, guestProfile.grade, localCommunities.size) {
+        val locGroups = EgyptLocations.buildLocalGroups(studentLocation, guestProfile.grade)
+        val locIds = locGroups.map { it.id }.toSet()
+        locGroups + localCommunities.filterNot { it.id in locIds }
     }
 
     val localLeaderboard = remember(guestProfile, localAttempts.size) {
@@ -163,12 +180,226 @@ fun GuestModeContent(
         )
     }
 
-    val hasOverlay = toolsInitialTab != null || showParentMode || showCompetitions || showMistakesBank || showTrendingFeed
+    val hasOverlay = toolsInitialTab != null ||
+        showParentMode ||
+        showCompetitions ||
+        showMistakesBank ||
+        showTrendingFeed ||
+        showOfflineHub ||
+        (showOwnerDashboard && isLocalOwner)
+
     BackHandler(enabled = !hasOverlay && selectedTab != 0) {
         onSelectTab(0)
     }
 
-    if (showMistakesBank) {
+    if (showOwnerDashboard && isLocalOwner) {
+        OwnerDashboardScreen(
+            codesState = UiState.Success(localCodes.toList()),
+            usersState = UiState.Success(localUsers.toList()),
+            lessonsState = UiState.Success(localLessons.toList()),
+            examsState = UiState.Success(localExams.toList()),
+            communitiesState = UiState.Success(mergedCommunities),
+            announcementsState = UiState.Success(localAnnouncements.toList()),
+            competitionsState = UiState.Success(localCompetitions.toList()),
+            libraryState = UiState.Success(localLibrary.toList()),
+            shortsState = UiState.Success(localShorts.toList()),
+            teacherQuestionsState = UiState.Success(localTeacherQuestions.toList()),
+            supportTicketsState = UiState.Success(localSupportTickets.toList()),
+            lastGeneratedCodes = lastGeneratedCodes,
+            isBusy = false,
+            onBack = { onSetOwnerDashboard(false) },
+            onSeedCurriculum = {
+                if (localLessons.isEmpty()) localLessons.addAll(CurriculumSeed.localBundledLessons())
+                if (localExams.isEmpty()) localExams.addAll(CurriculumSeed.localBundledExams())
+                onNotify("تم تجهيز المنهج المحلي الكامل داخل استوديو المالك!")
+            },
+            onGenerateCodes = { prefix, count, tier, days, scope, subj, batch, note ->
+                val rnd = SecureRandom()
+                val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                val safePrefix = prefix.trim().uppercase().ifBlank { "QM" }.take(6)
+                val created = (1..count.coerceIn(1, 50)).map {
+                    val codeStr = "$safePrefix-" + (1..4).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("") +
+                        "-" + (1..4).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
+                    val subCode = SubscriptionCode(
+                        id = codeStr,
+                        code = codeStr,
+                        planTier = tier.name,
+                        durationDays = days.toLong(),
+                        subjectScope = subj,
+                        gradeScope = scope.name,
+                        status = CodeStatus.ACTIVE.name,
+                        batchName = batch,
+                        note = note,
+                    )
+                    localCodes.add(0, subCode)
+                    codeStr
+                }
+                lastGeneratedCodes = created
+                onNotify("تم توليد ${created.size} كود محلياً (لتفعيلها سحابياً ادخل بـ Google).")
+            },
+            onClearLastGeneratedCodes = { lastGeneratedCodes = emptyList() },
+            onSetCodeStatus = { id, status ->
+                val i = localCodes.indexOfFirst { it.id == id }
+                if (i >= 0) localCodes[i] = localCodes[i].copy(status = status.name)
+            },
+            onDeleteCode = { id -> localCodes.removeAll { it.id == id } },
+            onCreateLesson = { title, subj, unit, teacher, grade, track, mins, url, summary, access ->
+                localLessons.add(
+                    0,
+                    Lesson(
+                        id = "owner_l_${UUID.randomUUID()}",
+                        title = title,
+                        subject = subj,
+                        unitName = unit,
+                        teacherName = teacher,
+                        grade = grade.name,
+                        track = track.name,
+                        durationMinutes = mins.toLong(),
+                        videoUrl = url,
+                        summary = summary,
+                        accessLevel = access.name,
+                    ),
+                )
+                onNotify("تمت إضافة الدرس «$title» إلى المنصة!")
+            },
+            onDeleteLesson = { id -> localLessons.removeAll { it.id == id } },
+            onCreateExam = { title, subj, grade, track, mins, access, qs ->
+                localExams.add(
+                    0,
+                    Exam(
+                        id = "owner_e_${UUID.randomUUID()}",
+                        title = title,
+                        subject = subj,
+                        grade = grade.name,
+                        track = track.name,
+                        durationMinutes = mins.toLong(),
+                        accessLevel = access.name,
+                        questions = qs,
+                    ),
+                )
+                onNotify("تم إنشاء الامتحان «$title» بنجاح!")
+            },
+            onUpdateExam = { id, title, subj, grade, track, mins, access, qs ->
+                val i = localExams.indexOfFirst { it.id == id }
+                if (i >= 0) {
+                    localExams[i] = localExams[i].copy(
+                        title = title,
+                        subject = subj,
+                        grade = grade.name,
+                        track = track.name,
+                        durationMinutes = mins.toLong(),
+                        accessLevel = access.name,
+                        questions = qs,
+                    )
+                }
+            },
+            onDeleteExam = { id -> localExams.removeAll { it.id == id } },
+            onCreateCommunity = { name, desc, type, scope, subj, notice, access ->
+                localCommunities.add(
+                    0,
+                    Community(
+                        id = "owner_c_${UUID.randomUUID()}",
+                        name = name,
+                        description = desc,
+                        communityType = type.name,
+                        grade = scope.name,
+                        subject = subj,
+                        pinnedNotice = notice,
+                        accessLevel = access.name,
+                    ),
+                )
+            },
+            onDeleteCommunity = { id -> localCommunities.removeAll { it.id == id } },
+            onCreateAnnouncement = { title, body, cat, scope, linkUrl ->
+                localAnnouncements.add(
+                    0,
+                    Announcement(
+                        id = "owner_a_${UUID.randomUUID()}",
+                        title = title,
+                        body = body,
+                        category = cat.name,
+                        grade = scope.name,
+                        linkUrl = linkUrl,
+                    ),
+                )
+            },
+            onDeleteAnnouncement = { id -> localAnnouncements.removeAll { it.id == id } },
+            onCreateCompetition = { title, subj, scope, track, mins, prize, status, qs ->
+                localCompetitions.add(
+                    0,
+                    Competition(
+                        id = "owner_comp_${UUID.randomUUID()}",
+                        title = title,
+                        subject = subj,
+                        grade = scope.name,
+                        track = track.name,
+                        durationMinutes = mins.toLong(),
+                        prizeBadge = prize,
+                        status = status.name,
+                        questionCount = qs.size.toLong(),
+                        questions = qs,
+                    ),
+                )
+            },
+            onDeleteCompetition = { id -> localCompetitions.removeAll { it.id == id } },
+            onCreateLibrary = { title, subj, scope, teacher, desc, pages, url, access ->
+                localLibrary.add(
+                    0,
+                    LibraryItem(
+                        id = "owner_lib_${UUID.randomUUID()}",
+                        title = title,
+                        subject = subj,
+                        grade = scope.name,
+                        teacherName = teacher,
+                        description = desc,
+                        pagesCount = pages.toLong(),
+                        pdfUrl = url,
+                        accessLevel = access.name,
+                    ),
+                )
+            },
+            onDeleteLibrary = { id -> localLibrary.removeAll { it.id == id } },
+            onCreateShort = { title, subj, scope, teacher, secs, takeaway, url ->
+                localShorts.add(
+                    0,
+                    StudyShort(
+                        id = "owner_s_${UUID.randomUUID()}",
+                        title = title,
+                        subject = subj,
+                        grade = scope.name,
+                        teacherName = teacher,
+                        durationSec = secs.toLong(),
+                        keyTakeaway = takeaway,
+                        youtubeUrl = url,
+                    ),
+                )
+            },
+            onDeleteShort = { id -> localShorts.removeAll { it.id == id } },
+            onAnswerQuestion = { id, reply, by ->
+                val i = localTeacherQuestions.indexOfFirst { it.id == id }
+                if (i >= 0) localTeacherQuestions[i] = localTeacherQuestions[i].copy(answerText = reply, answeredByName = by, status = "ANSWERED")
+            },
+            onReplyTicket = { id, reply, resolved ->
+                val i = localSupportTickets.indexOfFirst { it.id == id }
+                if (i >= 0) localSupportTickets[i] = localSupportTickets[i].copy(adminReply = reply, status = if (resolved) "RESOLVED" else "OPEN")
+            },
+            onUpdateUser = { id, tier, role, note ->
+                val i = localUsers.indexOfFirst { it.id == id }
+                if (i >= 0) localUsers[i] = localUsers[i].copy(planTier = tier.name, role = role.name)
+                if (note.isNotBlank()) onNotify(note)
+            },
+            onNotify = onNotify,
+        )
+    } else if (showOfflineHub) {
+        OfflineDownloadsScreen(
+            onOpenLesson = { lesson ->
+                onSetOfflineHub(false)
+                activeLesson = lesson
+                onSelectTab(1)
+            },
+            onBack = { onSetOfflineHub(false) },
+        )
+    } else if (showMistakesBank) {
         MistakesBankScreen(
             accountKey = accountId,
             onBack = { showMistakesBank = false },
@@ -193,7 +424,7 @@ fun GuestModeContent(
     } else if (showCompetitions) {
         CompetitionsScreen(
             profile = asUserProfile,
-            competitionsState = UiState.Success(competitions),
+            competitionsState = UiState.Success(localCompetitions.toList()),
             rankingsState = UiState.Success(localRankings.sortedByDescending { it.pointsEarned }),
             onSelectCompetitionForRankings = {},
             onSubmitCompetition = { comp, name, grade, correct, total, timeSec, cb ->
@@ -224,18 +455,17 @@ fun GuestModeContent(
         StudyToolsScreen(
             initialTab = toolsInitialTab,
             profile = asUserProfile,
-            libraryState = UiState.Success(library),
-            shortsState = UiState.Success(localShorts),
+            libraryState = UiState.Success(localLibrary.toList()),
+            shortsState = UiState.Success(localShorts.toList()),
             onLikeShort = { shortId ->
-                localShorts = localShorts.map { s ->
-                    if (s.id == shortId) s.copy(likesCount = s.likesCount + 1) else s
-                }
+                val i = localShorts.indexOfFirst { it.id == shortId }
+                if (i >= 0) localShorts[i] = localShorts[i].copy(likesCount = localShorts[i].likesCount + 1)
             },
             onOpenRedeemCode = { onSetPlansSheet(true) },
             onBack = { onSetToolsTab(null) },
             authorName = guestProfile.displayName,
             authorUsername = guestProfile.username,
-            authorVerified = false,
+            authorVerified = isLocalOwner,
             system = guestProfile.system,
             bacTrack = guestProfile.baccalaureateTrack,
             onOpenPlans = { onSetPlansSheet(true) },
@@ -257,10 +487,9 @@ fun GuestModeContent(
         )
     } else {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Clean account badge bar
             Surface(
-                color = AccentEmerald.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.35f)),
+                color = (if (isLocalOwner) QimmaGold else AccentEmerald).copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, (if (isLocalOwner) QimmaGold else AccentEmerald).copy(alpha = 0.4f)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -277,25 +506,31 @@ fun GuestModeContent(
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.VerifiedUser,
+                            imageVector = if (isLocalOwner) Icons.Rounded.WorkspacePremium else Icons.Rounded.VerifiedUser,
                             contentDescription = null,
-                            tint = AccentEmerald,
+                            tint = if (isLocalOwner) QimmaGold else AccentEmerald,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "@${guestProfile.username} • ${guestProfile.gradeTitleAr}",
+                            text = "@${guestProfile.username} • ${if (isLocalOwner) "استوديو المالك المحلي" else guestProfile.gradeTitleAr}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     TextButton(
-                        onClick = onExitToLogin,
+                        onClick = if (isLocalOwner) { { onSetOwnerDashboard(true) } } else onExitToLogin,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .testTag("guest_banner_google_signin"),
+                            .testTag("guest_banner_action_button"),
                     ) {
-                        Text("تبديل / Google", color = QimmaGold, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = if (isLocalOwner) "لوحة المالك" else "تبديل / Google",
+                            color = QimmaGold,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
                     }
                 }
             }
@@ -309,22 +544,22 @@ fun GuestModeContent(
                     when (tab) {
                         0 -> HomeScreen(
                             profile = asUserProfile,
-                            isAdmin = false,
+                            isAdmin = isLocalOwner,
                             previewAsStudent = false,
-                            lessonsState = UiState.Success(lessons),
-                            examsState = UiState.Success(exams),
-                            announcementsState = UiState.Success(announcements),
+                            lessonsState = UiState.Success(localLessons.toList()),
+                            examsState = UiState.Success(localExams.toList()),
+                            announcementsState = UiState.Success(localAnnouncements.toList()),
                             tasksState = UiState.Success(localTasks.toList()),
                             attemptsState = UiState.Success(localAttempts.toList()),
                             username = guestProfile.username,
-                            isVerified = false,
+                            isVerified = isLocalOwner,
                             system = guestProfile.system,
                             bacTrack = guestProfile.baccalaureateTrack,
                             onOpenLearn = { onSelectTab(1) },
                             onOpenNibras = { onSelectTab(2) },
                             onOpenCommunities = { onSelectTab(3) },
                             onOpenRedeemCode = { onSetPlansSheet(true) },
-                            onOpenOwnerDashboard = {},
+                            onOpenOwnerDashboard = { if (isLocalOwner) onSetOwnerDashboard(true) },
                             onOpenCompetitions = { onSetCompetitions(true) },
                             onOpenTools = { onSetToolsTab(it) },
                             onOpenSupport = {
@@ -351,8 +586,8 @@ fun GuestModeContent(
 
                         1 -> LearnScreen(
                             profile = asUserProfile,
-                            lessonsState = UiState.Success(lessons),
-                            examsState = UiState.Success(exams),
+                            lessonsState = UiState.Success(localLessons.toList()),
+                            examsState = UiState.Success(localExams.toList()),
                             attemptsState = UiState.Success(localAttempts.toList()),
                             activeExam = activeExam,
                             activeLesson = activeLesson,
@@ -392,28 +627,36 @@ fun GuestModeContent(
                             onOpenRedeemCode = { onSetPlansSheet(true) },
                             authorName = guestProfile.displayName,
                             authorUsername = guestProfile.username,
-                            authorVerified = false,
+                            authorVerified = isLocalOwner,
                             system = guestProfile.system,
                             bacTrack = guestProfile.baccalaureateTrack,
                             onOpenPlans = { onSetPlansSheet(true) },
                         )
 
-                        2 -> LocalNibrasPlannerScreen(
-                            guestProfile = guestProfile,
-                            onAddTasksToPlan = { newTasks ->
-                                localTasks.addAll(0, newTasks)
+                        // REAL Nibras AI for ALL Email/Password accounts (App Check, no Google Sign-In needed!)
+                        2 -> NibrasScreen(
+                            profile = asUserProfile,
+                            aiViewModel = aiVm,
+                            onApplyAiStudyPlan = { suggestions, done ->
+                                val mapped = suggestions.map { s ->
+                                    StudyTask(
+                                        id = "ai_${UUID.randomUUID()}",
+                                        title = s.title,
+                                        subject = s.subject,
+                                        dueLabel = s.dueLabel,
+                                        priority = s.priority.name,
+                                        completed = false,
+                                    )
+                                }
+                                localTasks.addAll(0, mapped)
                                 LocalSocialStore.saveLocalTasks(context, accountId, localTasks.toList())
-                                onNotify("تم إضافة ${newTasks.size} مهام مخصصة لصفك إلى خطتك اليومية!")
-                            },
-                            onOpenTasks = { onSelectTab(4) },
-                            onSignInGoogle = onExitToLogin,
-                            onContactTelegram = {
-                                openTelegramSupport(context, "السلام عليكم، أستفسر عن المعلم الذكي نِبراس في تطبيق القمة.")
+                                onNotify("تم إضافة ${mapped.size} مهام من نِبراس إلى خطتك اليومية!")
+                                done()
                             },
                         )
 
                         3 -> {
-                            val welcomeMessages = if (activeCommunity?.id == "ch_alqimma_official") {
+                            val welcomeMessages = if (activeCommunity?.id == "ch_alqimma_official" && chatMessages.isEmpty()) {
                                 listOf(
                                     CommunityMessage(
                                         id = "official_welcome_1",
@@ -428,29 +671,29 @@ fun GuestModeContent(
                             }
                             CommunitiesScreen(
                                 profile = asUserProfile,
-                                isAdmin = false,
-                                communitiesState = UiState.Success(bundledCommunities),
+                                isAdmin = isLocalOwner,
+                                communitiesState = UiState.Success(mergedCommunities),
                                 activeCommunity = activeCommunity,
                                 messagesState = UiState.Success(welcomeMessages),
                                 onOpenCommunity = { comm ->
                                     activeCommunity = comm
-                                    chatMessages = if (comm != null && comm.id != "ch_alqimma_official") {
+                                    chatMessages = if (comm != null) {
                                         LocalSocialStore.loadLocalCommunityMessages(context, comm.id)
                                     } else emptyList()
                                 },
                                 onJoinCommunity = { commId ->
-                                    val commName = bundledCommunities.firstOrNull { it.id == commId }?.name ?: "المجموعة"
+                                    val commName = mergedCommunities.firstOrNull { it.id == commId }?.name ?: "المجموعة"
                                     onNotify("تم الانضمام إلى «$commName» بنجاح!")
                                 },
                                 onSendMessage = { comm, body ->
-                                    if (comm.id == "ch_alqimma_official") {
+                                    if (comm.id == "ch_alqimma_official" && !isLocalOwner) {
                                         onNotify("قناة القمة الرسمية للقراءة فقط — النشر للمالك @Hamo.")
                                     } else {
                                         val msg = CommunityMessage(
                                             id = UUID.randomUUID().toString(),
                                             authorUid = accountId,
                                             authorName = "${guestProfile.displayName} (@${guestProfile.username})",
-                                            authorRole = UserRole.STUDENT.name,
+                                            authorRole = if (isLocalOwner) UserRole.ADMIN.name else UserRole.STUDENT.name,
                                             body = body.trim(),
                                         )
                                         chatMessages = LocalSocialStore.appendLocalCommunityMessage(context, comm.id, msg)
@@ -466,7 +709,7 @@ fun GuestModeContent(
 
                         4 -> AccountScreen(
                             profile = asUserProfile,
-                            isAdmin = false,
+                            isAdmin = isLocalOwner,
                             previewAsStudent = false,
                             darkTheme = darkTheme,
                             tasksState = UiState.Success(localTasks.toList()),
@@ -486,7 +729,7 @@ fun GuestModeContent(
                                 onNotify("تم حفظ تحديثات ملفك الشخصي!")
                             },
                             onOpenRedeemCode = { onSetPlansSheet(true) },
-                            onOpenOwnerDashboard = {},
+                            onOpenOwnerDashboard = { if (isLocalOwner) onSetOwnerDashboard(true) },
                             onOpenParentMode = { onSetParentMode(true) },
                             onOpenSupport = {
                                 openTelegramSupport(
@@ -523,7 +766,7 @@ fun GuestModeContent(
                             localMeta = localMeta,
                             onSaveMeta = { newMeta ->
                                 val updated = guestProfile.copy(
-                                    username = LocalSocialStore.sanitizeUsername(newMeta.username).ifBlank { guestProfile.username },
+                                    username = if (isLocalOwner) guestProfile.username else LocalSocialStore.sanitizeUsername(newMeta.username).ifBlank { guestProfile.username },
                                     system = newMeta.system,
                                     baccalaureateTrack = newMeta.baccalaureateTrack,
                                     selectedBacElective = newMeta.selectedBacElective,
@@ -532,20 +775,33 @@ fun GuestModeContent(
                                 onUpdateGuest(updated)
                             },
                             onOpenPlans = { onSetPlansSheet(true) },
+                            onOpenOfflineHub = { onSetOfflineHub(true) },
+                            onLocationSaved = { loc ->
+                                studentLocation = loc
+                                val updated = guestProfile.copy(
+                                    governorate = loc.governorate,
+                                    district = loc.district,
+                                    school = loc.toSchoolStorageString().ifBlank { guestProfile.school },
+                                )
+                                LocalSocialStore.saveGuestProfile(context, updated)
+                                onUpdateGuest(updated)
+                                onNotify("تم تحديث جروبات مدرستك ومركزك تلقائياً ✓")
+                            },
                         )
 
                         5 -> ShortsFeedContent(
-                            shortsState = UiState.Success(localShorts),
+                            shortsState = UiState.Success(localShorts.toList()),
                             userGrade = guestProfile.grade,
                             accountKey = accountId,
                             onLike = { shortId ->
-                                localShorts = localShorts.map { s ->
-                                    if (s.id == shortId) s.copy(likesCount = s.likesCount + 1) else s
-                                }
+                                val i = localShorts.indexOfFirst { it.id == shortId }
+                                if (i >= 0) localShorts[i] = localShorts[i].copy(likesCount = localShorts[i].likesCount + 1)
                             },
                             authorName = guestProfile.displayName,
                             authorUsername = guestProfile.username,
-                            authorVerified = false,
+                            authorVerified = isLocalOwner,
+                            hasPro = isLocalOwner,
+                            onOpenPlans = { onSetPlansSheet(true) },
                             onShortWatchedReward = { short ->
                                 val updated = guestProfile.copy(xp = guestProfile.xp + 10L)
                                 LocalSocialStore.saveGuestProfile(context, updated)
@@ -563,7 +819,7 @@ fun GuestModeContent(
 
     if (showPlansSheet) {
         SubscriptionPlansSheet(
-            currentPlan = PlanTier.FREE,
+            currentPlan = if (isLocalOwner) PlanTier.YEARLY else PlanTier.FREE,
             studentName = guestProfile.displayName,
             username = guestProfile.username,
             gradeLabel = guestProfile.gradeTitleAr,
@@ -573,158 +829,5 @@ fun GuestModeContent(
             },
             onDismiss = { onSetPlansSheet(false) },
         )
-    }
-}
-
-@Composable
-private fun LocalNibrasPlannerScreen(
-    guestProfile: GuestProfile,
-    onAddTasksToPlan: (List<StudyTask>) -> Unit,
-    onOpenTasks: () -> Unit,
-    onSignInGoogle: () -> Unit,
-    onContactTelegram: () -> Unit,
-) {
-    var selectedHours by remember { mutableIntStateOf(4) }
-    var generatedPlan by remember(guestProfile.grade, guestProfile.baccalaureateTrack, selectedHours) {
-        mutableStateOf(
-            CurriculumFilter.generateLocalStudyPlan(
-                system = guestProfile.system,
-                grade = guestProfile.grade,
-                track = guestProfile.track,
-                bacTrack = guestProfile.baccalaureateTrack,
-                hoursPerDay = selectedHours,
-            )
-        )
-    }
-    var planSaved by remember(generatedPlan) { mutableStateOf(false) }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        item {
-            AlQimmaCard(borderColor = QimmaGold.copy(alpha = 0.45f)) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(QimmaPrimary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(26.dp))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("مخطط نِبراس الذكي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                            Text(
-                                text = "جدول يومي مخصص لـ ${guestProfile.gradeTitleAr}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    Text("كم ساعة مذاكرة تقدر تخصصها اليوم؟", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf(2, 3, 4, 5)) { hrs ->
-                            FilterChip(
-                                selected = selectedHours == hrs,
-                                onClick = { selectedHours = hrs },
-                                label = { Text("$hrs مهام / ساعات") },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        items(generatedPlan, key = { it.id }) { task ->
-            AlQimmaCard {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AccentEmerald, modifier = Modifier.size(20.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(task.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "${task.subject} • ${task.dueLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    AlQimmaBadge(
-                        text = task.priorityEnum.labelAr,
-                        containerColor = QimmaPrimary.copy(alpha = 0.16f),
-                        contentColor = QimmaGold,
-                    )
-                }
-            }
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AlQimmaGradientButton(
-                    text = if (planSaved) "تم حفظ الخطة في مهامك ✓" else "اعتماد وحفظ الخطة في مهامي اليومية",
-                    icon = Icons.Rounded.AutoAwesome,
-                    goldAccent = true,
-                    enabled = !planSaved,
-                    onClick = {
-                        onAddTasksToPlan(generatedPlan)
-                        planSaved = true
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("apply_local_nibras_plan_button"),
-                )
-                if (planSaved) {
-                    OutlinedButton(
-                        onClick = onOpenTasks,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text("عرض مهامي الآن")
-                    }
-                }
-            }
-        }
-
-        item {
-            AlQimmaCard(borderColor = QimmaPrimary.copy(alpha = 0.4f)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("عايز حل المسائل بالصورة ومحادثة AI مباشرة؟", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "المعلم الذكي نِبراس بالذكاء الاصطناعي السحابي يتطلب ربط حساب Google. يمكنك ربطه في أي وقت مع بقاء حسابك الحالي محفوظاً.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Start,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onSignInGoogle,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Google", maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = onContactTelegram,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("تليجرام", maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
     }
 }

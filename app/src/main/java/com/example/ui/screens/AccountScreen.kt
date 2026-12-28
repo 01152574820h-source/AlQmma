@@ -21,12 +21,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Verified
@@ -64,6 +68,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,11 +76,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
 import com.example.data.EGYPTIAN_SUBJECTS
+import com.example.data.EgyptLocations
 import com.example.data.ExamAttempt
 import com.example.data.Grade
 import com.example.data.LeaderboardEntry
 import com.example.data.LocalAccountMeta
 import com.example.data.OWNER_USERNAME
+import com.example.data.OfflineMediaManager
+import com.example.data.StudentLocation
 import com.example.data.StudyTask
 import com.example.data.TaskPriority
 import com.example.data.Track
@@ -88,6 +96,8 @@ import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaSectionHeader
 import com.example.ui.components.AlQimmaXpRing
+import com.example.ui.components.CreatorSubmissionSheet
+import com.example.ui.components.EgyptLocationPicker
 import com.example.ui.components.StudentAchievement
 import com.example.ui.components.VerifiedHandleBadge
 import com.example.ui.components.accentTextColor
@@ -128,12 +138,18 @@ fun AccountScreen(
     localMeta: LocalAccountMeta = LocalAccountMeta(),
     onSaveMeta: (LocalAccountMeta) -> Unit = {},
     onOpenPlans: () -> Unit = onOpenRedeemCode,
+    onOpenOfflineHub: () -> Unit = {},
+    onLocationSaved: (StudentLocation) -> Unit = {},
 ) {
+    val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showAddTask by remember { mutableStateOf(false) }
     var showVerificationDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showCreatorSheet by remember { mutableStateOf(false) }
+    val hasPro = profile?.hasProAccess == true
+    val accountIdForCreator = profile?.userId?.ifBlank { localMeta.username } ?: localMeta.username
 
     val tasks = (tasksState as? UiState.Success)?.data.orEmpty()
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
@@ -161,27 +177,57 @@ fun AccountScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Upgraded Profile + Level Banner
+                    // Upgraded Profile + Royal VIP Level Banner
                     item {
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             color = Color.Transparent,
-                            border = BorderStroke(1.dp, QimmaGold.copy(0.32f)),
+                            border = BorderStroke(
+                                width = if (hasPro) 2.dp else 1.dp,
+                                color = if (hasPro) QimmaGold else QimmaGold.copy(0.32f),
+                            ),
+                            shadowElevation = if (hasPro) 10.dp else 4.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Brush.linearGradient(listOf(QimmaPrimary, QimmaPrimaryDeep, NavyDeep))),
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        if (hasPro) listOf(Color(0xFF2B220C), QimmaPrimaryDeep, NavyDeep)
+                                        else listOf(QimmaPrimary, QimmaPrimaryDeep, NavyDeep)
+                                    )
+                                ),
                         ) {
                             Column(modifier = Modifier.padding(18.dp)) {
+                                if (hasPro) {
+                                    Row(
+                                        modifier = Modifier.padding(bottom = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        AlQimmaBadge(
+                                            text = "عضوية القمة VIP الذهبية مفعّلة",
+                                            containerColor = QimmaGold,
+                                            contentColor = NavyDeep,
+                                            icon = Icons.Rounded.WorkspacePremium,
+                                        )
+                                    }
+                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    AlQimmaXpRing(
-                                        level = levelInfo.level,
-                                        progress = levelInfo.progress,
-                                        ringSize = 72.dp,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (hasPro) QimmaGold.copy(alpha = 0.2f) else Color.Transparent)
+                                            .padding(if (hasPro) 3.dp else 0.dp),
+                                    ) {
+                                        AlQimmaXpRing(
+                                            level = levelInfo.level,
+                                            progress = levelInfo.progress,
+                                            ringSize = 72.dp,
+                                        )
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
@@ -384,6 +430,66 @@ fun AccountScreen(
                                     Text(if (darkTheme) "الوضع الداكن (زمردي داكن)" else "الوضع الفاتح", style = MaterialTheme.typography.titleSmall)
                                 }
                                 Switch(checked = darkTheme, onCheckedChange = onToggleTheme)
+                            }
+                        }
+                    }
+
+                    item {
+                        AlQimmaCard(
+                            borderColor = QimmaGold.copy(alpha = 0.55f),
+                            onClick = { showCreatorSheet = true },
+                            modifier = Modifier.testTag("account_creator_program_card"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.MovieCreation, contentDescription = null, tint = QimmaGold)
+                                Column(Modifier.weight(1f)) {
+                                    Text("كن صانع محتوى في القمة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "ارفع ريلز تعليمية باسمك واحصل على شارة التوثيق",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                AlQimmaBadge(
+                                    text = "ارفع ريل",
+                                    containerColor = QimmaGold.copy(0.22f),
+                                    contentColor = QimmaGold,
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        val offlineSize = remember { OfflineMediaManager.totalOfflineStorageLabel(context) }
+                        val dataSaverOn = remember { OfflineMediaManager.isDataSaverEnabled(context) }
+                        AlQimmaCard(
+                            borderColor = AccentEmerald.copy(alpha = 0.45f),
+                            onClick = onOpenOfflineHub,
+                            modifier = Modifier.testTag("account_offline_hub_card"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = AccentEmerald)
+                                Column(Modifier.weight(1f)) {
+                                    Text("المحفوظات أوفلاين وتوفير الباقة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "المساحة داخل التطبيق: $offlineSize • وضع توفير الباقة: ${if (dataSaverOn) "مفعّل" else "إيقاف"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                AlQimmaBadge(
+                                    text = "إدارة",
+                                    containerColor = AccentEmerald.copy(0.2f),
+                                    contentColor = AccentEmerald,
+                                )
                             }
                         }
                     }
@@ -667,8 +773,9 @@ fun AccountScreen(
         EditProfileDialog(
             profile = profile,
             onDismiss = { showEditProfile = false },
-            onSave = { name, grade, track, school ->
+            onSave = { name, grade, track, school, loc ->
                 onUpdateProfile(name, grade, track, school)
+                onLocationSaved(loc)
                 showEditProfile = false
             },
         )
@@ -712,6 +819,16 @@ fun AccountScreen(
                 onDeleteAccount()
             },
             onDismiss = { showDeleteConfirm = false },
+        )
+    }
+
+    if (showCreatorSheet) {
+        CreatorSubmissionSheet(
+            creatorId = accountIdForCreator,
+            creatorName = profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
+            creatorUsername = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" },
+            onDismiss = { showCreatorSheet = false },
+            onSubmitted = { },
         )
     }
 }
@@ -844,10 +961,12 @@ fun RedeemCodeDialog(
 private fun EditProfileDialog(
     profile: UserProfile,
     onDismiss: () -> Unit,
-    onSave: (String, Grade, Track, String) -> Unit,
+    onSave: (String, Grade, Track, String, StudentLocation) -> Unit,
 ) {
+    val context = LocalContext.current
+    val ownerKey = profile.userId.ifBlank { profile.id }.ifBlank { "default" }
     var name by remember { mutableStateOf(profile.displayName) }
-    var school by remember { mutableStateOf(profile.school) }
+    var location by remember(ownerKey) { mutableStateOf(EgyptLocations.loadLocation(context, ownerKey)) }
     var grade by remember { mutableStateOf(profile.gradeEnum) }
     var track by remember { mutableStateOf(profile.trackEnum) }
 
@@ -855,28 +974,53 @@ private fun EditProfileDialog(
         onDismissRequest = onDismiss,
         title = { Text("تعديل بيانات الطالب") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = school, onValueChange = { school = it }, label = { Text("المدرسة (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("الصف الدراسي", style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Grade.entries) { g ->
-                        FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) })
+                        FilterChip(
+                            selected = grade == g,
+                            onClick = { grade = g },
+                            label = { Text(g.labelAr) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
                     }
                 }
                 Text("الشعبة", style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Track.entries) { t ->
-                        FilterChip(selected = track == t, onClick = { track = t }, label = { Text(t.labelAr) })
+                        FilterChip(
+                            selected = track == t,
+                            onClick = { track = t },
+                            label = { Text(t.labelAr) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
                     }
                 }
+                EgyptLocationPicker(
+                    location = location,
+                    onLocationChange = { location = it },
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name, grade, track, school) }) { Text("حفظ") }
+            TextButton(
+                onClick = {
+                    val savedSchool = location.toSchoolStorageString().ifBlank { profile.school }
+                    if (location.governorate.isNotBlank() || location.schoolName.isNotBlank()) {
+                        EgyptLocations.saveLocation(context, ownerKey, location)
+                    }
+                    onSave(name, grade, track, savedSchool, location)
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("حفظ") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("إلغاء") }
         },
     )
 }

@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
 import com.example.data.AccessLevel
@@ -231,18 +232,144 @@ fun OwnerLibraryAndShortsTab(
     onCreateShort: (String, String, GradeScope, String, Int, String, String) -> Unit,
     onDeleteShort: (String) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showAddLib by remember { mutableStateOf(false) }
     var showAddShort by remember { mutableStateOf(false) }
+    var submissionRefresh by remember { mutableStateOf(0) }
+    var rejectingId by remember { mutableStateOf<String?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+
     val libList = (libraryState as? UiState.Success)?.data.orEmpty()
     val shortsList = (shortsState as? UiState.Success)?.data.orEmpty()
+    val submissions = remember(submissionRefresh) {
+        com.example.data.CreatorShortsStore.listAllSubmissions(context)
+    }
+    val pendingSubs = remember(submissions) {
+        submissions.filter { it.status == com.example.data.ShortSubmissionStatus.PENDING }
+    }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 AlQimmaGradientButton(text = "إضافة مذكرة PDF", icon = Icons.Rounded.PictureAsPdf, onClick = { showAddLib = true }, modifier = Modifier.weight(1f))
-                AlQimmaGradientButton(text = "إضافة Short", icon = Icons.Rounded.VideoLibrary, goldAccent = true, onClick = { showAddShort = true }, modifier = Modifier.weight(1f))
+                AlQimmaGradientButton(text = "إضافة ريل جديد", icon = Icons.Rounded.VideoLibrary, goldAccent = true, onClick = { showAddShort = true }, modifier = Modifier.weight(1f))
             }
         }
+        statusNotice?.let { msg ->
+            item {
+                AlQimmaCard(borderColor = QimmaGold.copy(0.55f)) {
+                    Text(msg, style = MaterialTheme.typography.labelMedium, color = QimmaGold, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        // Creator Approval Queue
+        item {
+            Text(
+                text = "طلبات صُنّاع المحتوى (${pendingSubs.size} قيد المراجعة)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (pendingSubs.isNotEmpty()) QimmaGold else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (submissions.isEmpty()) {
+            item {
+                AlQimmaCard {
+                    Text(
+                        text = "لا توجد طلبات رفع ريلز جديدة حالياً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            items(submissions, key = { it.id }) { sub ->
+                val isPending = sub.status == com.example.data.ShortSubmissionStatus.PENDING
+                val isApproved = sub.status == com.example.data.ShortSubmissionStatus.APPROVED
+                val badgeColor = when {
+                    isApproved -> StatusSuccessDark
+                    isPending -> StatusWarningDark
+                    else -> StatusDangerDark
+                }
+                var markVip by remember(sub.id) { mutableStateOf(sub.isVipOnly) }
+
+                AlQimmaCard(borderColor = badgeColor.copy(alpha = 0.45f)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AlQimmaBadge(text = sub.subject)
+                                AlQimmaBadge(
+                                    text = sub.status.labelAr,
+                                    containerColor = badgeColor.copy(alpha = 0.18f),
+                                    contentColor = badgeColor,
+                                )
+                            }
+                            Text(
+                                text = "@${sub.creatorUsername}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QimmaGold,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(sub.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(sub.keyTakeaway, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (sub.videoUrl.isNotBlank()) {
+                            Text(sub.videoUrl, style = MaterialTheme.typography.labelSmall, color = QimmaElectric, maxLines = 1)
+                        }
+                        if (isPending) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilterChip(
+                                    selected = markVip,
+                                    onClick = { markVip = !markVip },
+                                    label = { Text(if (markVip) "حصري VIP" else "مجاني للكل") },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                                Spacer(Modifier.weight(1f))
+                                OutlinedButton(
+                                    onClick = { rejectingId = sub.id },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("رفض", color = StatusDangerDark)
+                                }
+                                AlQimmaGradientButton(
+                                    text = "قبول ونشر",
+                                    goldAccent = markVip,
+                                    onClick = {
+                                        val published = com.example.data.CreatorShortsStore.approveSubmission(
+                                            context = context,
+                                            submissionId = sub.id,
+                                            isVipOnly = markVip,
+                                        )
+                                        if (published != null) {
+                                            onCreateShort(
+                                                published.title,
+                                                published.subject,
+                                                sub.grade,
+                                                published.teacherName,
+                                                published.durationSec.toInt(),
+                                                published.keyTakeaway,
+                                                published.youtubeUrl,
+                                            )
+                                            statusNotice = "تم قبول ونشر «${published.title}» وتوثيق @${sub.creatorUsername} ✓"
+                                        }
+                                        submissionRefresh += 1
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item { Text("مكتبة المذكرات (${libList.size})", style = MaterialTheme.typography.titleMedium) }
         items(libList, key = { it.id }) { item ->
             AlQimmaCard {
@@ -255,7 +382,7 @@ fun OwnerLibraryAndShortsTab(
                 }
             }
         }
-        item { Text("مقاطع Shorts (${shortsList.size})", style = MaterialTheme.typography.titleMedium) }
+        item { Text("مقاطع ريلز القمة (${shortsList.size})", style = MaterialTheme.typography.titleMedium) }
         items(shortsList, key = { it.id }) { s ->
             AlQimmaCard {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -267,6 +394,32 @@ fun OwnerLibraryAndShortsTab(
                 }
             }
         }
+    }
+
+    rejectingId?.let { id ->
+        var reason by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { rejectingId = null },
+            title = { Text("سبب رفض المقطع") },
+            text = {
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("ملاحظة قصيرة لصانع المحتوى") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    com.example.data.CreatorShortsStore.rejectSubmission(context, id, reason)
+                    statusNotice = "تم رفض الطلب وحفظ الملاحظة للمرسل."
+                    rejectingId = null
+                    submissionRefresh += 1
+                }) { Text("تأكيد الرفض", color = StatusDangerDark) }
+            },
+            dismissButton = { TextButton(onClick = { rejectingId = null }) { Text("إلغاء") } },
+        )
     }
 
     if (showAddLib) {
@@ -317,16 +470,16 @@ fun OwnerLibraryAndShortsTab(
 
         AlertDialog(
             onDismissRequest = { showAddShort = false },
-            title = { Text("إضافة مقطع Short تعليمي") },
+            title = { Text("إضافة مقطع ريلز القمة") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الفكرة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subj == s, onClick = { subj = s }, label = { Text(s) }) }
                     }
-                    OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("المدرس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("صانع المحتوى / المدرس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = takeaway, onValueChange = { takeaway = it }, label = { Text("الخلاصة في 60 ثانية") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط YouTube (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط الفيديو (HTTPS اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {

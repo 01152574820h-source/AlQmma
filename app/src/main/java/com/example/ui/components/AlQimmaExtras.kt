@@ -71,11 +71,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.BaccalaureateTrack
 import com.example.data.EducationSystem
+import com.example.data.EgyptLocations
 import com.example.data.Grade
 import com.example.data.GuestProfile
 import com.example.data.LocalSocialStore
 import com.example.data.PlanTier
 import com.example.data.SUBSCRIPTION_PLAN_OFFERS
+import com.example.data.StudentLocation
 import com.example.data.Track
 import com.example.data.VerificationStatus
 import com.example.data.VideoComment
@@ -728,6 +730,7 @@ fun LocalAuthDialog(
     var track by remember { mutableStateOf(Track.SCIENCE) }
     var bacTrack by remember { mutableStateOf(BaccalaureateTrack.MEDICINE_LIFE) }
     var bacElective by remember { mutableStateOf(BaccalaureateTrack.MEDICINE_LIFE.electiveChoices.first()) }
+    var location by remember { mutableStateOf(StudentLocation()) }
     var usernameError by remember { mutableStateOf<String?>(null) }
     var authError by remember { mutableStateOf<String?>(null) }
 
@@ -899,6 +902,10 @@ fun LocalAuthDialog(
                         },
                         onBacElectiveChange = { bacElective = it },
                     )
+                    EgyptLocationPicker(
+                        location = location,
+                        onLocationChange = { location = it },
+                    )
                 }
             }
         },
@@ -930,8 +937,16 @@ fun LocalAuthDialog(
                             track = track,
                             bacTrack = bacTrack,
                             bacElective = bacElective,
+                            governorate = location.governorate,
+                            district = location.district,
+                            school = location.toSchoolStorageString(),
                         )
-                            .onSuccess(onAuthenticated)
+                            .onSuccess { created ->
+                                if (location.governorate.isNotBlank() || location.schoolName.isNotBlank()) {
+                                    EgyptLocations.saveLocation(context, created.accountId, location)
+                                }
+                                onAuthenticated(created)
+                            }
                             .onFailure { authError = it.message }
                     },
                     modifier = Modifier.testTag("guest_enter_confirm_button"),
@@ -956,6 +971,7 @@ fun AcademicSetupDialog(
     isOwner: Boolean,
     onSave: (String, String, EducationSystem, Grade, Track, BaccalaureateTrack) -> Unit,
     onDismiss: (() -> Unit)? = null,
+    onLocationSaved: (StudentLocation) -> Unit = {},
 ) {
     val context = LocalContext.current
     var name by remember { mutableStateOf(initialName) }
@@ -964,6 +980,7 @@ fun AcademicSetupDialog(
     var grade by remember { mutableStateOf(initialGrade) }
     var track by remember { mutableStateOf(initialTrack) }
     var bacTrack by remember { mutableStateOf(initialBacTrack) }
+    var location by remember(ownerKey) { mutableStateOf(EgyptLocations.loadLocation(context, ownerKey)) }
     var usernameError by remember { mutableStateOf<String?>(null) }
 
     val cleanHandle = if (isOwner) "Hamo" else LocalSocialStore.sanitizeUsername(username)
@@ -1030,6 +1047,10 @@ fun AcademicSetupDialog(
                     onTrackChange = { track = it },
                     onBacTrackChange = { bacTrack = it },
                 )
+                EgyptLocationPicker(
+                    location = location,
+                    onLocationChange = { location = it },
+                )
             }
         },
         confirmButton = {
@@ -1040,6 +1061,10 @@ fun AcademicSetupDialog(
                     if (!isOwner && !LocalSocialStore.isUsernameAvailable(context, cleanHandle, ownerKey, false)) {
                         usernameError = "اليوزر مستخدم بالفعل"
                         return@AlQimmaGradientButton
+                    }
+                    if (location.governorate.isNotBlank() || location.schoolName.isNotBlank()) {
+                        EgyptLocations.saveLocation(context, ownerKey, location)
+                        onLocationSaved(location)
                     }
                     onSave(name.trim(), cleanHandle, system, grade, track, bacTrack)
                 },

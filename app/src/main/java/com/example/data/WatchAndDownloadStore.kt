@@ -9,9 +9,16 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
 
+enum class ReelSourceType {
+    YOUTUBE,
+    TIKTOK,
+    DIRECT_VIDEO,
+    UNSUPPORTED,
+}
+
 /**
- * Shared YouTube & PDF URL parsing helpers plus persistent watch-tracking,
- * short-like state, and zero-permission offline library downloads.
+ * Shared video & PDF URL parsing helpers plus persistent watch-tracking,
+ * reel like/bookmark state, and zero-permission offline library downloads.
  */
 object MediaUrlHelper {
     private val YOUTUBE_PATTERNS = listOf(
@@ -20,6 +27,12 @@ object MediaUrlHelper {
         Regex("youtube\\.com/shorts/([A-Za-z0-9_-]{11})"),
         Regex("youtube\\.com/embed/([A-Za-z0-9_-]{11})"),
         Regex("youtube-nocookie\\.com/embed/([A-Za-z0-9_-]{11})"),
+    )
+
+    private val TIKTOK_PATTERNS = listOf(
+        Regex("tiktok\\.com/@[^/\\s?#]+/video/(\\d{8,25})"),
+        Regex("tiktok\\.com/embed(?:/v2)?/(\\d{8,25})"),
+        Regex("m\\.tiktok\\.com/v/(\\d{8,25})"),
     )
 
     fun extractYouTubeVideoId(rawUrl: String): String? {
@@ -33,17 +46,43 @@ object MediaUrlHelper {
         return null
     }
 
+    fun extractTikTokVideoId(rawUrl: String): String? {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || !isSafeHttpsUrl(trimmed)) return null
+        for (pattern in TIKTOK_PATTERNS) {
+            val match = pattern.find(trimmed)
+            val id = match?.groupValues?.getOrNull(1)
+            if (!id.isNullOrBlank()) return id
+        }
+        return null
+    }
+
+    fun detectReelSource(rawUrl: String): ReelSourceType {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || !isSafeHttpsUrl(trimmed)) return ReelSourceType.UNSUPPORTED
+        if (OfflineMediaManager.isDirectVideoUrl(trimmed)) return ReelSourceType.DIRECT_VIDEO
+        if (extractTikTokVideoId(trimmed) != null) return ReelSourceType.TIKTOK
+        if (extractYouTubeVideoId(trimmed) != null) return ReelSourceType.YOUTUBE
+        return ReelSourceType.UNSUPPORTED
+    }
+
     fun extractYouTubeEmbedUrl(
         rawUrl: String,
         autoplay: Boolean = false,
         loop: Boolean = false,
         mute: Boolean = false,
+        lowData: Boolean = true,
     ): String? {
         val id = extractYouTubeVideoId(rawUrl) ?: return null
         val params = buildList {
             add("rel=0")
             add("playsinline=1")
             add("modestbranding=1")
+            add("iv_load_policy=3")
+            add("fs=1")
+            add("enablejsapi=1")
+            add("origin=https://www.youtube.com")
+            if (lowData) add("vq=medium")
             if (autoplay) add("autoplay=1")
             if (mute) add("mute=1")
             if (loop) {
@@ -51,24 +90,104 @@ object MediaUrlHelper {
                 add("playlist=$id")
             }
         }.joinToString("&")
-        return "https://www.youtube-nocookie.com/embed/$id?$params"
+        return "https://www.youtube.com/embed/$id?$params"
     }
 
-    fun extractYouTubeThumbnailUrl(rawUrl: String): String? {
+    /**
+     * Wraps the embedded player inside a clean responsive HTML page loaded with baseURL
+     * `https://www.youtube.com` so Android WebView sends a valid Referer/Origin header.
+     */
+    fun buildYouTubeIframeHtml(
+        rawUrl: String,
+        autoplay: Boolean = false,
+        loop: Boolean = false,
+        mute: Boolean = false,
+        lowData: Boolean = true,
+    ): String? {
+        val embedUrl = extractYouTubeEmbedUrl(
+            rawUrl = rawUrl,
+            autoplay = autoplay,
+            loop = loop,
+            mute = mute,
+            lowData = lowData,
+        ) ?: return null
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="utf-8"/>
+              <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+              <meta name="referrer" content="strict-origin-when-cross-origin"/>
+              <style>
+                html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+                iframe { border: 0; width: 100%; height: 100%; display: block; }
+              </style>
+            </head>
+            <body>
+              <iframe
+                src="$embedUrl"
+                title="Al-Qimma Player"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                allowfullscreen>
+              </iframe>
+            </body>
+            </html>
+        """.trimIndent()
+    }
+
+    /**
+     * Builds a responsive HTML wrapper for TikTok's official embed v2 endpoint without
+     * modifying or stripping any provider-required player controls.
+     */
+    fun buildTikTokIframeHtml(
+        rawUrl: String,
+        autoplay: Boolean = false,
+        loop: Boolean = true,
+    ): String? {
+        val id = extractTikTokVideoId(rawUrl) ?: return null
+        val params = buildList {
+            add("lang=ar")
+            if (autoplay) add("autoplay=1")
+            if (loop) add("loop=1")
+        }.joinToString("&")
+        val embedUrl = "https://www.tiktok.com/embed/v2/$id?$params"
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="utf-8"/>
+              <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+              <meta name="referrer" content="strict-origin-when-cross-origin"/>
+              <style>
+                html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+                iframe { border: 0; width: 100%; height: 100%; display: block; }
+              </style>
+            </head>
+            <body>
+              <iframe
+                src="$embedUrl"
+                title="Al-Qimma Reel"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                allowfullscreen>
+              </iframe>
+            </body>
+            </html>
+        """.trimIndent()
+    }
+
+    fun extractYouTubeThumbnailUrl(rawUrl: String, lowData: Boolean = true): String? {
         val id = extractYouTubeVideoId(rawUrl) ?: return null
-        return "https://img.youtube.com/vi/$id/hqdefault.jpg"
+        val quality = if (lowData) "mqdefault.jpg" else "hqdefault.jpg"
+        return "https://i.ytimg.com/vi/$id/$quality"
     }
 
-    fun isDirectPdfUrl(rawUrl: String): Boolean {
-        val lower = rawUrl.trim().lowercase()
-        if (!lower.startsWith("https://")) return false
-        val pathOnly = lower.substringBefore('?').substringBefore('#')
-        return pathOnly.endsWith(".pdf")
-    }
+    fun isDirectPdfUrl(rawUrl: String): Boolean =
+        OfflineMediaManager.resolveDirectPdfDownloadUrl(rawUrl) != null
 
     fun buildGooglePdfViewerUrl(rawUrl: String): String? {
-        val trimmed = rawUrl.trim()
-        if (!trimmed.startsWith("https://")) return null
+        val trimmed = OfflineMediaManager.resolveDirectPdfDownloadUrl(rawUrl) ?: return null
         val encoded = runCatching { URLEncoder.encode(trimmed, "UTF-8") }.getOrNull() ?: return null
         return "https://docs.google.com/gview?embedded=true&url=$encoded"
     }
@@ -96,6 +215,7 @@ object WatchAndDownloadStore {
     private fun totalSecondsKey(accountKey: String) = "total_sec_${safeKey(accountKey)}"
     private fun shortWatchedKey(accountKey: String) = "short_watched_${safeKey(accountKey)}"
     private fun shortLikesKey(accountKey: String) = "short_likes_${safeKey(accountKey)}"
+    private fun shortBookmarksKey(accountKey: String) = "short_bookmarks_${safeKey(accountKey)}"
     private fun offlineSavedIdsKey() = "offline_saved_ids"
 
     /**
@@ -237,6 +357,37 @@ object WatchAndDownloadStore {
 
     private fun getLikedShortIds(context: Context, accountKey: String): Set<String> {
         val raw = prefs(context).getString(shortLikesKey(accountKey), null) ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i)
+                    if (v.isNotBlank()) add(v)
+                }
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    fun isShortBookmarked(context: Context, shortId: String, accountKey: String = "default"): Boolean =
+        getBookmarkedShortIds(context, accountKey).contains(shortId)
+
+    fun toggleShortBookmark(context: Context, shortId: String, accountKey: String = "default"): Boolean {
+        val set = getBookmarkedShortIds(context, accountKey).toMutableSet()
+        val nowSaved = if (set.contains(shortId)) {
+            set.remove(shortId)
+            false
+        } else {
+            set.add(shortId)
+            true
+        }
+        prefs(context).edit()
+            .putString(shortBookmarksKey(accountKey), JSONArray(set.toList()).toString())
+            .apply()
+        return nowSaved
+    }
+
+    fun getBookmarkedShortIds(context: Context, accountKey: String = "default"): Set<String> {
+        val raw = prefs(context).getString(shortBookmarksKey(accountKey), null) ?: return emptySet()
         return runCatching {
             val arr = JSONArray(raw)
             buildSet {

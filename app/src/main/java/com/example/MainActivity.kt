@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -107,6 +108,7 @@ import com.example.core.suppressAutoSignInThisSession
 import com.example.data.AlQimmaRepository
 import com.example.data.Community
 import com.example.data.CurriculumFilter
+import com.example.data.EgyptLocations
 import com.example.data.Exam
 import com.example.data.Grade
 import com.example.data.GuestProfile
@@ -115,6 +117,7 @@ import com.example.data.LocalSocialStore
 import com.example.data.NibrasAiViewModel
 import com.example.data.OWNER_USERNAME
 import com.example.data.PlanTier
+import com.example.data.StudentLocation
 import com.example.data.Track
 import com.example.data.UserRole
 import com.example.data.VerificationStatus
@@ -134,6 +137,7 @@ import com.example.ui.screens.LearnScreen
 import com.example.ui.screens.LiveYouTubeFeedScreen
 import com.example.ui.screens.MistakesBankScreen
 import com.example.ui.screens.NibrasScreen
+import com.example.ui.screens.OfflineDownloadsScreen
 import com.example.ui.screens.OwnerDashboardScreen
 import com.example.ui.screens.ParentModeScreen
 import com.example.ui.screens.RedeemCodeDialog
@@ -141,6 +145,7 @@ import com.example.ui.screens.ShortsFeedContent
 import com.example.ui.screens.StudyToolsScreen
 import com.example.ui.screens.SupportHubScreen
 import com.example.ui.theme.AlQimmaTheme
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
@@ -172,7 +177,7 @@ private data class FloatingNavItem(
 
 private val SIDE_NAV_ITEMS = listOf(
     FloatingNavItem("الدروس", Icons.Rounded.PlayCircle, Icons.Outlined.PlayCircle, "nav_learn", tabIndex = TAB_VIDEOS),
-    FloatingNavItem("شورتس", Icons.Rounded.VideoLibrary, Icons.Outlined.VideoLibrary, "nav_shorts", tabIndex = TAB_SHORTS),
+    FloatingNavItem("ريلز", Icons.Rounded.VideoLibrary, Icons.Outlined.VideoLibrary, "nav_shorts", tabIndex = TAB_SHORTS),
     FloatingNavItem("المجتمع", Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_communities", tabIndex = TAB_COMMUNITIES),
     FloatingNavItem("نِبراس", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_nibras", tabIndex = TAB_NIBRAS),
 )
@@ -521,18 +526,23 @@ private fun GuestShell(
     var showCompetitions by rememberSaveable { mutableStateOf(false) }
     var toolsInitialTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var showParentMode by rememberSaveable { mutableStateOf(false) }
+    var showOwnerDashboard by rememberSaveable { mutableStateOf(false) }
+    var showOfflineHub by rememberSaveable { mutableStateOf(false) }
     var showPlansSheet by remember { mutableStateOf(false) }
+    val isLocalOwner = guestProfile.isLocalOwner
 
-    val hasOverlay = toolsInitialTab != null || showParentMode || showCompetitions
+    val hasOverlay = toolsInitialTab != null || showParentMode || showCompetitions || showOfflineHub || (showOwnerDashboard && isLocalOwner)
     val handleNavSelect: (FloatingNavItem) -> Unit = { item ->
         if (item.isCompetitions) {
             toolsInitialTab = null
             showParentMode = false
+            showOfflineHub = false
             showCompetitions = true
         } else {
             showCompetitions = false
             toolsInitialTab = null
             showParentMode = false
+            showOfflineHub = false
             selectedTab = item.tabIndex
         }
     }
@@ -555,10 +565,10 @@ private fun GuestShell(
                         FloatingTabletRail(
                             selectedTab = selectedTab,
                             showCompetitions = showCompetitions,
-                            isAdmin = false,
+                            isAdmin = isLocalOwner,
                             onHomeClick = { showCompetitions = false; selectedTab = TAB_HOME },
                             onSelectItem = handleNavSelect,
-                            onOpenOwner = {},
+                            onOpenOwner = { if (isLocalOwner) showOwnerDashboard = true },
                             modifier = Modifier
                                 .statusBarsPadding()
                                 .padding(vertical = 14.dp, horizontal = 10.dp),
@@ -568,17 +578,19 @@ private fun GuestShell(
                         if (!hasOverlay) {
                             FloatingTopPillBar(
                                 isAccountSelected = selectedTab == TAB_ACCOUNT,
-                                isAdmin = false,
+                                isAdmin = isLocalOwner,
+                                hasPro = isLocalOwner,
                                 onOpenSupport = {
                                     openTelegramSupport(
                                         context,
                                         "السلام عليكم، أحتاج مساعدة في تطبيق القمة.\nالاسم: ${guestProfile.displayName}\nاليوزر: @${guestProfile.username}",
                                     )
                                 },
+                                onOpenPlans = { showPlansSheet = true },
                                 onOpenLibrary = { toolsInitialTab = 0 },
                                 onOpenTimer = { toolsInitialTab = 2 },
                                 onOpenAccount = { selectedTab = TAB_ACCOUNT },
-                                onOpenOwner = {},
+                                onOpenOwner = { if (isLocalOwner) showOwnerDashboard = true },
                                 onLogoClick = { selectedTab = TAB_HOME },
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
@@ -610,6 +622,10 @@ private fun GuestShell(
                                 onSetPlansSheet = { showPlansSheet = it },
                                 showCompetitions = showCompetitions,
                                 onSetCompetitions = { showCompetitions = it },
+                                showOwnerDashboard = showOwnerDashboard,
+                                onSetOwnerDashboard = { showOwnerDashboard = it },
+                                showOfflineHub = showOfflineHub,
+                                onSetOfflineHub = { showOfflineHub = it },
                                 onDeleteAccount = onDeleteAccount,
                             )
                         }
@@ -706,10 +722,14 @@ private fun AuthenticatedShell(
     var showParentMode by rememberSaveable { mutableStateOf(false) }
     var showMistakesBank by rememberSaveable { mutableStateOf(false) }
     var showTrendingFeed by rememberSaveable { mutableStateOf(false) }
+    var showOfflineHub by rememberSaveable { mutableStateOf(false) }
     var showRedeemDialog by remember { mutableStateOf(false) }
     var showPlansSheet by remember { mutableStateOf(false) }
     var localMeta by remember(uid, isAdmin) {
         mutableStateOf(LocalSocialStore.loadAccountMeta(context, uid, isAdmin))
+    }
+    var studentLocation by remember(uid) {
+        mutableStateOf(EgyptLocations.loadLocation(context, uid))
     }
     var dismissedSetupThisSession by remember(uid) { mutableStateOf(false) }
     val effectiveUsername = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" }
@@ -725,7 +745,7 @@ private fun AuthenticatedShell(
     }
 
     val showOwnerOverlay = showOwnerDashboard && isAdmin
-    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode || showMistakesBank || showTrendingFeed
+    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode || showMistakesBank || showTrendingFeed || showOfflineHub
     val hideChromeForFullScreenMedia = activeLesson != null && selectedTab == TAB_VIDEOS
 
     // Return to Home on back press when viewing secondary tabs (Videos handles its own internal stack)
@@ -850,6 +870,17 @@ private fun AuthenticatedShell(
                         onBack = { supportInitialTab = null },
                     )
                 }
+            } else if (showOfflineHub) {
+                Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
+                    OfflineDownloadsScreen(
+                        onOpenLesson = { lesson ->
+                            showOfflineHub = false
+                            activeLesson = lesson
+                            selectedTab = TAB_VIDEOS
+                        },
+                        onBack = { showOfflineHub = false },
+                    )
+                }
             } else if (showMistakesBank) {
                 Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
                     MistakesBankScreen(
@@ -912,7 +943,9 @@ private fun AuthenticatedShell(
                                 FloatingTopPillBar(
                                     isAccountSelected = selectedTab == TAB_ACCOUNT,
                                     isAdmin = isAdmin && !previewAsStudent,
+                                    hasPro = profile?.hasProAccess == true && !(isAdmin && previewAsStudent),
                                     onOpenSupport = { supportInitialTab = 1 },
+                                    onOpenPlans = { showPlansSheet = true },
                                     onOpenLibrary = { toolsInitialTab = 0 },
                                     onOpenTimer = { toolsInitialTab = 2 },
                                     onOpenAccount = { selectedTab = TAB_ACCOUNT },
@@ -1003,25 +1036,38 @@ private fun AuthenticatedShell(
                                             onApplyAiStudyPlan = { tasks, done -> vm.applyAiStudyPlan(tasks, done) },
                                         )
 
-                                        TAB_COMMUNITIES -> CommunitiesScreen(
-                                            profile = profile,
-                                            isAdmin = isAdmin && !previewAsStudent,
-                                            communitiesState = communitiesState,
-                                            activeCommunity = activeCommunity,
-                                            messagesState = messagesState,
-                                            onOpenCommunity = openCommunity,
-                                            onJoinCommunity = { vm.joinCommunity(it) },
-                                            onSendMessage = { comm, body ->
-                                                vm.sendCommunityMessage(
-                                                    community = comm,
-                                                    authorName = profile?.displayName ?: displayName,
-                                                    authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
-                                                    body = body,
-                                                )
-                                            },
-                                            onOpenRedeemCode = { showRedeemDialog = true },
-                                            onOpenCompetitions = { showCompetitions = true },
-                                        )
+                                        TAB_COMMUNITIES -> {
+                                            val mergedCommunitiesState = when (val st = communitiesState) {
+                                                is UiState.Success -> {
+                                                    val locGroups = EgyptLocations.buildLocalGroups(
+                                                        location = studentLocation,
+                                                        userGrade = profile?.gradeEnum ?: Grade.THIRD,
+                                                    )
+                                                    val locIds = locGroups.map { it.id }.toSet()
+                                                    UiState.Success(locGroups + st.data.filterNot { it.id in locIds })
+                                                }
+                                                else -> st
+                                            }
+                                            CommunitiesScreen(
+                                                profile = profile,
+                                                isAdmin = isAdmin && !previewAsStudent,
+                                                communitiesState = mergedCommunitiesState,
+                                                activeCommunity = activeCommunity,
+                                                messagesState = messagesState,
+                                                onOpenCommunity = openCommunity,
+                                                onJoinCommunity = { vm.joinCommunity(it) },
+                                                onSendMessage = { comm, body ->
+                                                    vm.sendCommunityMessage(
+                                                        community = comm,
+                                                        authorName = profile?.displayName ?: displayName,
+                                                        authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
+                                                        body = body,
+                                                    )
+                                                },
+                                                onOpenRedeemCode = { showRedeemDialog = true },
+                                                onOpenCompetitions = { showCompetitions = true },
+                                            )
+                                        }
 
                                         TAB_ACCOUNT -> AccountScreen(
                                             profile = profile,
@@ -1049,6 +1095,8 @@ private fun AuthenticatedShell(
                                                 localMeta = saved
                                             },
                                             onOpenPlans = { showPlansSheet = true },
+                                            onOpenOfflineHub = { showOfflineHub = true },
+                                            onLocationSaved = { loc -> studentLocation = loc },
                                         )
 
                                         TAB_SHORTS -> ShortsFeedContent(
@@ -1059,6 +1107,8 @@ private fun AuthenticatedShell(
                                             authorName = effectiveAuthorName,
                                             authorUsername = effectiveUsername,
                                             authorVerified = effectiveVerified,
+                                            hasPro = profile?.hasProAccess == true && !(isAdmin && previewAsStudent),
+                                            onOpenPlans = { showPlansSheet = true },
                                             onShortWatchedReward = { short ->
                                                 scope.launch {
                                                     snackbarHostState.showSnackbar("تمت مشاهدة «${short.title}» داخل التطبيق ✓")
@@ -1128,7 +1178,8 @@ private fun AuthenticatedShell(
             ownerKey = uid,
             isOwner = isAdmin,
             onSave = { name, handle, sys, grade, track, bacTrack ->
-                vm.updateOwnProfile(name, grade, track, profile.school)
+                val schoolLabel = studentLocation.toSchoolStorageString().ifBlank { profile.school }
+                vm.updateOwnProfile(name, grade, track, schoolLabel)
                 val updatedMeta = localMeta.copy(
                     username = handle,
                     system = sys,
@@ -1140,10 +1191,11 @@ private fun AuthenticatedShell(
                 localMeta = updatedMeta
                 dismissedSetupThisSession = true
                 scope.launch {
-                    snackbarHostState.showSnackbar("تم حفظ صفك ومسارك بنجاح — المحتوى مخصص لك الآن!")
+                    snackbarHostState.showSnackbar("تم حفظ صفك ومسارك ومجموعات مدرستك بنجاح!")
                 }
             },
             onDismiss = { dismissedSetupThisSession = true },
+            onLocationSaved = { loc -> studentLocation = loc },
         )
     }
 }
@@ -1152,7 +1204,9 @@ private fun AuthenticatedShell(
 private fun FloatingTopPillBar(
     isAccountSelected: Boolean,
     isAdmin: Boolean,
+    hasPro: Boolean = false,
     onOpenSupport: () -> Unit,
+    onOpenPlans: () -> Unit = {},
     onOpenLibrary: () -> Unit,
     onOpenTimer: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -1163,8 +1217,11 @@ private fun FloatingTopPillBar(
     Surface(
         shape = RoundedCornerShape(100.dp),
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        tonalElevation = 2.dp,
+        border = BorderStroke(
+            width = if (hasPro) 1.5.dp else 1.dp,
+            color = if (hasPro) QimmaGold.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+        ),
+        shadowElevation = if (hasPro) 8.dp else 3.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1174,23 +1231,33 @@ private fun FloatingTopPillBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Support Pill Button
+            // VIP Status Pill (gold crown for subscribers, sleek upgrade button for free students)
             Surface(
-                onClick = onOpenSupport,
+                onClick = onOpenPlans,
                 shape = RoundedCornerShape(100.dp),
-                color = QimmaPrimary.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, accentTextColor().copy(alpha = 0.35f)),
+                color = if (hasPro) QimmaGold else QimmaGold.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, QimmaGold.copy(alpha = if (hasPro) 1f else 0.6f)),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
-                    .testTag("top_support_button"),
+                    .testTag("top_vip_button"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Icon(Icons.Rounded.HeadsetMic, contentDescription = "الدعم", tint = accentTextColor(), modifier = Modifier.size(18.dp))
-                    Text("الدعم", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accentTextColor())
+                    Icon(
+                        imageVector = Icons.Rounded.WorkspacePremium,
+                        contentDescription = if (hasPro) "اشتراك VIP مفعل" else "ترقية إلى VIP",
+                        tint = if (hasPro) NavyDeep else QimmaGold,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = if (hasPro) "VIP" else "ترقية",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (hasPro) NavyDeep else QimmaGold,
+                    )
                 }
             }
 

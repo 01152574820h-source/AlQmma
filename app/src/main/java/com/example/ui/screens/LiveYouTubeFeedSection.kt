@@ -152,7 +152,7 @@ fun LiveYouTubeFeedScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("ترند YouTube المباشر", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        Text("الأكثر رواجاً لصفك الآن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                         Text(gradeLabel, style = MaterialTheme.typography.labelSmall, color = QimmaGold)
                     }
                     IconButton(

@@ -226,7 +226,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Sleek Obsidian + Emerald + Gold Student Hero
+            // 1. Sleek Obsidian + Emerald + Gold Student Hero (dramatic VIP distinction!)
             item {
                 AnimatedVisibility(
                     visible = heroVisible,
@@ -234,15 +234,19 @@ fun HomeScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(26.dp),
-                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.34f)),
+                        border = BorderStroke(
+                            width = if (hasPro) 2.dp else 1.dp,
+                            color = if (hasPro) QimmaGold else QimmaGold.copy(alpha = 0.34f),
+                        ),
                         color = Color.Transparent,
-                        shadowElevation = 8.dp,
+                        shadowElevation = if (hasPro) 12.dp else 6.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
                             .background(
                                 Brush.linearGradient(
-                                    listOf(QimmaPrimaryDeep, NavyDeep, NavyDeep)
+                                    if (hasPro) listOf(Color(0xFF2E240D), QimmaPrimaryDeep, NavyDeep)
+                                    else listOf(QimmaPrimaryDeep, NavyDeep, NavyDeep)
                                 )
                             ),
                     ) {
@@ -250,6 +254,25 @@ fun HomeScreen(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
+                            if (hasPro) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AlQimmaBadge(
+                                        text = "عضو القمة VIP الذهبي",
+                                        containerColor = QimmaGold,
+                                        contentColor = NavyDeep,
+                                        icon = Icons.Rounded.WorkspacePremium,
+                                    )
+                                    Text(
+                                        text = "كل المزايا مفتوحة بلا إعلانات",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = QimmaGold.copy(alpha = 0.9f),
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -594,8 +617,8 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                         )
                         BentoHubTile(
-                            title = "شورتس سريعة",
-                            subtitle = "ملخصات داخل التطبيق",
+                            title = "ريلز القمة",
+                            subtitle = "مقاطع سريعة وملخصات VIP",
                             icon = Icons.Rounded.VideoLibrary,
                             accent = AccentRose,
                             onClick = onOpenShorts,
@@ -671,16 +694,16 @@ fun HomeScreen(
                 }
             }
 
-            // 5.5 Live YouTube Trending Banner (auto-updated by API for student's grade/track!)
+            // 5.5 Live Trending Lessons Banner (neutral Al-Qimma branding!)
             item {
                 Surface(
                     onClick = onOpenTrending,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = AccentRose.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, AccentRose.copy(alpha = 0.44f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("home_live_youtube_trending_card"),
+                        .testTag("home_live_trending_card"),
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -698,18 +721,121 @@ fun HomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "ترند YouTube المباشر لصفك",
+                                text = "الأكثر رواجاً لصفك الآن",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = AccentRose,
                             )
                             Text(
-                                text = "أحدث وأكثر الفيديوهات مشاهدة لـ $gradeLabel — تُشغّل داخل التطبيق",
+                                text = "أحدث وأعلى الدروس مشاهدة لـ $gradeLabel — محدّث تلقائياً",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    }
+                }
+            }
+
+            // 5.75 Vertical Portrait Preview Strip for "ريلز القمة"
+            if (myLessons.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeaderRow(
+                            title = "ريلز القمة السريعة",
+                            actionLabel = "مشاهدة الكل",
+                            onAction = onOpenShorts,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(myLessons.take(6), key = { "reel_prev_${it.id}" }) { reelItem ->
+                                val isVipPreview = (myLessons.indexOf(reelItem) % 3 == 2)
+                                Surface(
+                                    onClick = onOpenShorts,
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = NavyDeep,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isVipPreview) QimmaGold.copy(alpha = 0.72f) else QimmaPrimary.copy(alpha = 0.38f),
+                                    ),
+                                    modifier = Modifier
+                                        .width(126.dp)
+                                        .height(186.dp),
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        YouTubeThumbnailImage(
+                                            videoUrl = reelItem.videoUrl,
+                                            subject = reelItem.subject,
+                                            contentDescription = reelItem.title,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(NavyDeep.copy(alpha = 0.16f), NavyDeep.copy(alpha = 0.9f))
+                                                    )
+                                                ),
+                                        )
+                                        if (isVipPreview) {
+                                            Surface(
+                                                shape = RoundedCornerShape(100.dp),
+                                                color = QimmaGold,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(7.dp),
+                                            ) {
+                                                Text(
+                                                    text = "VIP",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = NavyDeep,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = NavyDeep.copy(alpha = 0.65f),
+                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(36.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Rounded.PlayArrow,
+                                                    contentDescription = "فتح الريل",
+                                                    tint = if (isVipPreview) QimmaGold else Color.White,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(8.dp),
+                                        ) {
+                                            Text(
+                                                text = reelItem.subject,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isVipPreview) QimmaGold else QimmaElectric,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = reelItem.title,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

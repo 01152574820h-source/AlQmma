@@ -95,11 +95,28 @@ private fun toArabicAuthError(detail: String): String = when {
         "تعذر الاتصال بخوادم Google. تأكد من الإنترنت وحاول مرة أخرى [$detail]."
     detail.contains("NoCredential", ignoreCase = true) ||
         detail.contains("no credential", ignoreCase = true) ->
-        "لا يوجد حساب Google متاح أو جاهز على الهاتف الآن [$detail]. أضف حساب Google وتأكد من تحديث Google Play Services."
+        "لا يوجد حساب Google جاهز للربط على الجهاز [$detail]. جرّب زر «إضافة حساب Google» بالأسفل، أو تأكد من تسجيل بصمة SHA-1 لنسخة GitHub في Firebase. يمكنك أيضاً الدخول فوراً بالبريد وكلمة السر بكامل المميزات."
     detail.isNotBlank() ->
         "تعذّر إكمال تسجيل الدخول بحساب Google [$detail]. انسخ الرسالة للدعم أو ادخل بالبريد وكلمة السر."
     else ->
         "تعذّر تسجيل الدخول بحساب Google. يمكنك استخدام التسجيل بالبريد وكلمة السر بالأسفل."
+}
+
+fun openAddGoogleAccountSettings(context: Context) {
+    runCatching {
+        val intent = android.content.Intent(android.provider.Settings.ACTION_ADD_ACCOUNT).apply {
+            putExtra(android.provider.Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        runCatching {
+            val fallback = android.content.Intent(android.provider.Settings.ACTION_SYNC_SETTINGS).apply {
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(fallback)
+        }
+    }
 }
 
 private suspend fun finishFirebaseGoogleSignIn(

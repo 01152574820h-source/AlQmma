@@ -180,10 +180,13 @@ data class GuestProfile(
     val baccalaureateTrack: BaccalaureateTrack,
     val selectedBacElective: String = "",
     val school: String = "",
+    val governorate: String = "",
+    val district: String = "",
     val xp: Long = 0L,
     val lessonsCompleted: Long = 0L,
     val examsTaken: Long = 0L,
     val hasPassword: Boolean = false,
+    val isLocalOwner: Boolean = false,
 ) {
     val gradeTitleAr: String
         get() = when (system) {
@@ -208,8 +211,8 @@ data class GuestProfile(
         grade = grade.name,
         track = track.name,
         school = school,
-        role = UserRole.STUDENT.name,
-        planTier = PlanTier.FREE.name,
+        role = if (isLocalOwner) UserRole.ADMIN.name else UserRole.STUDENT.name,
+        planTier = if (isLocalOwner) PlanTier.YEARLY.name else PlanTier.FREE.name,
         xp = xp,
         streakDays = 1L,
         lessonsCompleted = lessonsCompleted,
@@ -502,10 +505,13 @@ object LocalSocialStore {
         baccalaureateTrack = BaccalaureateTrack.safeParse(o.optString("bac_track", "")),
         selectedBacElective = o.optString("bac_elective", ""),
         school = o.optString("school", ""),
+        governorate = o.optString("governorate", ""),
+        district = o.optString("district", ""),
         xp = o.optLong("xp", 0L),
         lessonsCompleted = o.optLong("lessons_done", 0L),
         examsTaken = o.optLong("exams_taken", 0L),
         hasPassword = o.optString("password_hash", "").isNotBlank(),
+        isLocalOwner = o.optBoolean("is_local_owner", false),
     )
 
     private fun profileToJson(profile: GuestProfile, existing: JSONObject? = null): JSONObject {
@@ -520,10 +526,33 @@ object LocalSocialStore {
         o.put("bac_track", profile.baccalaureateTrack.name)
         o.put("bac_elective", profile.selectedBacElective.trim())
         o.put("school", profile.school.trim())
+        o.put("governorate", profile.governorate.trim())
+        o.put("district", profile.district.trim())
         o.put("xp", profile.xp)
         o.put("lessons_done", profile.lessonsCompleted)
         o.put("exams_taken", profile.examsTaken)
+        o.put("is_local_owner", profile.isLocalOwner)
         return o
+    }
+
+    private fun isOwnerAccessCodeConfigured(): Boolean {
+        val secret = com.example.BuildConfig.OWNER_ACCESS_CODE.trim()
+        return secret.length >= 6 && secret != "YOUR_OWNER_ACCESS_CODE"
+    }
+
+    /**
+     * Verifies the platform owner's local studio code (`OWNER_ACCESS_CODE` from BuildConfig/.env/Secrets)
+     * using constant-time SHA-256 comparison — never hardcodes a plaintext password in source control.
+     */
+    fun verifyOwnerAccessCode(identifier: String, password: String): Boolean {
+        val cleanId = identifier.trim().removePrefix("@")
+        if (!cleanId.equals(OWNER_USERNAME, ignoreCase = true)) return false
+        if (!isOwnerAccessCodeConfigured() || password.isEmpty()) return false
+        val expected = MessageDigest.getInstance("SHA-256")
+            .digest(com.example.BuildConfig.OWNER_ACCESS_CODE.trim().toByteArray(Charsets.UTF_8))
+        val actual = MessageDigest.getInstance("SHA-256")
+            .digest(password.toByteArray(Charsets.UTF_8))
+        return MessageDigest.isEqual(actual, expected)
     }
 
     fun listSavedAccountsCount(context: Context): Int = readAccountsArray(context).length()
@@ -539,6 +568,9 @@ object LocalSocialStore {
         track: Track,
         bacTrack: BaccalaureateTrack,
         bacElective: String,
+        governorate: String = "",
+        district: String = "",
+        school: String = "",
     ): Result<GuestProfile> {
         val cleanName = displayName.trim()
         val cleanHandle = sanitizeUsername(username)
@@ -550,7 +582,7 @@ object LocalSocialStore {
             return Result.failure(IllegalArgumentException("اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل."))
         }
         if (cleanHandle.equals(OWNER_USERNAME, ignoreCase = true)) {
-            return Result.failure(IllegalArgumentException("اسم المستخدم @$OWNER_USERNAME محجوز رسمياً لمالك المنصة (يتطلب دخول Google)."))
+            return Result.failure(IllegalArgumentException("اسم المستخدم @$OWNER_USERNAME محجوز رسمياً لمالك المنصة (يتطلب دخول Google أو كود المالك)."))
         }
         if (!isValidEmail(cleanEmail)) {
             return Result.failure(IllegalArgumentException("أدخل بريداً إلكترونياً صحيحاً (مثال: name@example.com)."))
@@ -594,7 +626,11 @@ object LocalSocialStore {
                     bacTrack.electiveChoices.firstOrNull().orEmpty()
                 } else ""
             },
+            school = school.trim(),
+            governorate = governorate.trim(),
+            district = district.trim(),
             hasPassword = true,
+            isLocalOwner = false,
         )
         val record = profileToJson(profile).apply {
             put("password_salt", salt)
@@ -616,6 +652,43 @@ object LocalSocialStore {
         if (identifier.isBlank() || password.isEmpty()) {
             return Result.failure(IllegalArgumentException("أدخل البريد الإلكتروني (أو اليوزر) وكلمة السر."))
         }
+
+        // Local Owner Studio authentication backed strictly by BuildConfig.OWNER_ACCESS_CODE
+        if (identifier == OWNER_USERNAME.lowercase(Locale.ROOT)) {
+            if (!isOwnerAccessCodeConfigured()) {
+                return Result.failure(
+                    IllegalArgumentException(
+                        "دخول المالك (@$OWNER_USERNAME) يحتاج ضبط المتغير OWNER_ACCESS_CODE في الأسرار (Secrets) أولاً، أو الدخول بـ Google بحساب المالك."
+                    )
+                )
+            }
+            if (!verifyOwnerAccessCode(identifier, password)) {
+                return Result.failure(IllegalArgumentException("كلمة مرور المالك غير صحيحة."))
+            }
+            val arr = readAccountsArray(context)
+            var existingOwner: GuestProfile? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optString("accountId") == "owner_hamo_local") {
+                    existingOwner = jsonToProfile(o).copy(isLocalOwner = true, username = OWNER_USERNAME)
+                }
+            }
+            val ownerProfile = existingOwner ?: GuestProfile(
+                accountId = "owner_hamo_local",
+                displayName = "مالك القمة (@$OWNER_USERNAME)",
+                username = OWNER_USERNAME,
+                email = OWNER_RESERVED_EMAIL,
+                system = EducationSystem.THANAWEya,
+                grade = Grade.THIRD,
+                track = Track.SCIENCE,
+                baccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
+                hasPassword = true,
+                isLocalOwner = true,
+            )
+            saveGuestProfile(context, ownerProfile)
+            return Result.success(ownerProfile)
+        }
+
         val arr = readAccountsArray(context)
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -753,7 +826,7 @@ object LocalSocialStore {
         }
         writeAccountsArray(context, newArr)
         setActiveLocalAccountId(context, profile.accountId)
-        claimUsername(context, safeHandle, profile.accountId, isVerifiedOwner = false)
+        claimUsername(context, safeHandle, profile.accountId, isVerifiedOwner = profile.isLocalOwner)
     }
 
     /** Clears active session pointer ONLY — preserves all accounts and data. */

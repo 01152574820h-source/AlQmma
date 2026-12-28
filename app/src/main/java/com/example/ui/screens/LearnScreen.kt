@@ -179,7 +179,7 @@ fun LearnScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             edgePadding = 12.dp,
         ) {
-            listOf("الفيديوهات", "ترند YouTube", "الامتحانات", "نتائجي").forEachIndexed { idx, title ->
+            listOf("الفيديوهات", "الأكثر رواجاً", "الامتحانات", "نتائجي").forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },

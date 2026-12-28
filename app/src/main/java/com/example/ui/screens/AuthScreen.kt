@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.core.onGoogleSignInClicked
+import com.example.core.openAddGoogleAccountSettings
 import com.example.data.GuestProfile
 import com.example.data.openTelegramSupport
 import com.example.ui.components.AlQimmaAmbientBackground
@@ -399,6 +400,23 @@ fun AuthScreen(
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.Bold,
                                     )
+                                }
+                                if (errorMessage.orEmpty().contains("NoCredential", ignoreCase = true) ||
+                                    errorMessage.orEmpty().contains("no credential", ignoreCase = true)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { openAddGoogleAccountSettings(context) },
+                                        border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.7f)),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    ) {
+                                        Text(
+                                            text = "إضافة حساب Google في إعدادات الهاتف",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = QimmaGold,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -33,13 +33,19 @@ class WatchAndDownloadStoreTest {
 
         val embed = MediaUrlHelper.extractYouTubeEmbedUrl(shortsUrl, loop = true)
         assertNotNull(embed)
-        assertTrue(embed!!.startsWith("https://www.youtube-nocookie.com/embed/Zxy987-6543"))
+        assertTrue(embed!!.startsWith("https://www.youtube.com/embed/Zxy987-6543"))
         assertTrue(embed.contains("playsinline=1"))
         assertTrue(embed.contains("loop=1"))
+        assertTrue(embed.contains("origin=https://www.youtube.com"))
+        assertTrue(embed.contains("vq=medium"))
 
         assertEquals(
-            "https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
-            MediaUrlHelper.extractYouTubeThumbnailUrl(watchUrl),
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+            MediaUrlHelper.extractYouTubeThumbnailUrl(watchUrl, lowData = true),
+        )
+        assertEquals(
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            MediaUrlHelper.extractYouTubeThumbnailUrl(watchUrl, lowData = false),
         )
     }
 
