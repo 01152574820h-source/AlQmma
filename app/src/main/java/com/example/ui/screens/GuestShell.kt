@@ -147,6 +147,11 @@ fun GuestModeContent(
     var activeLesson by remember { mutableStateOf<Lesson?>(null) }
     var activeCommunity by remember { mutableStateOf<Community?>(null) }
     var chatMessages by remember { mutableStateOf<List<CommunityMessage>>(emptyList()) }
+    var localJoinedIds by remember(accountId) {
+        mutableStateOf(LocalSocialStore.getJoinedCommunityIds(context, accountId))
+    }
+    var localMembershipVersion by remember { mutableStateOf(0) }
+    var localReactionsMap by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
     var showMistakesBank by remember { mutableStateOf(false) }
     var showTrendingFeed by remember { mutableStateOf(false) }
 
@@ -160,10 +165,12 @@ fun GuestModeContent(
             verificationStatus = if (isLocalOwner) VerificationStatus.VERIFIED else VerificationStatus.NONE,
         )
     }
-    val mergedCommunities = remember(studentLocation, guestProfile.grade, localCommunities.size) {
+    val mergedCommunities = remember(studentLocation, guestProfile.grade, localCommunities.size, localMembershipVersion) {
         val locGroups = EgyptLocations.buildLocalGroups(studentLocation, guestProfile.grade)
         val locIds = locGroups.map { it.id }.toSet()
-        locGroups + localCommunities.filterNot { it.id in locIds }
+        (locGroups + localCommunities.filterNot { it.id in locIds }).map { comm ->
+            comm.copy(memberCount = LocalSocialStore.getLocalCommunityMemberCount(context, comm.id))
+        }
     }
 
     val localLeaderboard = remember(guestProfile, localAttempts.size) {
@@ -289,9 +296,49 @@ fun GuestModeContent(
                         track = track.name,
                         durationMinutes = mins.toLong(),
                         accessLevel = access.name,
+                        questionCount = qs.size.toLong(),
                         questions = qs,
                     )
                 }
+            },
+            onCreateSmartExam = { draft ->
+                localExams.add(
+                    0,
+                    Exam(
+                        id = "owner_e_${UUID.randomUUID()}",
+                        title = draft.title,
+                        subject = draft.subject,
+                        unitName = draft.unitName,
+                        pdfUrl = draft.pdfUrl,
+                        grade = draft.grade.name,
+                        track = draft.track.name,
+                        durationMinutes = draft.durationMinutes.toLong(),
+                        passPercent = draft.passPercent.toLong(),
+                        accessLevel = draft.accessLevel.name,
+                        questionCount = draft.questions.size.toLong(),
+                        questions = draft.questions,
+                    ),
+                )
+                onNotify("تم إنشاء الامتحان «${draft.title}» (${draft.questions.size} سؤال) بنجاح!")
+            },
+            onUpdateSmartExam = { id, draft ->
+                val i = localExams.indexOfFirst { it.id == id }
+                if (i >= 0) {
+                    localExams[i] = localExams[i].copy(
+                        title = draft.title,
+                        subject = draft.subject,
+                        unitName = draft.unitName,
+                        pdfUrl = draft.pdfUrl,
+                        grade = draft.grade.name,
+                        track = draft.track.name,
+                        durationMinutes = draft.durationMinutes.toLong(),
+                        passPercent = draft.passPercent.toLong(),
+                        accessLevel = draft.accessLevel.name,
+                        questionCount = draft.questions.size.toLong(),
+                        questions = draft.questions,
+                    )
+                }
+                onNotify("تم تحديث الامتحان «${draft.title}» بنجاح!")
             },
             onDeleteExam = { id -> localExams.removeAll { it.id == id } },
             onCreateCommunity = { name, desc, type, scope, subj, notice, access ->
@@ -375,6 +422,30 @@ fun GuestModeContent(
                 )
             },
             onDeleteShort = { id -> localShorts.removeAll { it.id == id } },
+            onToggleShortVip = { shortId, makeVip ->
+                val idx = localShorts.indexOfFirst { it.id == shortId }
+                if (idx >= 0) {
+                    localShorts[idx] = localShorts[idx].copy(
+                        accessLevel = if (makeVip) com.example.data.AccessLevel.PRO.name else com.example.data.AccessLevel.FREE.name
+                    )
+                }
+            },
+            onCreateShortWithAccess = { title, subj, scope, teacher, secs, takeaway, url, access ->
+                localShorts.add(
+                    0,
+                    StudyShort(
+                        id = "owner_s_${UUID.randomUUID()}",
+                        title = title,
+                        subject = subj,
+                        grade = scope.name,
+                        teacherName = teacher,
+                        durationSec = secs.toLong(),
+                        keyTakeaway = takeaway,
+                        youtubeUrl = url,
+                        accessLevel = access.name,
+                    ),
+                )
+            },
             onAnswerQuestion = { id, reply, by ->
                 val i = localTeacherQuestions.indexOfFirst { it.id == id }
                 if (i >= 0) localTeacherQuestions[i] = localTeacherQuestions[i].copy(answerText = reply, answeredByName = by, status = "ANSWERED")
@@ -410,6 +481,7 @@ fun GuestModeContent(
             grade = guestProfile.grade,
             track = guestProfile.track,
             bacTrack = guestProfile.baccalaureateTrack,
+            selectedBacElective = guestProfile.selectedBacElective,
             onPlayLessonInApp = { lesson ->
                 showTrendingFeed = false
                 activeLesson = lesson
@@ -468,6 +540,7 @@ fun GuestModeContent(
             authorVerified = isLocalOwner,
             system = guestProfile.system,
             bacTrack = guestProfile.baccalaureateTrack,
+            selectedBacElective = guestProfile.selectedBacElective,
             onOpenPlans = { onSetPlansSheet(true) },
             accountKey = accountId,
             onShortWatchedReward = { short ->
@@ -582,6 +655,14 @@ fun GuestModeContent(
                             onOpenShorts = { onSelectTab(5) },
                             onOpenMistakesBank = { showMistakesBank = true },
                             onOpenTrending = { showTrendingFeed = true },
+                            shortsState = UiState.Success(localShorts.toList()),
+                            selectedBacElective = guestProfile.selectedBacElective,
+                            onDailyCheckIn = { streak, xpBonus ->
+                                val updated = guestProfile.copy(xp = guestProfile.xp + xpBonus)
+                                LocalSocialStore.saveGuestProfile(context, updated)
+                                onUpdateGuest(updated)
+                                onNotify("مبروك! +$xpBonus XP لحضورك اليومي (سلسلة $streak يوم) 🔥")
+                            },
                         )
 
                         1 -> LearnScreen(
@@ -631,6 +712,7 @@ fun GuestModeContent(
                             system = guestProfile.system,
                             bacTrack = guestProfile.baccalaureateTrack,
                             onOpenPlans = { onSetPlansSheet(true) },
+                            selectedBacElective = guestProfile.selectedBacElective,
                         )
 
                         // REAL Nibras AI for ALL Email/Password accounts (App Check, no Google Sign-In needed!)
@@ -656,7 +738,10 @@ fun GuestModeContent(
                         )
 
                         3 -> {
-                            val welcomeMessages = if (activeCommunity?.id == "ch_alqimma_official" && chatMessages.isEmpty()) {
+                            val liveActive = activeCommunity?.let { cur ->
+                                mergedCommunities.firstOrNull { it.id == cur.id } ?: cur
+                            }
+                            val welcomeMessages = if (liveActive?.id == "ch_alqimma_official" && chatMessages.isEmpty()) {
                                 listOf(
                                     CommunityMessage(
                                         id = "official_welcome_1",
@@ -669,21 +754,48 @@ fun GuestModeContent(
                             } else {
                                 chatMessages
                             }
+                            val reactionCounts = remember(localReactionsMap) {
+                                localReactionsMap.mapValues { (_, userMap) ->
+                                    userMap.values.groupingBy { it }.eachCount()
+                                }
+                            }
+                            val myReactions = remember(localReactionsMap, accountId) {
+                                localReactionsMap.mapNotNull { (msgId, userMap) ->
+                                    userMap[accountId]?.let { msgId to it }
+                                }.toMap()
+                            }
                             CommunitiesScreen(
                                 profile = asUserProfile,
                                 isAdmin = isLocalOwner,
                                 communitiesState = UiState.Success(mergedCommunities),
-                                activeCommunity = activeCommunity,
+                                activeCommunity = liveActive,
                                 messagesState = UiState.Success(welcomeMessages),
                                 onOpenCommunity = { comm ->
                                     activeCommunity = comm
-                                    chatMessages = if (comm != null) {
-                                        LocalSocialStore.loadLocalCommunityMessages(context, comm.id)
-                                    } else emptyList()
+                                    if (comm != null) {
+                                        chatMessages = LocalSocialStore.loadLocalCommunityMessages(context, comm.id)
+                                        localReactionsMap = LocalSocialStore.loadLocalMessageReactions(context, comm.id)
+                                    } else {
+                                        chatMessages = emptyList()
+                                        localReactionsMap = emptyMap()
+                                    }
                                 },
-                                onJoinCommunity = { commId ->
-                                    val commName = mergedCommunities.firstOrNull { it.id == commId }?.name ?: "المجموعة"
-                                    onNotify("تم الانضمام إلى «$commName» بنجاح!")
+                                onJoinCommunity = { comm ->
+                                    val newlyJoined = LocalSocialStore.joinLocalCommunity(context, comm.id, accountId)
+                                    if (newlyJoined) {
+                                        localJoinedIds = LocalSocialStore.getJoinedCommunityIds(context, accountId)
+                                        localMembershipVersion += 1
+                                        onNotify("تم الانضمام إلى «${comm.name}» بنجاح ✓")
+                                    } else {
+                                        onNotify("أنت منضم بالفعل!")
+                                    }
+                                },
+                                onLeaveCommunity = { commId ->
+                                    if (LocalSocialStore.leaveLocalCommunity(context, commId, accountId)) {
+                                        localJoinedIds = LocalSocialStore.getJoinedCommunityIds(context, accountId)
+                                        localMembershipVersion += 1
+                                        onNotify("تمت المغادرة من المجموعة")
+                                    }
                                 },
                                 onSendMessage = { comm, body ->
                                     if (comm.id == "ch_alqimma_official" && !isLocalOwner) {
@@ -699,6 +811,38 @@ fun GuestModeContent(
                                         chatMessages = LocalSocialStore.appendLocalCommunityMessage(context, comm.id, msg)
                                         onNotify("تم إرسال رسالتك وحفظها في المجموعة!")
                                     }
+                                },
+                                onDeleteMessage = { commId, msgId ->
+                                    chatMessages = LocalSocialStore.deleteLocalCommunityMessage(context, commId, msgId)
+                                    onNotify("تم حذف الرسالة")
+                                },
+                                isMemberOfActive = liveActive?.id in localJoinedIds,
+                                joinedCommunityIds = localJoinedIds,
+                                reactionsByMessage = reactionCounts,
+                                myReactions = myReactions,
+                                onToggleReaction = { msgId, emoji ->
+                                    liveActive?.id?.let { cid ->
+                                        localReactionsMap = LocalSocialStore.toggleLocalMessageReaction(
+                                            context = context,
+                                            communityId = cid,
+                                            messageId = msgId,
+                                            userId = accountId,
+                                            emoji = emoji,
+                                        )
+                                    }
+                                },
+                                studentLocation = studentLocation,
+                                onSaveLocation = { loc ->
+                                    EgyptLocations.saveLocation(context, accountId, loc)
+                                    studentLocation = loc
+                                    val updated = guestProfile.copy(
+                                        governorate = loc.governorate,
+                                        district = loc.district,
+                                        school = loc.toSchoolStorageString().ifBlank { guestProfile.school },
+                                    )
+                                    LocalSocialStore.saveGuestProfile(context, updated)
+                                    onUpdateGuest(updated)
+                                    onNotify("تم تحديث جروبات مدرستك ومركزك بنجاح ✓")
                                 },
                                 onOpenRedeemCode = { onSetPlansSheet(true) },
                                 isGuestMode = false,
@@ -792,6 +936,10 @@ fun GuestModeContent(
                         5 -> ShortsFeedContent(
                             shortsState = UiState.Success(localShorts.toList()),
                             userGrade = guestProfile.grade,
+                            userTrack = guestProfile.track,
+                            system = guestProfile.system,
+                            bacTrack = guestProfile.baccalaureateTrack,
+                            selectedBacElective = guestProfile.selectedBacElective,
                             accountKey = accountId,
                             onLike = { shortId ->
                                 val i = localShorts.indexOfFirst { it.id == shortId }

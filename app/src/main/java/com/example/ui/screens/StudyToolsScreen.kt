@@ -3,14 +3,20 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +46,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DataSaverOn
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -49,6 +56,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Verified
@@ -63,6 +71,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -81,6 +90,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +110,7 @@ import com.example.data.MediaUrlHelper
 import com.example.data.OfflineMediaManager
 import com.example.data.ReelSourceType
 import com.example.data.StudyShort
+import com.example.data.Track
 import com.example.data.UserProfile
 import com.example.data.WatchAndDownloadStore
 import com.example.ui.components.AlQimmaBadge
@@ -145,6 +156,15 @@ fun StudyToolsScreen(
     accountKey: String = profile?.userId?.ifBlank { authorUsername } ?: authorUsername,
     onShortWatchedReward: (StudyShort) -> Unit = {},
     onNotify: (String) -> Unit = {},
+    cloudSubmissions: List<com.example.data.CloudShortSubmission> = emptyList(),
+    onCloudSubmitReel: ((title: String, subject: String, grade: com.example.data.GradeScope, durationSec: Int, takeaway: String, videoUrl: String, bioNote: String) -> Unit)? = null,
+    cloudCommentsState: UiState<List<com.example.data.ReelComment>> = UiState.Success(emptyList()),
+    currentUserUid: String = "",
+    isAdmin: Boolean = false,
+    onSelectReelForComments: ((String?) -> Unit)? = null,
+    onPostCloudComment: ((shortId: String, body: String) -> Unit)? = null,
+    onDeleteCloudComment: ((shortId: String, commentId: String) -> Unit)? = null,
+    selectedBacElective: String = "",
 ) {
     var activeNote by remember { mutableStateOf<LibraryItem?>(null) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
@@ -210,6 +230,10 @@ fun StudyToolsScreen(
                 libraryState = libraryState,
                 hasPro = hasPro,
                 userGrade = profile?.gradeEnum,
+                userTrack = profile?.trackEnum,
+                system = system,
+                bacTrack = bacTrack,
+                selectedBacElective = selectedBacElective,
                 gradeLabel = if (profile != null) {
                     CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
                 } else "صفي فقط",
@@ -220,6 +244,10 @@ fun StudyToolsScreen(
             1 -> ShortsFeedContent(
                 shortsState = shortsState,
                 userGrade = profile?.gradeEnum,
+                userTrack = profile?.trackEnum,
+                system = system,
+                bacTrack = bacTrack,
+                selectedBacElective = selectedBacElective,
                 accountKey = accountKey,
                 onLike = onLikeShort,
                 authorName = authorName,
@@ -229,6 +257,14 @@ fun StudyToolsScreen(
                 onOpenPlans = onOpenPlans,
                 onShortWatchedReward = onShortWatchedReward,
                 onNotify = onNotify,
+                cloudSubmissions = cloudSubmissions,
+                onCloudSubmitReel = onCloudSubmitReel,
+                cloudCommentsState = cloudCommentsState,
+                currentUserUid = currentUserUid,
+                isAdmin = isAdmin,
+                onSelectReelForComments = onSelectReelForComments,
+                onPostCloudComment = onPostCloudComment,
+                onDeleteCloudComment = onDeleteCloudComment,
             )
             2 -> PomodoroTimerTab()
         }
@@ -251,6 +287,10 @@ private fun LibraryTab(
     onOpenNote: (LibraryItem) -> Unit,
     onOpenRedeemCode: () -> Unit,
     onNotify: (String) -> Unit,
+    userTrack: Track? = null,
+    system: EducationSystem = EducationSystem.THANAWEya,
+    bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
+    selectedBacElective: String = "",
 ) {
     val context = LocalContext.current
     var selectedSubject by remember { mutableStateOf("الكل") }
@@ -264,7 +304,13 @@ private fun LibraryTab(
         is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(libraryState.message) }
         is UiState.Success -> {
             val gradeScoped = if (filterMyGrade && userGrade != null) {
-                libraryState.data.filter { CurriculumFilter.matchesGradeScope(it.grade, userGrade) }
+                if (userTrack != null) {
+                    libraryState.data.filter {
+                        CurriculumFilter.matchesLibraryItem(it, system, userGrade, userTrack, bacTrack, selectedBacElective)
+                    }
+                } else {
+                    libraryState.data.filter { CurriculumFilter.matchesGradeScope(it.grade, userGrade) }
+                }
             } else libraryState.data
             val subjects = remember(gradeScoped) { listOf("الكل") + gradeScoped.map { it.subject }.distinct().sorted() }
             val q = searchQuery.trim()
@@ -424,6 +470,7 @@ private fun LibraryTab(
  * Supports mixed video sources seamlessly under one neutral Al-Qimma identity with
  * Likes, Comments, Bookmarks, Share, Creator Submissions, Data-Saver, and VIP-exclusive access.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShortsFeedContent(
     shortsState: UiState<List<StudyShort>>,
@@ -438,16 +485,37 @@ fun ShortsFeedContent(
     onShortWatchedReward: (StudyShort) -> Unit = {},
     onNotify: (String) -> Unit = {},
     bottomInsetPadding: Int = 0,
+    cloudSubmissions: List<com.example.data.CloudShortSubmission> = emptyList(),
+    onCloudSubmitReel: ((title: String, subject: String, grade: com.example.data.GradeScope, durationSec: Int, takeaway: String, videoUrl: String, bioNote: String) -> Unit)? = null,
+    cloudCommentsState: UiState<List<com.example.data.ReelComment>> = UiState.Success(emptyList()),
+    currentUserUid: String = "",
+    isAdmin: Boolean = false,
+    onSelectReelForComments: ((String?) -> Unit)? = null,
+    onPostCloudComment: ((shortId: String, body: String) -> Unit)? = null,
+    onDeleteCloudComment: ((shortId: String, commentId: String) -> Unit)? = null,
+    userTrack: Track? = null,
+    system: EducationSystem = EducationSystem.THANAWEya,
+    bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
+    selectedBacElective: String = "",
 ) {
     val context = LocalContext.current
     var activeCommentShort by remember { mutableStateOf<StudyShort?>(null) }
+    var activeCreatorName by remember { mutableStateOf<String?>(null) }
     var showCreatorSheet by remember { mutableStateOf(false) }
-    var activeFilter by remember { mutableIntStateOf(0) } // 0=الكل, 1=صفي, 2=VIP, 3=المحفوظة
+    var activeFilter by remember(userGrade) { mutableIntStateOf(if (userGrade != null) 1 else 0) } // 0=الكل, 1=صفي, 2=VIP, 3=المحفوظة
     var creatorRefresh by remember { mutableIntStateOf(0) }
+    var burstShortId by remember { mutableStateOf<String?>(null) }
     val commentCounts = remember { mutableStateMapOf<String, Int>() }
     val likedState = remember { mutableStateMapOf<String, Boolean>() }
     val bookmarkedState = remember { mutableStateMapOf<String, Boolean>() }
     val watchedState = remember { mutableStateMapOf<String, Boolean>() }
+
+    LaunchedEffect(burstShortId) {
+        if (burstShortId != null) {
+            delay(750L)
+            burstShortId = null
+        }
+    }
 
     when (shortsState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تجهيز ريلز القمة...")
@@ -462,20 +530,29 @@ fun ShortsFeedContent(
                 creatorApproved.filterNot { it.id in existingIds } + shortsState.data
             }
 
-            fun isReelVip(short: StudyShort, globalIdx: Int): Boolean =
-                short.id in vipIds || (globalIdx >= 3 && globalIdx % 4 == 3)
+            fun isReelVip(short: StudyShort): Boolean =
+                short.accessEnum == AccessLevel.PRO || short.id in vipIds
 
             val savedIds = remember(accountKey, bookmarkedState.size) {
                 WatchAndDownloadStore.getBookmarkedShortIds(context, accountKey)
             }
 
-            val shorts = remember(mergedAll, userGrade, activeFilter, savedIds, vipIds) {
+            val shorts = remember(mergedAll, userGrade, userTrack, system, bacTrack, selectedBacElective, activeFilter, savedIds, vipIds) {
                 when (activeFilter) {
                     1 -> {
                         if (userGrade == null) mergedAll
-                        else mergedAll.filter { CurriculumFilter.matchesGradeScope(it.grade, userGrade) }.ifEmpty { mergedAll }
+                        else if (userTrack != null) {
+                            mergedAll.filter {
+                                CurriculumFilter.matchesShort(it, system, userGrade, userTrack, bacTrack, selectedBacElective)
+                            }
+                        } else {
+                            mergedAll.filter { CurriculumFilter.matchesGradeScope(it.grade, userGrade) }
+                        }
                     }
-                    2 -> mergedAll.filterIndexed { idx, s -> isReelVip(s, idx) }
+                    2 -> mergedAll.filter { s ->
+                        isReelVip(s) && (userGrade == null || userTrack == null ||
+                            CurriculumFilter.matchesShort(s, system, userGrade, userTrack, bacTrack, selectedBacElective))
+                    }
                     3 -> mergedAll.filter { it.id in savedIds || bookmarkedState[it.id] == true }
                     else -> mergedAll
                 }
@@ -599,9 +676,8 @@ fun ShortsFeedContent(
                 ) { page ->
                     val realIndex = page % shorts.size
                     val short = shorts[realIndex]
-                    val globalIndex = mergedAll.indexOfFirst { it.id == short.id }.coerceAtLeast(realIndex)
                     val isSettled = page == pagerState.settledPage
-                    val vipReel = isReelVip(short, globalIndex)
+                    val vipReel = isReelVip(short)
                     val isLocked = vipReel && !hasPro
                     val sourceType = remember(short.youtubeUrl) { MediaUrlHelper.detectReelSource(short.youtubeUrl) }
                     val isWatched = watchedState[short.id]
@@ -631,7 +707,21 @@ fun ShortsFeedContent(
                                 bottom = (bottomInsetPadding + 8).dp,
                             )
                             .clip(RoundedCornerShape(28.dp))
-                            .background(NavyDeep),
+                            .background(NavyDeep)
+                            .pointerInput(short.id, isLocked, accountKey) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (!isLocked) {
+                                            if (likedState[short.id] != true && !WatchAndDownloadStore.isShortLiked(context, short.id, accountKey)) {
+                                                WatchAndDownloadStore.toggleShortLike(context, short.id, accountKey)
+                                                likedState[short.id] = true
+                                                onLike(short.id)
+                                            }
+                                            burstShortId = short.id
+                                        }
+                                    },
+                                )
+                            },
                     ) {
                         // Full-bleed vertical cinema stage
                         if (isLocked) {
@@ -733,6 +823,21 @@ fun ShortsFeedContent(
                             }
                         }
 
+                        // Double-tap heart burst animation
+                        AnimatedVisibility(
+                            visible = burstShortId == short.id,
+                            enter = scaleIn(initialScale = 0.4f, animationSpec = tween(220)) + fadeIn(tween(120)),
+                            exit = scaleOut(targetScale = 1.45f, animationSpec = tween(320)) + fadeOut(tween(260)),
+                            modifier = Modifier.align(Alignment.Center),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = com.example.ui.theme.AccentRose,
+                                modifier = Modifier.size(104.dp),
+                            )
+                        }
+
                         // Subtle dark cinema bottom vignette so text is always crisp
                         Box(
                             modifier = Modifier
@@ -757,16 +862,19 @@ fun ShortsFeedContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // Creator Avatar
+                            // Creator Avatar (opens Creator Profile sheet)
                             Box(contentAlignment = Alignment.BottomCenter) {
                                 Surface(
+                                    onClick = { activeCreatorName = short.teacherName },
                                     shape = CircleShape,
                                     color = QimmaGold.copy(alpha = 0.24f),
                                     border = BorderStroke(
                                         2.dp,
                                         if (vipReel) QimmaGold else QimmaElectric,
                                     ),
-                                    modifier = Modifier.size(46.dp),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("reel_creator_avatar_${short.id}"),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -808,7 +916,10 @@ fun ShortsFeedContent(
                                 tint = Color.White,
                                 contentDescription = "التعليقات",
                                 tag = "short_comments_${short.id}",
-                                onClick = { activeCommentShort = short },
+                                onClick = {
+                                    onSelectReelForComments?.invoke(short.id)
+                                    activeCommentShort = short
+                                },
                             )
 
                             // Save / Bookmark button
@@ -895,20 +1006,26 @@ fun ShortsFeedContent(
                                     )
                                 }
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            Surface(
+                                onClick = { activeCreatorName = short.teacherName },
+                                color = Color.Transparent,
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text(
-                                    text = short.teacherName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = QimmaGold,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (isCreatorVerified) {
-                                    Icon(Icons.Rounded.Verified, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(15.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Text(
+                                        text = short.teacherName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = QimmaGold,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (isCreatorVerified) {
+                                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(15.dp))
+                                    }
                                 }
                             }
                             Text(
@@ -999,15 +1116,115 @@ fun ShortsFeedContent(
 
     activeCommentShort?.let { s ->
         val tid = "short_${s.id}"
-        CommentsBottomSheet(
-            targetId = tid,
-            title = s.title,
-            authorName = authorName,
-            authorUsername = authorUsername,
-            authorVerified = authorVerified,
-            onDismiss = { activeCommentShort = null },
-            onCountChanged = { newCount -> commentCounts[tid] = newCount },
-        )
+        if (onPostCloudComment != null) {
+            CloudReelCommentsBottomSheet(
+                short = s,
+                commentsState = cloudCommentsState,
+                currentUserUid = currentUserUid,
+                isAdmin = isAdmin,
+                onDismiss = {
+                    onSelectReelForComments?.invoke(null)
+                    activeCommentShort = null
+                },
+                onPost = { body -> onPostCloudComment(s.id, body) },
+                onDelete = { commentId -> onDeleteCloudComment?.invoke(s.id, commentId) },
+                onCountChanged = { newCount -> commentCounts[tid] = newCount },
+            )
+        } else {
+            CommentsBottomSheet(
+                targetId = tid,
+                title = s.title,
+                authorName = authorName,
+                authorUsername = authorUsername,
+                authorVerified = authorVerified,
+                onDismiss = { activeCommentShort = null },
+                onCountChanged = { newCount -> commentCounts[tid] = newCount },
+            )
+        }
+    }
+
+    activeCreatorName?.let { creatorName ->
+        val allAvailableShorts = ((shortsState as? UiState.Success)?.data.orEmpty() +
+            CreatorShortsStore.listPublishedCreatorShorts(context)).distinctBy { it.id }
+        val creatorReels = allAvailableShorts.filter { it.teacherName == creatorName }
+        val verified = CreatorShortsStore.isVerifiedCreator(context, creatorName) || creatorName.contains("القمة")
+        ModalBottomSheet(
+            onDismissRequest = { activeCreatorName = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = QimmaGold.copy(alpha = 0.22f),
+                        border = BorderStroke(2.dp, QimmaGold),
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                creatorName.firstOrNull()?.toString() ?: "ق",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = QimmaGold,
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(creatorName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                            if (verified) {
+                                Icon(Icons.Rounded.Verified, contentDescription = "موثّق", tint = QimmaGold, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Text(
+                            "${creatorReels.size} ريل منشور • ${creatorReels.sumOf { it.likesCount }} إعجاب",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(creatorReels, key = { it.id }) { reel ->
+                        AlQimmaCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(reel.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${reel.subject} • ${reel.durationSec} ث", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (reel.accessEnum == AccessLevel.PRO) {
+                                    AlQimmaBadge(text = "VIP", containerColor = QimmaGold.copy(0.22f), contentColor = QimmaGold)
+                                }
+                            }
+                        }
+                    }
+                }
+                AlQimmaGradientButton(
+                    text = "قدّم ريل باسمك أنت أيضاً",
+                    goldAccent = true,
+                    onClick = {
+                        activeCreatorName = null
+                        showCreatorSheet = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 
     if (showCreatorSheet) {
@@ -1015,12 +1232,123 @@ fun ShortsFeedContent(
             creatorId = accountKey,
             creatorName = authorName,
             creatorUsername = authorUsername,
+            cloudSubmissions = cloudSubmissions,
+            onCloudSubmit = onCloudSubmitReel,
             onDismiss = { showCreatorSheet = false },
             onSubmitted = { msg ->
                 creatorRefresh += 1
                 onNotify(msg)
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CloudReelCommentsBottomSheet(
+    short: StudyShort,
+    commentsState: UiState<List<com.example.data.ReelComment>>,
+    currentUserUid: String,
+    isAdmin: Boolean,
+    onDismiss: () -> Unit,
+    onPost: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onCountChanged: (Int) -> Unit,
+) {
+    var draft by remember { mutableStateOf("") }
+    val comments = (commentsState as? UiState.Success)?.data.orEmpty()
+    LaunchedEffect(comments.size) { onCountChanged(comments.size) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "تعليقات «${short.title}» (${comments.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            when (commentsState) {
+                is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل التعليقات...")
+                is UiState.Error -> AlQimmaErrorState(commentsState.message)
+                is UiState.Success -> {
+                    if (comments.isEmpty()) {
+                        AlQimmaEmptyState(
+                            title = "لا توجد تعليقات بعد",
+                            message = "كن أول من يكتب سؤالاً أو رأياً حول هذا الريل!",
+                            icon = Icons.Rounded.ChatBubbleOutline,
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 300.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(comments, key = { it.id }) { c ->
+                                val canDelete = isAdmin || c.authorUid == currentUserUid
+                                AlQimmaCard {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Text(c.authorName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                if (c.authorRole == "ADMIN") {
+                                                    Icon(Icons.Rounded.Verified, contentDescription = "إدارة القمة", tint = QimmaGold, modifier = Modifier.size(14.dp))
+                                                }
+                                            }
+                                            Text(c.body, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                        if (canDelete) {
+                                            IconButton(onClick = { onDelete(c.id) }) {
+                                                Icon(Icons.Rounded.Delete, contentDescription = "حذف التعليق", tint = com.example.ui.theme.StatusDangerDark)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("اكتب تعليقاً أو سؤالاً...") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("reel_cloud_comment_input"),
+                )
+                IconButton(
+                    enabled = draft.isNotBlank(),
+                    onClick = {
+                        onPost(draft.trim())
+                        draft = ""
+                    },
+                    modifier = Modifier.testTag("reel_cloud_comment_send"),
+                ) {
+                    Icon(Icons.Rounded.Send, contentDescription = "إرسال التعليق", tint = if (draft.isNotBlank()) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 

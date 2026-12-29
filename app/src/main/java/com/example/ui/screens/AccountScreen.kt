@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +69,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -140,6 +143,9 @@ fun AccountScreen(
     onOpenPlans: () -> Unit = onOpenRedeemCode,
     onOpenOfflineHub: () -> Unit = {},
     onLocationSaved: (StudentLocation) -> Unit = {},
+    cloudSubmissions: List<com.example.data.CloudShortSubmission> = emptyList(),
+    onCloudSubmitReel: ((title: String, subject: String, grade: com.example.data.GradeScope, durationSec: Int, takeaway: String, videoUrl: String, bioNote: String) -> Unit)? = null,
+    onNotify: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
@@ -177,114 +183,179 @@ fun AccountScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Upgraded Profile + Royal VIP Level Banner
+                    // Upgraded Profile Hero with Royal Blue + Curved Gold Arch (matches Screenshot #1)
                     item {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = Color.Transparent,
+                            shape = RoundedCornerShape(26.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(
-                                width = if (hasPro) 2.dp else 1.dp,
-                                color = if (hasPro) QimmaGold else QimmaGold.copy(0.32f),
+                                width = if (hasPro) 2.dp else 1.2.dp,
+                                color = if (hasPro) QimmaGold else QimmaPrimary.copy(0.32f),
                             ),
                             shadowElevation = if (hasPro) 10.dp else 4.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        if (hasPro) listOf(Color(0xFF2B220C), QimmaPrimaryDeep, NavyDeep)
-                                        else listOf(QimmaPrimary, QimmaPrimaryDeep, NavyDeep)
-                                    )
-                                ),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Column(modifier = Modifier.padding(18.dp)) {
-                                if (hasPro) {
-                                    Row(
-                                        modifier = Modifier.padding(bottom = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        AlQimmaBadge(
-                                            text = "عضوية القمة VIP الذهبية مفعّلة",
-                                            containerColor = QimmaGold,
-                                            contentColor = NavyDeep,
-                                            icon = Icons.Rounded.WorkspacePremium,
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(148.dp),
+                                ) {
+                                    // Deep Royal Blue sky backdrop + smooth curved arch & gold ribbon
+                                    val archFillColor = MaterialTheme.colorScheme.surfaceContainer
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val w = size.width
+                                        val h = size.height
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                if (hasPro) listOf(Color(0xFF0A2463), QimmaPrimaryDeep, NavyDeep)
+                                                else listOf(QimmaPrimary, QimmaPrimaryDeep, NavyDeep)
+                                            ),
+                                            size = size,
+                                        )
+                                        // Lower curved mask matching card surface
+                                        val archPath = Path().apply {
+                                            moveTo(0f, h * 0.78f)
+                                            quadraticTo(w * 0.5f, h * 0.42f, w, h * 0.78f)
+                                            lineTo(w, h)
+                                            lineTo(0f, h)
+                                            close()
+                                        }
+                                        // Gold ribbon along the curve
+                                        val goldLine = Path().apply {
+                                            moveTo(0f, h * 0.78f)
+                                            quadraticTo(w * 0.5f, h * 0.42f, w, h * 0.78f)
+                                        }
+                                        drawPath(
+                                            path = archPath,
+                                            color = archFillColor,
+                                        )
+                                        drawPath(
+                                            path = goldLine,
+                                            color = QimmaGold,
+                                            style = Stroke(width = 5.dp.toPx()),
                                         )
                                     }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
+
+                                    // Header title row
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "حسابي الشخصي",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                        )
+                                        if (isAdmin) {
+                                            AlQimmaBadge(text = "المالك", containerColor = QimmaGold, contentColor = NavyDeep)
+                                        } else {
+                                            AlQimmaBadge(
+                                                text = levelInfo.titleAr,
+                                                containerColor = Color.White.copy(0.2f),
+                                                contentColor = Color.White,
+                                            )
+                                        }
+                                    }
+
+                                    // Centered Avatar / XP Ring riding the golden curve
                                     Box(
                                         modifier = Modifier
+                                            .align(Alignment.BottomCenter)
                                             .clip(CircleShape)
-                                            .background(if (hasPro) QimmaGold.copy(alpha = 0.2f) else Color.Transparent)
-                                            .padding(if (hasPro) 3.dp else 0.dp),
+                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                            .padding(4.dp),
                                     ) {
                                         AlQimmaXpRing(
                                             level = levelInfo.level,
                                             progress = levelInfo.progress,
-                                            ringSize = 72.dp,
+                                            ringSize = 78.dp,
                                         )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        VerifiedHandleBadge(
-                                            username = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" },
-                                            verified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED,
-                                        )
-                                        Text(
-                                            "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White.copy(0.84f),
-                                        )
-                                        Spacer(Modifier.height(6.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            AlQimmaBadge(
-                                                text = levelInfo.titleAr,
-                                                containerColor = Color.White.copy(0.18f),
-                                                contentColor = Color.White,
-                                            )
-                                            AlQimmaBadge(
-                                                text = profile?.planEnum?.labelAr ?: "مجاني",
-                                                containerColor = QimmaGold.copy(0.24f),
-                                                contentColor = QimmaGold,
-                                                icon = Icons.Rounded.WorkspacePremium,
-                                            )
-                                            if (isAdmin) {
-                                                AlQimmaBadge(text = "المالك", containerColor = QimmaGold, contentColor = NavyDeep)
-                                            }
-                                        }
                                     }
                                 }
-                                Spacer(Modifier.height(14.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(
-                                        onClick = { showEditProfile = true },
-                                        border = BorderStroke(1.dp, Color.White.copy(0.45f)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                    ) {
-                                        Text("تعديل البيانات", color = Color.White)
-                                    }
-                                    AlQimmaGradientButton(
-                                        text = "تفعيل كود",
-                                        icon = Icons.Rounded.Key,
-                                        goldAccent = true,
-                                        onClick = onOpenRedeemCode,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("account_redeem_button"),
+
+                                // Centered Identity & Golden VIP Pill
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Text(
+                                        text = profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                    VerifiedHandleBadge(
+                                        username = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" },
+                                        verified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED,
+                                    )
+                                    Text(
+                                        text = "${profile?.gradeEnum?.labelAr ?: ""} • ${profile?.trackEnum?.labelAr ?: ""}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    // Golden VIP Crown Pill
+                                    Surface(
+                                        shape = RoundedCornerShape(100.dp),
+                                        color = if (hasPro) QimmaGold else QimmaPrimary.copy(alpha = 0.14f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (hasPro) QimmaGold else QimmaPrimary.copy(alpha = 0.4f),
+                                        ),
+                                        shadowElevation = if (hasPro) 4.dp else 0.dp,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.WorkspacePremium,
+                                                contentDescription = null,
+                                                tint = if (hasPro) NavyDeep else accentTextColor(),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Text(
+                                                text = if (hasPro) "مشترك مميز" else (profile?.planEnum?.labelAr ?: "عضو القمة"),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (hasPro) NavyDeep else accentTextColor(),
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = { showEditProfile = true },
+                                            border = BorderStroke(1.dp, QimmaPrimary.copy(0.55f)),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp),
+                                        ) {
+                                            Text("تعديل البيانات", color = accentTextColor(), fontWeight = FontWeight.Bold)
+                                        }
+                                        AlQimmaGradientButton(
+                                            text = "تفعيل كود",
+                                            icon = Icons.Rounded.Key,
+                                            goldAccent = true,
+                                            onClick = onOpenRedeemCode,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("account_redeem_button"),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -827,8 +898,10 @@ fun AccountScreen(
             creatorId = accountIdForCreator,
             creatorName = profile?.displayName?.ifBlank { "طالب القمة" } ?: "طالب القمة",
             creatorUsername = localMeta.username.ifBlank { if (isAdmin) OWNER_USERNAME else "student" },
+            cloudSubmissions = cloudSubmissions,
+            onCloudSubmit = onCloudSubmitReel,
             onDismiss = { showCreatorSheet = false },
-            onSubmitted = { },
+            onSubmitted = { msg -> onNotify(msg) },
         )
     }
 }

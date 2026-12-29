@@ -270,11 +270,47 @@ object PasswordHasher {
 }
 
 object CurriculumFilter {
+    private val GENERAL_SUBJECT_MARKERS = listOf(
+        "عام", "عامة", "مراجعة عامة", "ملخص شامل", "تحفيز", "نصائح", "مذاكرة", "تنظيم الوقت",
+    )
+
+    private fun isGeneralSubject(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return true
+        return GENERAL_SUBJECT_MARKERS.any { trimmed.equals(it, ignoreCase = true) || trimmed.contains("عام") }
+    }
+
+    fun matchesSubjectStrict(
+        rawSubject: String,
+        allowed: Set<String>,
+        allowGeneral: Boolean = false,
+    ): Boolean {
+        val clean = rawSubject.trim()
+        if (clean.isEmpty()) return allowGeneral
+        if (allowGeneral && isGeneralSubject(clean)) return true
+        // Canonical normalization for common Arabic variants
+        fun norm(s: String): String = s
+            .replace("أ", "ا")
+            .replace("إ", "ا")
+            .replace("آ", "ا")
+            .replace("ة", "ه")
+            .replace("ى", "ي")
+            .trim()
+        val nClean = norm(clean)
+        return allowed.any { a ->
+            val nA = norm(a)
+            nClean == nA ||
+                nClean.contains(nA, ignoreCase = true) ||
+                (nClean.length >= 4 && nA.contains(nClean, ignoreCase = true))
+        }
+    }
+
     fun allowedSubjects(
         system: EducationSystem,
         grade: Grade,
         track: Track,
         bacTrack: BaccalaureateTrack,
+        selectedBacElective: String = "",
     ): Set<String> = when (system) {
         EducationSystem.THANAWEya -> when (grade) {
             Grade.FIRST -> setOf(
@@ -282,8 +318,11 @@ object CurriculumFilter {
                 "الأحياء", "الرياضيات", "التاريخ", "الجغرافيا", "الفلسفة", "علوم متكاملة",
             )
             Grade.SECOND, Grade.THIRD -> when (track) {
-                Track.SCIENCE -> setOf("اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء", "الأحياء", "الجيولوجيا", "الرياضيات")
+                // علمي علوم: NO Mathematics! Only Biology/Geology/Physics/Chemistry + languages
+                Track.SCIENCE -> setOf("اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء", "الأحياء", "الجيولوجيا")
+                // علمي رياضة: NO Biology/Geology!
                 Track.MATH -> setOf("اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء", "الرياضيات")
+                // أدبي: NO Physics/Chemistry/Biology/Math
                 Track.LITERARY -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الجغرافيا", "علم النفس", "الفلسفة", "الإحصاء")
                 Track.GENERAL -> setOf("اللغة العربية", "اللغة الإنجليزية", "الفيزياء", "الكيمياء", "الأحياء", "الرياضيات", "التاريخ")
             }
@@ -294,8 +333,24 @@ object CurriculumFilter {
                 "الرياضيات", "علوم متكاملة", "الفلسفة", "البرمجة والذكاء الاصطناعي",
             )
             Grade.SECOND -> when (bacTrack) {
-                BaccalaureateTrack.MEDICINE_LIFE -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الفيزياء", "الرياضيات", "الكيمياء", "الأحياء")
-                BaccalaureateTrack.ENGINEERING_CS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الكيمياء", "البرمجة والذكاء الاصطناعي", "الفيزياء", "الرياضيات")
+                BaccalaureateTrack.MEDICINE_LIFE -> buildSet {
+                    addAll(listOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الكيمياء", "الأحياء"))
+                    val elect = selectedBacElective.trim()
+                    when {
+                        elect.contains("رياض") -> add("الرياضيات")
+                        elect.contains("فيزياء") -> add("الفيزياء")
+                        else -> addAll(listOf("الفيزياء", "الرياضيات"))
+                    }
+                }
+                BaccalaureateTrack.ENGINEERING_CS -> buildSet {
+                    addAll(listOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "الفيزياء", "الرياضيات"))
+                    val elect = selectedBacElective.trim()
+                    when {
+                        elect.contains("كيمياء") -> add("الكيمياء")
+                        elect.contains("برمج") || elect.contains("ذكاء") -> add("البرمجة والذكاء الاصطناعي")
+                        else -> addAll(listOf("الكيمياء", "البرمجة والذكاء الاصطناعي"))
+                    }
+                }
                 BaccalaureateTrack.BUSINESS -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "المحاسبة", "إدارة الأعمال", "الاقتصاد", "الرياضيات")
                 BaccalaureateTrack.ARTS_HUMANITIES -> setOf("اللغة العربية", "اللغة الإنجليزية", "التاريخ", "علم النفس", "اللغة الفرنسية", "الجغرافيا", "الإحصاء")
             }
@@ -314,25 +369,30 @@ object CurriculumFilter {
         grade: Grade,
         track: Track,
         bacTrack: BaccalaureateTrack,
+        selectedBacElective: String = "",
     ): Boolean {
         if (lesson.grade != grade.name) return false
-        val subjectMatch = allowedSubjects(system, grade, track, bacTrack).any {
-            lesson.subject.contains(it, ignoreCase = true) || it.contains(lesson.subject, ignoreCase = true)
-        }
-        if (lesson.subject.contains("بكالوريا", ignoreCase = true) || lesson.unitName.contains("بكالوريا", ignoreCase = true)) {
+        val allowed = allowedSubjects(system, grade, track, bacTrack, selectedBacElective)
+        val subjectMatch = matchesSubjectStrict(lesson.subject, allowed, allowGeneral = false)
+        val isBacTagged = lesson.subject.contains("بكالوريا", ignoreCase = true) ||
+            lesson.unitName.contains("بكالوريا", ignoreCase = true)
+        if (isBacTagged) {
             if (system == EducationSystem.THANAWEya) return false
             val hay = "${lesson.title} ${lesson.subject} ${lesson.unitName} ${lesson.summary}"
-            val trackKeyword = when (bacTrack) {
-                BaccalaureateTrack.MEDICINE_LIFE -> listOf("طب", "أحياء", "علوم الحياة", "كيمياء", "فيزياء")
-                BaccalaureateTrack.ENGINEERING_CS -> listOf("هندسة", "برمجة", "ذكاء اصطناعي", "حاسب", "فيزياء", "رياضيات")
-                BaccalaureateTrack.BUSINESS -> listOf("أعمال", "اقتصاد", "محاسبة", "إدارة")
-                BaccalaureateTrack.ARTS_HUMANITIES -> listOf("آداب", "فنون", "جغرافيا", "علم نفس", "تاريخ", "إحصاء")
+            val forbiddenKeywords = when (bacTrack) {
+                BaccalaureateTrack.MEDICINE_LIFE -> listOf("أعمال", "محاسبة", "اقتصاد", "إدارة أعمال", "جغرافيا")
+                BaccalaureateTrack.ENGINEERING_CS -> listOf("أحياء", "جيولوجيا", "محاسبة", "إدارة أعمال", "علم نفس")
+                BaccalaureateTrack.BUSINESS -> listOf("أحياء", "فيزياء", "كيمياء", "جيولوجيا")
+                BaccalaureateTrack.ARTS_HUMANITIES -> listOf("أحياء", "فيزياء", "كيمياء", "جيولوجيا", "محاسبة")
             }
-            return trackKeyword.any { hay.contains(it, ignoreCase = true) } || subjectMatch
+            if (forbiddenKeywords.any { hay.contains(it, ignoreCase = true) }) return false
+            return subjectMatch || grade == Grade.FIRST
         }
-        if (grade == Grade.FIRST || lesson.track == Track.GENERAL.name) return subjectMatch
+        // Strict track isolation for Thanaweya Grade 2 & 3 (AND instead of permissive OR!)
+        if (grade == Grade.FIRST) return subjectMatch
         if (system == EducationSystem.THANAWEya) {
-            return lesson.track == track.name || subjectMatch
+            val trackOk = lesson.track == Track.GENERAL.name || lesson.track == track.name
+            return trackOk && subjectMatch
         }
         return subjectMatch
     }
@@ -343,17 +403,44 @@ object CurriculumFilter {
         grade: Grade,
         track: Track,
         bacTrack: BaccalaureateTrack,
+        selectedBacElective: String = "",
     ): Boolean {
         if (exam.grade != grade.name) return false
-        val subjectMatch = allowedSubjects(system, grade, track, bacTrack).any {
-            exam.subject.contains(it, ignoreCase = true) || it.contains(exam.subject, ignoreCase = true)
-        }
-        if (grade == Grade.FIRST || exam.track == Track.GENERAL.name) return subjectMatch
+        val allowed = allowedSubjects(system, grade, track, bacTrack, selectedBacElective)
+        val subjectMatch = matchesSubjectStrict(exam.subject, allowed, allowGeneral = false)
+        if (grade == Grade.FIRST) return subjectMatch
         return if (system == EducationSystem.THANAWEya) {
-            exam.track == track.name && subjectMatch
+            val trackOk = exam.track == Track.GENERAL.name || exam.track == track.name
+            trackOk && subjectMatch
         } else {
             subjectMatch
         }
+    }
+
+    fun matchesLibraryItem(
+        item: LibraryItem,
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+        selectedBacElective: String = "",
+    ): Boolean {
+        if (!matchesGradeScope(item.grade, grade)) return false
+        val allowed = allowedSubjects(system, grade, track, bacTrack, selectedBacElective)
+        return matchesSubjectStrict(item.subject, allowed, allowGeneral = true)
+    }
+
+    fun matchesShort(
+        short: StudyShort,
+        system: EducationSystem,
+        grade: Grade,
+        track: Track,
+        bacTrack: BaccalaureateTrack,
+        selectedBacElective: String = "",
+    ): Boolean {
+        if (!matchesGradeScope(short.grade, grade)) return false
+        val allowed = allowedSubjects(system, grade, track, bacTrack, selectedBacElective)
+        return matchesSubjectStrict(short.subject, allowed, allowGeneral = true)
     }
 
     fun matchesGradeScope(scopeRaw: String?, grade: Grade): Boolean {
@@ -988,6 +1075,130 @@ object LocalSocialStore {
         context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
             .edit().putString("chat_$communityId", arr.toString()).apply()
         return updated
+    }
+
+    fun deleteLocalCommunityMessage(
+        context: Context,
+        communityId: String,
+        messageId: String,
+    ): List<CommunityMessage> {
+        val updated = loadLocalCommunityMessages(context, communityId).filterNot { it.id == messageId }
+        val arr = JSONArray()
+        updated.forEach { m ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", m.id)
+                    put("authorUid", m.authorUid)
+                    put("authorName", m.authorName)
+                    put("authorRole", m.authorRole)
+                    put("body", m.body)
+                }
+            )
+        }
+        context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+            .edit().putString("chat_$communityId", arr.toString()).apply()
+        return updated
+    }
+
+    // --- Real Local Community Membership (0 -> 1 -> 0, strictly per accountId) ---
+    fun getCommunityMemberIds(context: Context, communityId: String): Set<String> {
+        val raw = context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+            .getStringSet("members_$communityId", emptySet())
+        return raw?.toSet().orEmpty()
+    }
+
+    fun getJoinedCommunityIds(context: Context, accountId: String): Set<String> {
+        val raw = context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+            .getStringSet("joined_by_$accountId", emptySet())
+        return raw?.toSet().orEmpty()
+    }
+
+    fun joinLocalCommunity(context: Context, communityId: String, accountId: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+        val members = prefs.getStringSet("members_$communityId", emptySet()).orEmpty().toMutableSet()
+        val already = !members.add(accountId)
+        if (already) return false
+        val joined = prefs.getStringSet("joined_by_$accountId", emptySet()).orEmpty().toMutableSet()
+        joined.add(communityId)
+        prefs.edit()
+            .putStringSet("members_$communityId", members)
+            .putStringSet("joined_by_$accountId", joined)
+            .apply()
+        return true
+    }
+
+    fun leaveLocalCommunity(context: Context, communityId: String, accountId: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+        val members = prefs.getStringSet("members_$communityId", emptySet()).orEmpty().toMutableSet()
+        val removed = members.remove(accountId)
+        if (!removed) return false
+        val joined = prefs.getStringSet("joined_by_$accountId", emptySet()).orEmpty().toMutableSet()
+        joined.remove(communityId)
+        prefs.edit()
+            .putStringSet("members_$communityId", members)
+            .putStringSet("joined_by_$accountId", joined)
+            .apply()
+        return true
+    }
+
+    fun getLocalCommunityMemberCount(context: Context, communityId: String): Long =
+        getCommunityMemberIds(context, communityId).size.toLong()
+
+    // --- Real Local Message Reactions (messageId -> Map<userId, emoji>) ---
+    fun loadLocalMessageReactions(
+        context: Context,
+        communityId: String,
+    ): Map<String, Map<String, String>> {
+        val raw = context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+            .getString("reactions_$communityId", null) ?: return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val result = mutableMapOf<String, Map<String, String>>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val msgId = keys.next()
+                val obj = root.optJSONObject(msgId) ?: continue
+                val byUser = mutableMapOf<String, String>()
+                val uKeys = obj.keys()
+                while (uKeys.hasNext()) {
+                    val uid = uKeys.next()
+                    val emoji = obj.optString(uid)
+                    if (emoji in COMMUNITY_REACTION_EMOJIS) {
+                        byUser[uid] = emoji
+                    }
+                }
+                if (byUser.isNotEmpty()) result[msgId] = byUser
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    fun toggleLocalMessageReaction(
+        context: Context,
+        communityId: String,
+        messageId: String,
+        userId: String,
+        emoji: String,
+    ): Map<String, Map<String, String>> {
+        if (emoji !in COMMUNITY_REACTION_EMOJIS) return loadLocalMessageReactions(context, communityId)
+        val current = loadLocalMessageReactions(context, communityId).mapValues { it.value.toMutableMap() }.toMutableMap()
+        val msgMap = current.getOrPut(messageId) { mutableMapOf() }
+        if (msgMap[userId] == emoji) {
+            msgMap.remove(userId)
+        } else {
+            msgMap[userId] = emoji
+        }
+        if (msgMap.isEmpty()) current.remove(messageId)
+
+        val root = JSONObject()
+        current.forEach { (mId, uMap) ->
+            val obj = JSONObject()
+            uMap.forEach { (u, e) -> obj.put(u, e) }
+            root.put(mId, obj)
+        }
+        context.getSharedPreferences(PREFS_COMMUNITY_CHAT, Context.MODE_PRIVATE)
+            .edit().putString("reactions_$communityId", root.toString()).apply()
+        return current
     }
 
     // --- Account Metadata (@username, Baccalaureate, Verification) ---

@@ -271,7 +271,7 @@ fun OwnerAnalyticsTab(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = AccentRose)
-                        Text("استيراد دروس من ترند YouTube", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("استيراد الدروس الأكثر رواجاً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     if (apiConfigured) {
                         IconButton(onClick = { refreshNonce += 1 }, modifier = Modifier.testTag("owner_yt_refresh")) {
@@ -364,7 +364,7 @@ fun OwnerAnalyticsTab(
                                                     onPublishTrendingLesson(
                                                         v.title,
                                                         v.subject,
-                                                        "مُختار من ترند YouTube (${formatArabicCount(v.viewCount)} مشاهدة)",
+                                                        "مُختار من الأكثر رواجاً (${formatArabicCount(v.viewCount)} مشاهدة)",
                                                         v.channelTitle,
                                                         v.grade,
                                                         v.track,

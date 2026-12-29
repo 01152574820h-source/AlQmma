@@ -107,7 +107,7 @@ fun OfflineDownloadsScreen(
                         ) {
                             Icon(Icons.Rounded.DataSaverOn, contentDescription = null, tint = AccentEmerald, modifier = Modifier.size(28.dp))
                             Column {
-                                Text("وضع توفير الباقة (شورتس وفيديو)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("وضع توفير الباقة (ريلز وفيديو)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(
                                     text = "يحمّل صوراً مصغرة خفيفة جداً ولا يشغّل الفيديو إلا عند الضغط.",
                                     style = MaterialTheme.typography.labelSmall,

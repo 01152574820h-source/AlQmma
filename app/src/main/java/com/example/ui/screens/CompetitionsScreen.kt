@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.UiState
 import com.example.data.Competition
 import com.example.data.CompetitionRanking
@@ -69,6 +70,7 @@ import com.example.data.GradeScope
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
+import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
@@ -100,6 +102,7 @@ fun CompetitionsScreen(
     var activeCompetition by remember { mutableStateOf<Competition?>(null) }
     var rankingsSheetComp by remember { mutableStateOf<Competition?>(null) }
     var selectedSubject by remember { mutableStateOf("الكل") }
+    var selectedStatus by remember { mutableStateOf<CompetitionStatus?>(null) }
     var filterMyGrade by remember { mutableStateOf(false) }
 
     val currentComp = activeCompetition
@@ -156,41 +159,55 @@ fun CompetitionsScreen(
             }
         }
 
-        // Hero Banner
+        // Royal Blue + Gold Trophy Hero Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Brush.horizontalGradient(listOf(QimmaPrimary, QimmaPrimaryDeep)))
-                .padding(18.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .height(148.dp)
+                .clip(RoundedCornerShape(24.dp)),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            AlQimmaDrawableImage(
+                resId = R.drawable.img_hero_exam_trophy_1798539056718,
+                contentDescription = "بطولات القمة",
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                QimmaPrimaryDeep.copy(alpha = 0.25f),
+                                QimmaPrimaryDeep.copy(alpha = 0.88f),
+                            )
+                        )
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(QimmaGold.copy(0.24f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(32.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "نظام النقاط الذكي",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        "40 نقطة لكل إجابة صحيحة + بونص السرعة + 80 نقطة للدرجة النهائية!",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(0.9f),
-                    )
-                }
+                AlQimmaBadge(
+                    text = "منافسات حية ببيانات حقيقية",
+                    containerColor = QimmaGold,
+                    contentColor = QimmaPrimaryDeep,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "نافس أبطال مصر على الصدارة!",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "40 نقطة للإجابة الصحيحة + بونص السرعة + 80 نقطة للدرجة النهائية",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(0.92f),
+                )
             }
         }
 
@@ -203,6 +220,26 @@ fun CompetitionsScreen(
                     selected = filterMyGrade,
                     onClick = { filterMyGrade = !filterMyGrade },
                     label = { Text(if (filterMyGrade) "صفي فقط ✓" else "كل الصفوف") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedStatus == CompetitionStatus.ACTIVE,
+                    onClick = {
+                        selectedStatus = if (selectedStatus == CompetitionStatus.ACTIVE) null else CompetitionStatus.ACTIVE
+                    },
+                    label = { Text("جارية الآن") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedStatus == CompetitionStatus.UPCOMING,
+                    onClick = {
+                        selectedStatus = if (selectedStatus == CompetitionStatus.UPCOMING) null else CompetitionStatus.UPCOMING
+                    },
+                    label = { Text("قريباً") },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -222,9 +259,10 @@ fun CompetitionsScreen(
             is UiState.Success -> {
                 val filtered = allComps.filter { comp ->
                     val subjMatch = selectedSubject == "الكل" || comp.subject == selectedSubject
+                    val statusMatch = selectedStatus == null || comp.statusEnum == selectedStatus
                     val gradeMatch = !filterMyGrade || comp.gradeScopeEnum == GradeScope.ALL ||
                         (userGrade != null && comp.grade == userGrade.name)
-                    subjMatch && gradeMatch
+                    subjMatch && statusMatch && gradeMatch
                 }
                 if (filtered.isEmpty()) {
                     Box(Modifier.padding(16.dp)) {
@@ -607,34 +645,105 @@ private fun CompetitionRunnerScreen(
             items(questions.indices.toList()) { qIdx ->
                 val q = questions[qIdx]
                 val chosen = selectedAnswers[qIdx]
-                AlQimmaCard {
-                    Text("سؤال ${qIdx + 1}: ${q.text}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    q.options.forEachIndexed { oIdx, option ->
-                        val isChosen = chosen == oIdx
-                        val isCorrect = oIdx == q.correctIndex.toInt()
-                        val borderCol = when {
-                            submitted && isCorrect -> StatusSuccessDark
-                            submitted && isChosen && !isCorrect -> StatusDangerDark
-                            isChosen -> QimmaPrimary
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-                        Surface(
-                            onClick = { if (!submitted) selectedAnswers[qIdx] = oIdx },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, borderCol),
-                            color = borderCol.copy(alpha = if (isChosen || (submitted && isCorrect)) 0.14f else 0f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp)
-                                .heightIn(min = 48.dp),
+                val arabicLetters = listOf("أ", "ب", "ج", "د", "هـ")
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFD6E1F3)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(option, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(QimmaPrimary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("${qIdx + 1}", style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Text(
+                                q.text,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color(0xFF0A1D42),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                    }
-                    if (submitted && q.explanation.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("التفسير: ${q.explanation}", style = MaterialTheme.typography.bodySmall, color = accentTextColor())
+                        q.options.forEachIndexed { oIdx, option ->
+                            val isChosen = chosen == oIdx
+                            val isCorrect = oIdx == q.correctIndex.toInt()
+                            val borderCol = when {
+                                submitted && isCorrect -> Color(0xFF0A8F55)
+                                submitted && isChosen && !isCorrect -> Color(0xFFC62828)
+                                isChosen -> QimmaPrimary
+                                else -> Color(0xFFD6E1F3)
+                            }
+                            val bgCol = when {
+                                submitted && isCorrect -> Color(0xFFE7F9F0)
+                                submitted && isChosen && !isCorrect -> Color(0xFFFFECEC)
+                                isChosen -> Color(0xFFEAF2FF)
+                                else -> Color.White
+                            }
+                            Surface(
+                                onClick = { if (!submitted) selectedAnswers[qIdx] = oIdx },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(if (isChosen || (submitted && isCorrect)) 1.6.dp else 1.dp, borderCol),
+                                color = bgCol,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isChosen || (submitted && isCorrect)) borderCol else Color(0xFFEEF3FB)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            arabicLetters.getOrElse(oIdx) { "${oIdx + 1}" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isChosen || (submitted && isCorrect)) Color.White else Color(0xFF0A1D42),
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                    Text(
+                                        option,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color(0xFF0A1D42),
+                                        fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                        }
+                        if (submitted && q.explanation.isNotBlank()) {
+                            Surface(
+                                color = Color(0xFFEAF2FF),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    "التفسير: ${q.explanation}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF0A1D42),
+                                    modifier = Modifier.padding(10.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

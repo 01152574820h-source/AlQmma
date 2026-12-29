@@ -262,7 +262,15 @@ data class ExamQuestion(
     val options: List<String> = emptyList(),
     val correctIndex: Long = 0L,
     val explanation: String = "",
-)
+    val type: String = "MCQ",
+    val modelAnswer: String = "",
+    val marks: Long = 1L,
+) {
+    val isEssay: Boolean
+        get() = type.equals("ESSAY", ignoreCase = true) || (options.isEmpty() && modelAnswer.isNotBlank())
+    val safeMarks: Int
+        get() = marks.toInt().coerceAtLeast(1)
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -270,6 +278,8 @@ data class Exam(
     @DocumentId val id: String = "",
     val title: String = "",
     val subject: String = "",
+    val unitName: String = "",
+    val pdfUrl: String = "",
     val grade: String = Grade.THIRD.name,
     val track: String = Track.SCIENCE.name,
     val durationMinutes: Long = 20L,
@@ -284,7 +294,32 @@ data class Exam(
 ) {
     val gradeEnum: Grade get() = Grade.safeParse(grade)
     val accessEnum: AccessLevel get() = AccessLevel.safeParse(accessLevel)
+    val totalMarks: Int get() = questions.sumOf { it.safeMarks }.coerceAtLeast(1)
+    val essayCount: Int get() = questions.count { it.isEssay }
+    val mcqCount: Int get() = questions.count { !it.isEssay }
 }
+
+@Keep
+@IgnoreExtraProperties
+data class EssaySubmission(
+    @DocumentId val id: String = "",
+    val examId: String = "",
+    val examTitle: String = "",
+    val subject: String = "",
+    val questionIndex: Long = 0L,
+    val questionText: String = "",
+    val modelAnswer: String = "",
+    val studentUid: String = "",
+    val studentName: String = "",
+    val studentAnswer: String = "",
+    val maxMarks: Long = 5L,
+    val score: Long = 0L,
+    val status: String = "PENDING", // PENDING | AI_GRADED | ADMIN_GRADED
+    val feedback: String = "",
+    val gradedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -335,6 +370,27 @@ data class CommunityMessage(
     val attachmentLabel: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
+
+@Keep
+@IgnoreExtraProperties
+data class CommunityMember(
+    @DocumentId val id: String = "",
+    val communityId: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    @ServerTimestamp val joinedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MessageReaction(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val emoji: String = "👍",
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+val COMMUNITY_REACTION_EMOJIS: List<String> = listOf("👍", "❤️", "🔥", "👏", "❓")
 
 @Keep
 @IgnoreExtraProperties
@@ -402,8 +458,48 @@ data class StudyShort(
     val keyTakeaway: String = "",
     val youtubeUrl: String = "",
     val likesCount: Long = 0L,
+    val accessLevel: String = AccessLevel.FREE.name,
     val visibility: String = "PUBLISHED",
     val createdByUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    val gradeScopeEnum: GradeScope get() = GradeScope.safeParse(grade)
+    val accessEnum: AccessLevel get() = AccessLevel.safeParse(accessLevel)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class ReelComment(
+    @DocumentId val id: String = "",
+    val shortId: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = UserRole.STUDENT.name,
+    val body: String = "",
+    val visibility: String = "PUBLIC",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+) {
+    val roleEnum: UserRole get() = UserRole.safeParse(authorRole)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudShortSubmission(
+    @DocumentId val id: String = "",
+    val creatorUid: String = "",
+    val creatorName: String = "",
+    val creatorUsername: String = "",
+    val title: String = "",
+    val subject: String = "",
+    val grade: String = GradeScope.THIRD.name,
+    val durationSec: Long = 60L,
+    val keyTakeaway: String = "",
+    val videoUrl: String = "",
+    val bioNote: String = "",
+    val status: String = "PENDING",
+    val vipOnly: Boolean = false,
+    val ownerNote: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {

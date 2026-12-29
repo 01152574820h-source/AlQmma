@@ -39,6 +39,7 @@ import com.example.data.AccessLevel
 import com.example.data.Community
 import com.example.data.CommunityType
 import com.example.data.EGYPTIAN_SUBJECTS
+import com.example.data.EgyptLocations
 import com.example.data.Exam
 import com.example.data.ExamQuestion
 import com.example.data.Grade
@@ -65,6 +66,9 @@ fun OwnerContentTab(
     onCreateExam: (String, String, Grade, Track, Int, AccessLevel, List<ExamQuestion>) -> Unit,
     onUpdateExam: (String, String, String, Grade, Track, Int, AccessLevel, List<ExamQuestion>) -> Unit,
     onDeleteExam: (String) -> Unit,
+    onCreateSmartExam: ((SmartExamDraft) -> Unit)? = null,
+    onUpdateSmartExam: ((String, SmartExamDraft) -> Unit)? = null,
+    onNotify: (String) -> Unit = {},
 ) {
     var showAddLesson by remember { mutableStateOf(false) }
     var showAddExam by remember { mutableStateOf(false) }
@@ -85,7 +89,7 @@ fun OwnerContentTab(
                     modifier = Modifier.weight(1f),
                 )
                 AlQimmaGradientButton(
-                    text = "امتحان متعدد الأسئلة",
+                    text = "امتحان JSON / مقالي",
                     icon = Icons.Rounded.Add,
                     goldAccent = true,
                     onClick = { showAddExam = true },
@@ -113,7 +117,13 @@ fun OwnerContentTab(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(exam.title, style = MaterialTheme.typography.titleSmall)
-                        Text("${exam.subject} • ${exam.questionCount} سؤال • ${exam.durationMinutes} د", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val unitPart = if (exam.unitName.isNotBlank()) " • ${exam.unitName}" else ""
+                        val essayPart = if (exam.essayCount > 0) " • ${exam.essayCount} مقالي" else ""
+                        Text(
+                            "${exam.subject}$unitPart • ${exam.gradeEnum.labelAr} • ${exam.questionCount} سؤال$essayPart • ${exam.durationMinutes} د",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Row {
                         IconButton(onClick = { editingExam = exam }) {
@@ -139,26 +149,33 @@ fun OwnerContentTab(
     }
 
     if (showAddExam) {
-        MultiQuestionExamDialog(
-            dialogTitle = "إنشاء امتحان",
+        SmartExamBuilderDialog(
+            dialogTitle = "إنشاء امتحان (JSON / اختياري / مقالي)",
             onDismiss = { showAddExam = false },
-            onSave = { title, subj, mins, _, questions ->
-                onCreateExam(title, subj, Grade.THIRD, Track.SCIENCE, mins, AccessLevel.FREE, questions)
+            onNotify = onNotify,
+            onSave = { draft ->
+                if (onCreateSmartExam != null) {
+                    onCreateSmartExam(draft)
+                } else {
+                    onCreateExam(draft.title, draft.subject, draft.grade, draft.track, draft.durationMinutes, draft.accessLevel, draft.questions)
+                }
                 showAddExam = false
             },
         )
     }
 
     editingExam?.let { ex ->
-        MultiQuestionExamDialog(
+        SmartExamBuilderDialog(
             dialogTitle = "تعديل الامتحان",
-            initialTitle = ex.title,
-            initialSubject = ex.subject,
-            initialDuration = ex.durationMinutes.toInt(),
-            initialQuestions = ex.questions,
+            initialExam = ex,
             onDismiss = { editingExam = null },
-            onSave = { title, subj, mins, _, questions ->
-                onUpdateExam(ex.id, title, subj, ex.gradeEnum, Track.safeParse(ex.track), mins, ex.accessEnum, questions)
+            onNotify = onNotify,
+            onSave = { draft ->
+                if (onUpdateSmartExam != null) {
+                    onUpdateSmartExam(ex.id, draft)
+                } else {
+                    onUpdateExam(ex.id, draft.title, draft.subject, draft.grade, draft.track, draft.durationMinutes, draft.accessLevel, draft.questions)
+                }
                 editingExam = null
             },
         )
@@ -200,7 +217,11 @@ fun OwnerCommunitiesTab(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(comm.name, style = MaterialTheme.typography.titleSmall)
-                        Text("${comm.typeEnum.labelAr} • ${comm.subject} • ${comm.memberCount} عضو", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "${comm.typeEnum.labelAr} • ${comm.subject} • ${EgyptLocations.formatArabicMembers(comm.memberCount)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     IconButton(onClick = { onDeleteCommunity(comm.id) }) {
                         Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)

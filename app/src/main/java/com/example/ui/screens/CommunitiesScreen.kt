@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,28 +19,40 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,9 +69,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
 import com.example.data.AccessLevel
+import com.example.data.COMMUNITY_REACTION_EMOJIS
 import com.example.data.Community
 import com.example.data.CommunityMessage
 import com.example.data.CommunityType
+import com.example.data.EgyptLocations
+import com.example.data.StudentLocation
 import com.example.data.UserProfile
 import com.example.data.UserRole
 import com.example.ui.components.AlQimmaBadge
@@ -67,11 +84,21 @@ import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.AlQimmaLoadingBox
 import com.example.ui.components.AlQimmaSearchBar
+import com.example.ui.components.EgyptLocationPicker
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.StatusDangerDark
+
+private val QUICK_GROUP_REPLIES = listOf(
+    "عندي سؤال في الدرس",
+    "مين عنده ملخص؟",
+    "ممكن شرح الفكرة دي؟",
+    "بالتوفيق يا أبطال 🔥",
+)
 
 @Composable
 fun CommunitiesScreen(
@@ -81,8 +108,17 @@ fun CommunitiesScreen(
     activeCommunity: Community?,
     messagesState: UiState<List<CommunityMessage>>,
     onOpenCommunity: (Community?) -> Unit,
-    onJoinCommunity: (String) -> Unit,
+    onJoinCommunity: (Community) -> Unit,
+    onLeaveCommunity: (String) -> Unit = {},
     onSendMessage: (Community, String) -> Unit,
+    onDeleteMessage: (String, String) -> Unit = { _, _ -> },
+    isMemberOfActive: Boolean = false,
+    joinedCommunityIds: Set<String> = emptySet(),
+    reactionsByMessage: Map<String, Map<String, Int>> = emptyMap(),
+    myReactions: Map<String, String> = emptyMap(),
+    onToggleReaction: (String, String) -> Unit = { _, _ -> },
+    studentLocation: StudentLocation = StudentLocation(),
+    onSaveLocation: ((StudentLocation) -> Unit)? = null,
     onOpenRedeemCode: () -> Unit,
     isGuestMode: Boolean = false,
     onRequireSignIn: (() -> Unit)? = null,
@@ -94,28 +130,50 @@ fun CommunitiesScreen(
             currentUid = profile?.userId.orEmpty(),
             isAdmin = isAdmin,
             isGuestMode = isGuestMode,
+            isMember = isMemberOfActive,
             onRequireSignIn = onRequireSignIn,
             messagesState = messagesState,
+            reactionsByMessage = reactionsByMessage,
+            myReactions = myReactions,
+            onToggleReaction = onToggleReaction,
             onBack = { onOpenCommunity(null) },
-            onJoin = { onJoinCommunity(activeCommunity.id) },
+            onJoin = { onJoinCommunity(activeCommunity) },
+            onLeave = { onLeaveCommunity(activeCommunity.id) },
             onSendMessage = { text -> onSendMessage(activeCommunity, text) },
+            onDeleteMessage = { messageId -> onDeleteMessage(activeCommunity.id, messageId) },
         )
         return
     }
 
     var tab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var showLocationEditor by remember { mutableStateOf(false) }
+    var draftLocation by remember(studentLocation) { mutableStateOf(studentLocation) }
+
     val hasPro = profile?.hasProAccess == true
     val q = searchQuery.trim()
+    val tabLabels = listOf("الكل", "مدرستي ومنطقتي", "المواد", "القنوات")
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surface) {
-            listOf("الكل", "المجموعات", "القنوات").forEachIndexed { idx, label ->
+        PrimaryScrollableTabRow(
+            selectedTabIndex = tab,
+            containerColor = MaterialTheme.colorScheme.surface,
+            edgePadding = 12.dp,
+        ) {
+            tabLabels.forEachIndexed { idx, label ->
                 Tab(
                     selected = tab == idx,
                     onClick = { tab = idx },
-                    text = { Text(label, fontWeight = if (tab == idx) FontWeight.Bold else FontWeight.Normal) },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    text = {
+                        Text(
+                            label,
+                            fontWeight = if (tab == idx) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("communities_tab_$idx"),
                 )
             }
         }
@@ -124,7 +182,7 @@ fun CommunitiesScreen(
             AlQimmaSearchBar(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
-                placeholder = "ابحث عن مجموعة أو قناة مادة...",
+                placeholder = "ابحث عن مدرسة أو مركز أو مادة أو قناة...",
             )
         }
 
@@ -151,11 +209,25 @@ fun CommunitiesScreen(
                             .background(QimmaGold.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Rounded.EmojiEvents,
+                            contentDescription = null,
+                            tint = QimmaGold,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("المسابقات والتحديات الحية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = QimmaGold)
-                        Text("نافس أبطال دفعتك وارفع ترتيبك في القمة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "المسابقات والتحديات الحية",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = QimmaGold,
+                        )
+                        Text(
+                            "نافس أبطال دفعتك وارفع ترتيبك في القمة",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -165,41 +237,89 @@ fun CommunitiesScreen(
             is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المجموعات والقنوات...")
             is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(communitiesState.message) }
             is UiState.Success -> {
-                val filtered = communitiesState.data.filter {
+                val filtered = communitiesState.data.filter { comm ->
+                    val isLoc = comm.id.startsWith("loc_")
+                    val isChannel = comm.typeEnum == CommunityType.CHANNEL
                     val tabOk = when (tab) {
-                        1 -> it.typeEnum == CommunityType.GROUP
-                        2 -> it.typeEnum == CommunityType.CHANNEL
+                        1 -> isLoc
+                        2 -> !isLoc && !isChannel
+                        3 -> isChannel
                         else -> true
                     }
-                    val queryOk = q.isEmpty() || it.name.contains(q, true) || it.subject.contains(q, true) || it.description.contains(q, true)
+                    val queryOk = q.isEmpty() ||
+                        comm.name.contains(q, true) ||
+                        comm.subject.contains(q, true) ||
+                        comm.description.contains(q, true)
                     tabOk && queryOk
                 }.sortedBy {
                     when {
-                        it.id == "ch_alqimma_official" -> 0
-                        it.typeEnum == CommunityType.CHANNEL -> 1
-                        else -> 2
+                        it.id.startsWith("loc_school_") -> 0
+                        it.id.startsWith("loc_dist_") -> 1
+                        it.id.startsWith("loc_gov_") -> 2
+                        it.id == "ch_alqimma_official" -> 3
+                        it.typeEnum == CommunityType.CHANNEL -> 4
+                        else -> 5
                     }
                 }
-                if (filtered.isEmpty()) {
-                    Box(Modifier.padding(16.dp)) {
-                        AlQimmaEmptyState(
-                            title = "لا توجد مجموعات أو قنوات مطابقة",
-                            message = "جرّب تغيير البحث أو انتظر إضافة مجموعات وقنوات جديدة من الإدارة.",
-                            icon = Icons.Rounded.Groups,
-                        )
+
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Inline Egypt Location & School Group Setup Card (shown in tab 1 or when not set in tab 0)
+                    if (onSaveLocation != null && (tab == 1 || (tab == 0 && !studentLocation.isComplete))) {
+                        item(key = "egypt_location_card") {
+                            SchoolLocationHeaderCard(
+                                studentLocation = studentLocation,
+                                expanded = showLocationEditor || !studentLocation.isComplete,
+                                draftLocation = draftLocation,
+                                onToggleExpand = { showLocationEditor = !showLocationEditor },
+                                onDraftChange = { draftLocation = it },
+                                onSave = {
+                                    if (draftLocation.isComplete) {
+                                        onSaveLocation(draftLocation)
+                                        showLocationEditor = false
+                                    }
+                                },
+                            )
+                        }
                     }
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
+
+                    if (filtered.isEmpty()) {
+                        item(key = "empty_communities") {
+                            AlQimmaEmptyState(
+                                title = if (tab == 1 && !studentLocation.isComplete) {
+                                    "حدّد محافظتك ومركزك ومدرستك أولاً"
+                                } else {
+                                    "لا توجد مجموعات أو قنوات مطابقة"
+                                },
+                                message = if (tab == 1 && !studentLocation.isComplete) {
+                                    "اختر من جميع محافظات مصر الـ 27 ومراكزها (مثل الواسطى - بني سويف) لتظهر جروبات مدرستك الحقيقية فوراً."
+                                } else {
+                                    "جرّب تغيير البحث أو اختيار تبويب آخر."
+                                },
+                                icon = if (tab == 1) Icons.Rounded.School else Icons.Rounded.Groups,
+                            )
+                        }
+                    } else {
                         items(filtered, key = { it.id }) { comm ->
                             val isChannel = comm.typeEnum == CommunityType.CHANNEL
+                            val isSchoolGroup = comm.id.startsWith("loc_school_")
+                            val isDistrictOrGov = comm.id.startsWith("loc_dist_") || comm.id.startsWith("loc_gov_")
                             val isOfficial = comm.id == "ch_alqimma_official" || isChannel
-                            val accent = if (isOfficial) QimmaGold else AccentCyan
+                            val accent = when {
+                                isSchoolGroup -> AccentEmerald
+                                isOfficial -> QimmaGold
+                                else -> AccentCyan
+                            }
                             val locked = comm.accessLevel == AccessLevel.PRO.name && !hasPro
+                            val isJoined = comm.id in joinedCommunityIds
+                            val memberLabel = EgyptLocations.formatArabicMembers(comm.memberCount)
+
                             AlQimmaCard(
-                                borderColor = accent.copy(alpha = if (comm.id == "ch_alqimma_official") 0.65f else 0.35f),
+                                borderColor = accent.copy(
+                                    alpha = if (comm.id == "ch_alqimma_official" || isSchoolGroup) 0.6f else 0.35f
+                                ),
                                 onClick = {
                                     if (locked) onOpenRedeemCode() else onOpenCommunity(comm)
                                 },
@@ -217,22 +337,44 @@ fun CommunitiesScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = if (locked) Icons.Rounded.Lock
-                                            else if (isChannel) Icons.Rounded.Campaign
-                                            else Icons.Rounded.Groups,
+                                            imageVector = when {
+                                                locked -> Icons.Rounded.Lock
+                                                isSchoolGroup -> Icons.Rounded.School
+                                                isDistrictOrGov -> Icons.Rounded.LocationOn
+                                                isChannel -> Icons.Rounded.Campaign
+                                                else -> Icons.Rounded.Groups
+                                            },
                                             contentDescription = null,
                                             tint = accent,
                                             modifier = Modifier.size(25.dp),
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
                                             AlQimmaBadge(
-                                                text = if (comm.id == "ch_alqimma_official") "قناة رسمية" else comm.typeEnum.labelAr,
+                                                text = when {
+                                                    comm.id == "ch_alqimma_official" -> "قناة رسمية"
+                                                    isSchoolGroup -> "جروب مدرستي"
+                                                    comm.id.startsWith("loc_dist_") -> "مركزي"
+                                                    comm.id.startsWith("loc_gov_") -> "محافظتي"
+                                                    else -> comm.typeEnum.labelAr
+                                                },
                                                 containerColor = accent.copy(0.18f),
                                                 contentColor = accent,
                                             )
-                                            AlQimmaBadge(text = comm.subject)
+                                            if (!isSchoolGroup && !isDistrictOrGov) {
+                                                AlQimmaBadge(text = comm.subject)
+                                            }
+                                            if (isJoined) {
+                                                AlQimmaBadge(
+                                                    text = "منضم ✓",
+                                                    containerColor = AccentEmerald.copy(0.18f),
+                                                    contentColor = AccentEmerald,
+                                                )
+                                            }
                                             if (comm.accessLevel == AccessLevel.PRO.name) {
                                                 AlQimmaBadge(
                                                     text = "VIP",
@@ -267,15 +409,112 @@ fun CommunitiesScreen(
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "${comm.memberCount} عضو • ${comm.gradeScopeEnum.labelAr}",
+                                            "$memberLabel • ${comm.gradeScopeEnum.labelAr}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = accentTextColor(),
+                                            color = if (comm.memberCount > 0L) AccentEmerald else accentTextColor(),
+                                            fontWeight = FontWeight.SemiBold,
                                         )
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SchoolLocationHeaderCard(
+    studentLocation: StudentLocation,
+    expanded: Boolean,
+    draftLocation: StudentLocation,
+    onToggleExpand: () -> Unit,
+    onDraftChange: (StudentLocation) -> Unit,
+    onSave: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.42f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(AccentEmerald.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.School,
+                        contentDescription = null,
+                        tint = AccentEmerald,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (studentLocation.isComplete) {
+                            "جروبات منطقتك ومدرستك"
+                        } else {
+                            "انضم لجروب مدرستك ومركزك ومحافظتك"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = if (studentLocation.isComplete) {
+                            studentLocation.displaySummary
+                        } else {
+                            "يدعم جميع محافظات مصر الـ 27 والمراكز والمدارس"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(
+                    onClick = onToggleExpand,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("toggle_school_location_editor"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EditLocationAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (expanded) "إخفاء" else "تعديل")
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EgyptLocationPicker(
+                        location = draftLocation,
+                        onLocationChange = onDraftChange,
+                    )
+                    AlQimmaGradientButton(
+                        text = "حفظ وتحديث جروبات مدرستي",
+                        onClick = onSave,
+                        enabled = draftLocation.isComplete,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("save_school_location_button"),
+                    )
                 }
             }
         }
@@ -306,15 +545,23 @@ private fun CommunityChatScreen(
     currentUid: String,
     isAdmin: Boolean,
     isGuestMode: Boolean = false,
+    isMember: Boolean = false,
     onRequireSignIn: (() -> Unit)? = null,
     messagesState: UiState<List<CommunityMessage>>,
+    reactionsByMessage: Map<String, Map<String, Int>> = emptyMap(),
+    myReactions: Map<String, String> = emptyMap(),
+    onToggleReaction: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onJoin: () -> Unit,
+    onLeave: () -> Unit,
     onSendMessage: (String) -> Unit,
+    onDeleteMessage: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     var text by remember { mutableStateOf("") }
-    var joined by remember { mutableStateOf(false) }
+    var pendingLeaveConfirm by remember { mutableStateOf(false) }
+    var reactionPickerMsgId by remember { mutableStateOf<String?>(null) }
+
     val isChannel = community.typeEnum == CommunityType.CHANNEL
     val canPost = !isGuestMode && (isAdmin || !isChannel)
 
@@ -330,7 +577,10 @@ private fun CommunityChatScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
                         Text(
                             community.name,
                             style = MaterialTheme.typography.titleMedium,
@@ -344,18 +594,34 @@ private fun CommunityChatScreen(
                         }
                     }
                     Text(
-                        "${community.typeEnum.labelAr} • ${community.memberCount} عضو",
+                        "${community.typeEnum.labelAr} • ${EgyptLocations.formatArabicMembers(community.memberCount)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (community.memberCount > 0L) AccentEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (!joined) {
+                if (isMember) {
+                    OutlinedButton(
+                        onClick = { pendingLeaveConfirm = true },
+                        border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentEmerald),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("community_joined_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "منضم للمجموعة",
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("منضم", fontWeight = FontWeight.Bold)
+                    }
+                } else {
                     AlQimmaGradientButton(
                         text = "انضمام",
-                        onClick = {
-                            joined = true
-                            onJoin()
-                        },
+                        onClick = onJoin,
+                        modifier = Modifier.testTag("community_join_button"),
                     )
                 }
             }
@@ -371,7 +637,12 @@ private fun CommunityChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = null,
+                        tint = QimmaGold,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
                         community.pinnedNotice,
                         style = MaterialTheme.typography.labelSmall,
@@ -391,84 +662,203 @@ private fun CommunityChatScreen(
                         Box(Modifier.padding(16.dp)) {
                             AlQimmaEmptyState(
                                 title = if (isChannel) "لا توجد منشورات بعد" else "ابدأ أول نقاش في المجموعة",
-                                message = if (isChannel) "ستظهر هنا إعلانات ومنشورات إدارة المنصة." else "اسأل زملاءك أو شارك ملخصاً مفيداً.",
+                                message = if (isChannel) {
+                                    "ستظهر هنا إعلانات ومنشورات إدارة المنصة."
+                                } else {
+                                    "اسأل زملاءك أو شارك ملخصاً مفيداً، وتفاعل بالإيموجي مع الرسائل."
+                                },
                                 icon = if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
                             )
                         }
                     } else {
                         LazyColumn(
                             contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(messagesState.data, key = { it.id }) { msg ->
-                                val isMine = msg.authorUid == currentUid
+                                val isMine = currentUid.isNotBlank() && msg.authorUid == currentUid
                                 val isAdminMsg = msg.authorRole == UserRole.ADMIN.name
-                                Row(
+                                val canDelete = !isGuestMode && (isMine || isAdmin)
+                                val msgReactions = reactionsByMessage[msg.id].orEmpty()
+                                val myEmoji = myReactions[msg.id]
+                                val pickerOpen = reactionPickerMsgId == msg.id
+
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = if (isChannel) Arrangement.Center
-                                    else if (isMine) Arrangement.End
-                                    else Arrangement.Start,
-                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalAlignment = if (isChannel) {
+                                        Alignment.CenterHorizontally
+                                    } else if (isMine) {
+                                        Alignment.End
+                                    } else {
+                                        Alignment.Start
+                                    },
                                 ) {
-                                    if (!isChannel && !isMine) {
-                                        val avatarAccent = if (isAdminMsg) QimmaGold else AccentCyan
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(avatarAccent.copy(alpha = 0.2f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = msg.authorName.firstOrNull()?.toString() ?: "ط",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = avatarAccent,
-                                            )
-                                        }
-                                        Spacer(Modifier.width(8.dp))
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(
-                                            topStart = 16.dp,
-                                            topEnd = 16.dp,
-                                            bottomStart = if (isMine && !isChannel) 16.dp else 4.dp,
-                                            bottomEnd = if (isMine && !isChannel) 4.dp else 16.dp,
-                                        ),
-                                        color = when {
-                                            isAdminMsg -> QimmaGold.copy(0.14f)
-                                            isMine -> QimmaPrimary
-                                            else -> MaterialTheme.colorScheme.surfaceContainer
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = if (isChannel) {
+                                            Arrangement.Center
+                                        } else if (isMine) {
+                                            Arrangement.End
+                                        } else {
+                                            Arrangement.Start
                                         },
-                                        border = if (isAdminMsg) BorderStroke(1.dp, QimmaGold.copy(0.45f))
-                                        else if (!isMine) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                        else null,
-                                        modifier = Modifier.fillMaxWidth(if (isChannel) 1f else 0.80f),
+                                        verticalAlignment = Alignment.Bottom,
                                     ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        if (!isChannel && !isMine) {
+                                            val avatarAccent = if (isAdminMsg) QimmaGold else AccentCyan
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(avatarAccent.copy(alpha = 0.2f)),
+                                                contentAlignment = Alignment.Center,
                                             ) {
                                                 Text(
-                                                    text = msg.authorName,
+                                                    text = msg.authorName.firstOrNull()?.toString() ?: "ط",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = when {
-                                                        isAdminMsg -> QimmaGold
-                                                        isMine -> Color.White.copy(0.92f)
-                                                        else -> accentTextColor()
-                                                    },
+                                                    color = avatarAccent,
                                                 )
-                                                if (isAdminMsg) {
-                                                    TelegramVerifiedCircle(size = 15.dp)
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(
+                                                topStart = 16.dp,
+                                                topEnd = 16.dp,
+                                                bottomStart = if (isMine && !isChannel) 16.dp else 4.dp,
+                                                bottomEnd = if (isMine && !isChannel) 4.dp else 16.dp,
+                                            ),
+                                            color = when {
+                                                isAdminMsg -> QimmaGold.copy(0.14f)
+                                                isMine -> QimmaPrimary
+                                                else -> MaterialTheme.colorScheme.surfaceContainer
+                                            },
+                                            border = if (isAdminMsg) {
+                                                BorderStroke(1.dp, QimmaGold.copy(0.45f))
+                                            } else if (!isMine) {
+                                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                            } else null,
+                                            modifier = Modifier.fillMaxWidth(if (isChannel) 1f else 0.82f),
+                                        ) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        modifier = Modifier.weight(1f),
+                                                    ) {
+                                                        Text(
+                                                            text = msg.authorName,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = when {
+                                                                isAdminMsg -> QimmaGold
+                                                                isMine -> Color.White.copy(0.92f)
+                                                                else -> accentTextColor()
+                                                            },
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        if (isAdminMsg) {
+                                                            TelegramVerifiedCircle(size = 15.dp)
+                                                        }
+                                                    }
+                                                    if (canDelete) {
+                                                        IconButton(
+                                                            onClick = { onDeleteMessage(msg.id) },
+                                                            modifier = Modifier.testTag("delete_msg_${msg.id}"),
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                                contentDescription = "حذف الرسالة",
+                                                                tint = if (isMine && !isAdminMsg) {
+                                                                    Color.White.copy(alpha = 0.8f)
+                                                                } else {
+                                                                    StatusDangerDark
+                                                                },
+                                                                modifier = Modifier.size(18.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = msg.body,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (isMine && !isAdminMsg) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Live Emoji Reactions Bar + Add Reaction button
+                                    Row(
+                                        modifier = Modifier.padding(top = 4.dp, start = if (!isChannel && !isMine) 38.dp else 0.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        COMMUNITY_REACTION_EMOJIS.forEach { emoji ->
+                                            val count = msgReactions[emoji] ?: 0
+                                            val selected = myEmoji == emoji
+                                            if (count > 0 || pickerOpen) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = if (selected) {
+                                                        QimmaGold.copy(alpha = 0.24f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                                    },
+                                                    border = BorderStroke(
+                                                        width = 1.dp,
+                                                        color = if (selected) {
+                                                            QimmaGold
+                                                        } else {
+                                                            MaterialTheme.colorScheme.outlineVariant
+                                                        },
+                                                    ),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .clip(RoundedCornerShape(50))
+                                                        .clickable {
+                                                            onToggleReaction(msg.id, emoji)
+                                                            reactionPickerMsgId = null
+                                                        }
+                                                        .testTag("react_${msg.id}_$emoji"),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    ) {
+                                                        Text(emoji, style = MaterialTheme.typography.labelMedium)
+                                                        if (count > 0) {
+                                                            Text(
+                                                                "$count",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (selected) QimmaGold else MaterialTheme.colorScheme.onSurface,
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                text = msg.body,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (isMine && !isAdminMsg) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                reactionPickerMsgId = if (pickerOpen) null else msg.id
+                                            },
+                                            modifier = Modifier.testTag("open_reactions_${msg.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AddReaction,
+                                                contentDescription = "تفاعل مع الرسالة",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
                                             )
                                         }
                                     }
@@ -482,43 +872,63 @@ private fun CommunityChatScreen(
 
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
             if (canPost) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        placeholder = {
-                            Text(if (isChannel) "اكتب منشوراً للقناة..." else "اكتب رسالة للمجموعة...")
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("community_message_input"),
-                        shape = RoundedCornerShape(16.dp),
-                        maxLines = 3,
-                    )
-                    IconButton(
-                        onClick = {
-                            if (text.isNotBlank()) {
-                                onSendMessage(text)
-                                text = ""
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (!isChannel) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(QUICK_GROUP_REPLIES) { chipText ->
+                                AssistChip(
+                                    onClick = { text = chipText },
+                                    label = { Text(chipText, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
                             }
-                        },
-                        enabled = text.isNotBlank(),
+                        }
+                    }
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(if (text.isNotBlank()) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainerHigh),
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = "إرسال",
-                            tint = if (text.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            placeholder = {
+                                Text(if (isChannel) "اكتب منشوراً للقناة..." else "اكتب رسالة للمجموعة...")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("community_message_input"),
+                            shape = RoundedCornerShape(16.dp),
+                            maxLines = 3,
                         )
+                        IconButton(
+                            onClick = {
+                                if (text.isNotBlank()) {
+                                    onSendMessage(text)
+                                    text = ""
+                                }
+                            },
+                            enabled = text.isNotBlank(),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (text.isNotBlank()) QimmaPrimary
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .testTag("community_send_button"),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = "إرسال",
+                                tint = if (text.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             } else if (isChannel) {
@@ -543,7 +953,7 @@ private fun CommunityChatScreen(
                         )
                     }
                     Text(
-                        "هنا تصلك أحدث المراجعات، الجداول، وتحديثات القمة VIP مباشرة.",
+                        "اضغط أيقونة التفاعل أسفل أي منشور لإضافة رأيك فوراً.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -574,5 +984,30 @@ private fun CommunityChatScreen(
                 }
             }
         }
+    }
+
+    if (pendingLeaveConfirm) {
+        AlertDialog(
+            onDismissRequest = { pendingLeaveConfirm = false },
+            icon = {
+                Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = null, tint = StatusDangerDark)
+            },
+            title = { Text("مغادرة ${community.typeEnum.labelAr}؟") },
+            text = {
+                Text("سيتم إلغاء انضمامك من «${community.name}» وتحديث عدد الأعضاء الحقيقي مباشرة.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingLeaveConfirm = false
+                        onLeave()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StatusDangerDark),
+                ) { Text("مغادرة") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLeaveConfirm = false }) { Text("إلغاء") }
+            },
+        )
     }
 }

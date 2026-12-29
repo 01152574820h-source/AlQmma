@@ -53,17 +53,43 @@ object OfflineMediaManager {
     }
 
     // --- Direct PDF & Google Drive Converter ---
-    private val GDRIVE_FILE_REGEX = Regex("drive\\.google\\.com/(?:file/d/|open\\?id=)([A-Za-z0-9_-]{15,})")
+    private val GDRIVE_FILE_REGEX = Regex(
+        "drive\\.google\\.com/(?:file/d/|open\\?.*id=|uc\\?.*id=)([A-Za-z0-9_-]{15,})"
+    )
+
+    fun resolveDriveFileId(rawUrl: String): String? {
+        val trimmed = rawUrl.trim()
+        if (!trimmed.lowercase().startsWith("https://")) return null
+        return GDRIVE_FILE_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+    }
 
     fun resolveDirectPdfDownloadUrl(rawUrl: String): String? {
         val trimmed = rawUrl.trim()
         if (!trimmed.lowercase().startsWith("https://")) return null
         val pathOnly = trimmed.lowercase().substringBefore('?').substringBefore('#')
         if (pathOnly.endsWith(".pdf")) return trimmed
-        val match = GDRIVE_FILE_REGEX.find(trimmed)
-        val fileId = match?.groupValues?.getOrNull(1)
+        val fileId = resolveDriveFileId(trimmed)
         if (!fileId.isNullOrBlank()) {
             return "https://drive.google.com/uc?export=download&id=$fileId"
+        }
+        return null
+    }
+
+    /**
+     * Resolves an embeddable HTTPS preview URL so Admin-added PDFs (including large Google Drive
+     * files that show a confirmation page on direct download) still preview reliably inside the app.
+     */
+    fun resolvePdfEmbedPreviewUrl(rawUrl: String): String? {
+        val trimmed = rawUrl.trim()
+        if (!trimmed.lowercase().startsWith("https://")) return null
+        val fileId = resolveDriveFileId(trimmed)
+        if (!fileId.isNullOrBlank()) {
+            return "https://drive.google.com/file/d/$fileId/preview"
+        }
+        val pathOnly = trimmed.lowercase().substringBefore('?').substringBefore('#')
+        if (pathOnly.endsWith(".pdf")) {
+            val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+            return "https://docs.google.com/gview?embedded=true&url=$encoded"
         }
         return null
     }

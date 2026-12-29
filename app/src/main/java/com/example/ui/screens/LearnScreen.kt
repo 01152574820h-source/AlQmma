@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,11 +59,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.BaccalaureateTrack
@@ -77,6 +83,7 @@ import com.example.data.Track
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
+import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaErrorState
 import com.example.ui.components.AlQimmaGradientButton
@@ -86,9 +93,12 @@ import com.example.ui.components.AlQimmaSearchBar
 import com.example.ui.components.AlQimmaStatTile
 import com.example.ui.components.InAppVideoPlayerScreen
 import com.example.ui.components.accentTextColor
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
 import kotlinx.coroutines.delay
@@ -115,9 +125,12 @@ fun LearnScreen(
     system: EducationSystem = EducationSystem.THANAWEya,
     bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onOpenPlans: () -> Unit = onOpenRedeemCode,
+    selectedBacElective: String = "",
+    onSubmitEssayToCloud: ((Exam, Int, com.example.data.ExamQuestion, String, Int?, String, (com.example.data.EssaySubmission?) -> Unit) -> Unit)? = null,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSubject by remember { mutableStateOf("الكل") }
+    var selectedExamType by remember { mutableIntStateOf(0) } // 0=الكل, 1=شاملة, 2=تدريبات, 3=سنوات سابقة
     var searchQuery by remember { mutableStateOf("") }
     var filterMyGrade by remember { mutableStateOf(true) }
     var embeddedVideoUrl by remember { mutableStateOf<String?>(null) }
@@ -134,11 +147,13 @@ fun LearnScreen(
     val accountKey = profile?.userId?.ifBlank { authorUsername } ?: authorUsername
 
     if (activeExam != null) {
-        ExamRunnerScreen(
+        ExamPaperRunnerScreen(
             exam = activeExam,
             accountKey = accountKey,
+            studentName = profile?.displayName?.ifBlank { authorName } ?: authorName,
             onBack = { onSelectExam(null) },
             onSubmit = { score, total, cb -> onSubmitExam(activeExam, score, total, cb) },
+            onSubmitEssayToCloud = onSubmitEssayToCloud,
         )
         return
     }
@@ -164,10 +179,9 @@ fun LearnScreen(
 
     val exams = (examsState as? UiState.Success)?.data.orEmpty()
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
-    val subjects = remember(exams, filterMyGrade, userGrade, userTrack, system, bacTrack) {
+    val subjects = remember(exams, filterMyGrade, userGrade, userTrack, system, bacTrack, selectedBacElective) {
         val baseExams = if (filterMyGrade && userGrade != null && userTrack != null) {
-            val strict = exams.filter { CurriculumFilter.matchesExam(it, system, userGrade, userTrack, bacTrack) }
-            if (strict.isNotEmpty()) strict else exams.filter { it.grade == userGrade.name }
+            exams.filter { CurriculumFilter.matchesExam(it, system, userGrade, userTrack, bacTrack, selectedBacElective) }
         } else exams
         listOf("الكل") + baseExams.map { it.subject }.distinct().sorted()
     }
@@ -190,7 +204,37 @@ fun LearnScreen(
         }
 
         if (selectedTab == 2) {
-            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            // Pill Filter Bar matching Screenshot #2: الكل | شاملة | تدريبات | سنوات سابقة
+            val examTypeLabels = listOf("الكل", "شاملة", "تدريبات", "سنوات سابقة")
+            LazyRow(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(examTypeLabels.size) { idx ->
+                    val active = selectedExamType == idx
+                    Surface(
+                        onClick = { selectedExamType = idx },
+                        shape = RoundedCornerShape(100.dp),
+                        color = if (active) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            1.dp,
+                            if (active) QimmaElectric.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("exam_type_chip_$idx"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Text(
+                                text = examTypeLabels[idx],
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
                 AlQimmaSearchBar(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
@@ -240,6 +284,7 @@ fun LearnScreen(
                     authorVerified = authorVerified,
                     system = system,
                     bacTrack = bacTrack,
+                    selectedBacElective = selectedBacElective,
                     onOpenPlans = onOpenPlans,
                 )
             }
@@ -249,6 +294,7 @@ fun LearnScreen(
                 grade = userGrade ?: Grade.THIRD,
                 track = userTrack ?: Track.SCIENCE,
                 bacTrack = bacTrack,
+                selectedBacElective = selectedBacElective,
                 onPlayLessonInApp = { onSelectLesson(it) },
                 onOpenCuratedLessons = { selectedTab = 0 },
             )
@@ -259,26 +305,250 @@ fun LearnScreen(
                     is UiState.Error -> Box(Modifier.padding(16.dp)) { AlQimmaErrorState(examsState.message) }
                     is UiState.Success -> {
                         val gradeScoped = if (filterMyGrade && userGrade != null && userTrack != null) {
-                            val strict = exams.filter { CurriculumFilter.matchesExam(it, system, userGrade, userTrack, bacTrack) }
-                            if (strict.isNotEmpty()) strict else exams.filter { it.grade == userGrade.name }
+                            exams.filter { CurriculumFilter.matchesExam(it, system, userGrade, userTrack, bacTrack, selectedBacElective) }
                         } else exams
-                        val filtered = gradeScoped.filter {
-                            (selectedSubject == "الكل" || it.subject == selectedSubject) &&
-                                (q.isEmpty() || it.title.contains(q, true) || it.subject.contains(q, true))
-                        }
-                        if (filtered.isEmpty()) {
-                            Box(Modifier.padding(16.dp)) {
-                                AlQimmaEmptyState(
-                                    title = "لا توجد امتحانات متاحة لصفك",
-                                    message = "ستظهر هنا اختبارات كل مادة فور نشرها أو اضغط «كل الصفوف» للتصفح.",
-                                    icon = Icons.Rounded.Quiz,
-                                )
+                        val filtered = gradeScoped.filter { exam ->
+                            val hay = "${exam.title} ${exam.subject}"
+                            val typeMatch = when (selectedExamType) {
+                                1 -> hay.contains("شامل") || hay.contains("نهائي") || exam.questionCount >= 15
+                                2 -> hay.contains("تدريب") || hay.contains("مراجعة") || hay.contains("اختبار") || exam.questionCount < 15
+                                3 -> hay.contains("سنوات") || hay.contains("سابقة") || hay.contains("دور") || hay.contains("وزاري") || hay.contains("202")
+                                else -> true
                             }
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
+                            typeMatch &&
+                                (selectedSubject == "الكل" || exam.subject == selectedSubject) &&
+                                (q.isEmpty() || exam.title.contains(q, true) || exam.subject.contains(q, true))
+                        }
+                        val featuredExam = filtered.firstOrNull()
+                        val avgScorePercent = if (attempts.isEmpty()) 0 else attempts.map { it.percent }.average().toInt().coerceIn(0, 100)
+                        val perfLabel = when {
+                            attempts.isEmpty() -> "ابدأ أول اختبار الآن"
+                            avgScorePercent >= 85 -> "ممتاز"
+                            avgScorePercent >= 70 -> "جيد جداً"
+                            avgScorePercent >= 50 -> "جيد — كمّل تدريب"
+                            else -> "يحتاج مراجعة"
+                        }
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 108.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            // Featured Royal Blue + Gold Trophy Hero Card (matches Screenshot #2)
+                            if (featuredExam != null) {
+                                val featuredLocked = featuredExam.accessEnum == AccessLevel.PRO && !hasPro
+                                item(key = "featured_exam_hero") {
+                                    Surface(
+                                        onClick = { if (featuredLocked) onOpenRedeemCode() else onSelectExam(featuredExam) },
+                                        shape = RoundedCornerShape(26.dp),
+                                        color = NavyDeep,
+                                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.65f)),
+                                        shadowElevation = 10.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("featured_exam_hero_card"),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 196.dp),
+                                        ) {
+                                            AlQimmaDrawableImage(
+                                                resId = R.drawable.img_hero_exam_trophy_1798539056718,
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .clip(RoundedCornerShape(26.dp)),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .background(
+                                                        Brush.horizontalGradient(
+                                                            listOf(
+                                                                NavyDeep.copy(alpha = 0.92f),
+                                                                NavyDeep.copy(alpha = 0.68f),
+                                                                Color.Transparent,
+                                                            )
+                                                        )
+                                                    ),
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(18.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth(0.72f),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    AlQimmaBadge(
+                                                        text = featuredExam.subject,
+                                                        containerColor = QimmaGold.copy(alpha = 0.24f),
+                                                        contentColor = QimmaGold,
+                                                    )
+                                                    Text(
+                                                        text = featuredExam.title,
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color.White,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = "${featuredExam.questionCount} سؤال • ${featuredExam.durationMinutes} دقيقة",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = Color.White.copy(alpha = 0.85f),
+                                                    )
+                                                }
+                                                Surface(
+                                                    onClick = { if (featuredLocked) onOpenRedeemCode() else onSelectExam(featuredExam) },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = QimmaGold,
+                                                    shadowElevation = 6.dp,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 50.dp)
+                                                        .testTag("featured_exam_start_button"),
+                                                ) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.Center,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (featuredLocked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
+                                                            contentDescription = null,
+                                                            tint = NavyDeep,
+                                                            modifier = Modifier.size(22.dp),
+                                                        )
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text(
+                                                            text = if (featuredLocked) "افتح الاختبار بكود اشتراك" else "ابدأ الاختبار",
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = NavyDeep,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // "إحصائياتي" Circular Emerald Performance Gauge (HONEST real attempts only!)
+                            item(key = "exam_stats_gauge") {
+                                Surface(
+                                    onClick = { selectedTab = 3 },
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.36f)),
+                                    tonalElevation = 2.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "إحصائياتي",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = QimmaPrimary.copy(alpha = 0.14f),
+                                                modifier = Modifier.size(38.dp),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                                        contentDescription = null,
+                                                        tint = accentTextColor(),
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                        ) {
+                                            val gaugeTrack = MaterialTheme.colorScheme.surfaceContainerHigh
+                                            val gaugeColor = when {
+                                                attempts.isEmpty() -> QimmaPrimary.copy(alpha = 0.45f)
+                                                avgScorePercent >= 70 -> AccentEmerald
+                                                avgScorePercent >= 50 -> QimmaGold
+                                                else -> StatusDangerDark
+                                            }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.size(106.dp),
+                                            ) {
+                                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                                    val strokePx = 12.dp.toPx()
+                                                    drawArc(
+                                                        color = gaugeTrack,
+                                                        startAngle = 0f,
+                                                        sweepAngle = 360f,
+                                                        useCenter = false,
+                                                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                                    )
+                                                    drawArc(
+                                                        color = gaugeColor,
+                                                        startAngle = -90f,
+                                                        sweepAngle = (avgScorePercent / 100f) * 360f,
+                                                        useCenter = false,
+                                                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "$avgScorePercent%",
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                )
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "معدل الأداء",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Text(
+                                                    text = perfLabel,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = gaugeColor,
+                                                )
+                                                Text(
+                                                    text = if (attempts.isEmpty()) "نتائجك الحقيقية ستظهر هنا بعد أول اختبار"
+                                                    else "مبني على ${attempts.size} اختبار مكتمل",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (filtered.isEmpty()) {
+                                item {
+                                    AlQimmaEmptyState(
+                                        title = "لا توجد امتحانات مطابقة لصفك",
+                                        message = "نحافظ على عرض اختبارات صفك وشعبتك فقط. يمكنك تغيير التصنيف أو الضغط على «كل الصفوف».",
+                                        icon = Icons.Rounded.Quiz,
+                                        actionLabel = if (filterMyGrade) "عرض كل الصفوف" else null,
+                                        onAction = if (filterMyGrade) ({ filterMyGrade = false; selectedSubject = "الكل" }) else null,
+                                    )
+                                }
+                            } else {
                                 items(filtered, key = { it.id }) { exam ->
                                     val locked = exam.accessEnum == AccessLevel.PRO && !hasPro
                                     AlQimmaCard(
@@ -291,7 +561,11 @@ fun LearnScreen(
                                         ) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 AlQimmaBadge(text = exam.subject)
-                                                AlQimmaBadge(text = exam.gradeEnum.labelAr)
+                                                AlQimmaBadge(
+                                                    text = if (locked) "مدفوع" else "مجاني",
+                                                    containerColor = if (locked) QimmaGold.copy(alpha = 0.2f) else AccentEmerald.copy(alpha = 0.18f),
+                                                    contentColor = if (locked) QimmaGold else StatusSuccessDark,
+                                                )
                                             }
                                             if (locked) {
                                                 Icon(Icons.Rounded.Lock, contentDescription = "للمشتركين", tint = QimmaGold)
@@ -415,254 +689,3 @@ fun LearnScreen(
     }
 }
 
-@Composable
-private fun ExamRunnerScreen(
-    exam: Exam,
-    accountKey: String,
-    onBack: () -> Unit,
-    onSubmit: (Int, Int, (ExamAttempt?) -> Unit) -> Unit,
-) {
-    BackHandler(onBack = onBack)
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val questions = exam.questions
-    val selectedAnswers = remember(exam.id) { mutableStateMapOf<Int, Int>() }
-    var submitted by remember(exam.id) { mutableStateOf(false) }
-    var resultScore by remember(exam.id) { mutableIntStateOf(0) }
-    val totalDurationSec = (exam.durationMinutes.toInt() * 60).coerceAtLeast(60)
-    var remainingSec by remember(exam.id) { mutableIntStateOf(totalDurationSec) }
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-
-    fun submitNow() {
-        if (submitted) return
-        val score = questions.indices.count { i ->
-            selectedAnswers[i] == questions[i].correctIndex.toInt()
-        }
-        val wrongEntries = questions.mapIndexedNotNull { idx, q ->
-            val chosen = selectedAnswers[idx] ?: -1
-            if (chosen != q.correctIndex.toInt()) {
-                MistakeEntry(
-                    subject = exam.subject,
-                    examTitle = exam.title,
-                    questionText = q.text,
-                    options = q.options,
-                    correctIndex = q.correctIndex.toInt(),
-                    chosenIndex = chosen,
-                    explanation = q.explanation,
-                )
-            } else null
-        }
-        if (wrongEntries.isNotEmpty()) {
-            SmartLearningStores.recordMistakes(context, accountKey, wrongEntries)
-        }
-        resultScore = score
-        submitted = true
-        onSubmit(score, questions.size) {}
-        scope.launch { listState.animateScrollToItem(0) }
-    }
-
-    LaunchedEffect(exam.id, submitted) {
-        while (!submitted && remainingSec > 0) {
-            delay(1000L)
-            remainingSec -= 1
-        }
-        if (!submitted && remainingSec <= 0) {
-            submitNow()
-        }
-    }
-
-    val mins = remainingSec / 60
-    val secs = remainingSec % 60
-    val timerColor = when {
-        remainingSec <= 60 -> StatusDangerDark
-        remainingSec <= 180 -> QimmaGold
-        else -> accentTextColor()
-    }
-    val correctSet = remember(submitted, selectedAnswers.size) {
-        if (!submitted) emptySet()
-        else questions.indices.filter { selectedAnswers[it] == questions[it].correctIndex.toInt() }.toSet()
-    }
-    val wrongSet = remember(submitted, selectedAnswers.size) {
-        if (!submitted) emptySet()
-        else questions.indices.filter { selectedAnswers[it] != null && selectedAnswers[it] != questions[it].correctIndex.toInt() }.toSet()
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(exam.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${selectedAnswers.size} من ${questions.size} تمت الإجابة عنها",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(100.dp),
-                    color = timerColor.copy(0.18f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(Icons.Rounded.Timer, contentDescription = "الوقت المتبقي", tint = timerColor, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = "%02d:%02d".format(mins, secs),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = timerColor,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-        }
-        LinearProgressIndicator(
-            progress = {
-                if (questions.isEmpty()) 0f else selectedAnswers.size.toFloat() / questions.size.toFloat()
-            },
-            modifier = Modifier.fillMaxWidth(),
-            color = QimmaPrimary,
-        )
-
-        AlQimmaQuestionJumpStrip(
-            totalCount = questions.size,
-            answeredIndices = selectedAnswers.keys.toSet(),
-            correctIndices = correctSet,
-            wrongIndices = wrongSet,
-            submitted = submitted,
-            onJumpToQuestion = { qIdx ->
-                scope.launch {
-                    val target = if (submitted) qIdx + 1 else qIdx
-                    listState.animateScrollToItem(target)
-                }
-            },
-        )
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (submitted) {
-                item {
-                    val percent = if (questions.isEmpty()) 0 else (resultScore * 100) / questions.size
-                    val passed = percent >= exam.passPercent
-                    AlQimmaCard(
-                        borderColor = (if (passed) StatusSuccessDark else StatusDangerDark).copy(0.6f),
-                    ) {
-                        Text(
-                            text = if (passed) "ممتاز! لقد اجتزت الامتحان" else "حاول مرة أخرى للوصول لدرجة النجاح",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (passed) StatusSuccessDark else StatusDangerDark,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "نتيجتك: $resultScore من ${questions.size} ($percent%)",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                }
-            }
-
-            items(questions.indices.toList()) { qIdx ->
-                val q = questions[qIdx]
-                val chosen = selectedAnswers[qIdx]
-                AlQimmaCard {
-                    Text(
-                        text = "سؤال ${qIdx + 1}: ${q.text}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    q.options.forEachIndexed { oIdx, option ->
-                        val isChosen = chosen == oIdx
-                        val isCorrect = oIdx == q.correctIndex.toInt()
-                        val borderCol = when {
-                            submitted && isCorrect -> StatusSuccessDark
-                            submitted && isChosen && !isCorrect -> StatusDangerDark
-                            isChosen -> QimmaPrimary
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-                        val bgCol = when {
-                            submitted && isCorrect -> StatusSuccessDark.copy(0.14f)
-                            submitted && isChosen && !isCorrect -> StatusDangerDark.copy(0.14f)
-                            isChosen -> QimmaPrimary.copy(0.16f)
-                            else -> Color.Transparent
-                        }
-                        Surface(
-                            onClick = { if (!submitted) selectedAnswers[qIdx] = oIdx },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, borderCol),
-                            color = bgCol,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = option,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                    if (submitted && q.explanation.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Surface(
-                            color = QimmaPrimary.copy(0.1f),
-                            shape = RoundedCornerShape(10.dp),
-                        ) {
-                            Text(
-                                text = "التفسير: ${q.explanation}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(10.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
-            Box(modifier = Modifier.padding(16.dp)) {
-                if (!submitted) {
-                    AlQimmaGradientButton(
-                        text = "تسليم الامتحان وعرض التصحيح",
-                        onClick = { submitNow() },
-                        enabled = selectedAnswers.isNotEmpty() && questions.isNotEmpty(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("submit_exam_button"),
-                    )
-                } else {
-                    Button(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp),
-                    ) {
-                        Text("العودة إلى قائمة الامتحانات")
-                    }
-                }
-            }
-        }
-    }
-}

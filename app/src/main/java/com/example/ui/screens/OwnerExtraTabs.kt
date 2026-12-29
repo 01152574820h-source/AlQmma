@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
@@ -231,22 +232,33 @@ fun OwnerLibraryAndShortsTab(
     onDeleteLibrary: (String) -> Unit,
     onCreateShort: (String, String, GradeScope, String, Int, String, String) -> Unit,
     onDeleteShort: (String) -> Unit,
+    cloudSubmissionsState: UiState<List<com.example.data.CloudShortSubmission>> = UiState.Success(emptyList()),
+    onReviewCloudSubmission: (com.example.data.CloudShortSubmission, Boolean, Boolean, String) -> Unit = { _, _, _, _ -> },
+    onToggleShortVip: (String, Boolean) -> Unit = { _, _ -> },
+    onCreateShortWithAccess: ((String, String, GradeScope, String, Int, String, String, AccessLevel) -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showAddLib by remember { mutableStateOf(false) }
     var showAddShort by remember { mutableStateOf(false) }
     var submissionRefresh by remember { mutableStateOf(0) }
     var rejectingId by remember { mutableStateOf<String?>(null) }
+    var rejectingCloudSub by remember { mutableStateOf<com.example.data.CloudShortSubmission?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
 
     val libList = (libraryState as? UiState.Success)?.data.orEmpty()
     val shortsList = (shortsState as? UiState.Success)?.data.orEmpty()
-    val submissions = remember(submissionRefresh) {
+    val cloudSubs = (cloudSubmissionsState as? UiState.Success)?.data.orEmpty()
+    val localSubmissions = remember(submissionRefresh) {
         com.example.data.CreatorShortsStore.listAllSubmissions(context)
     }
-    val pendingSubs = remember(submissions) {
-        submissions.filter { it.status == com.example.data.ShortSubmissionStatus.PENDING }
+    val localVipIds = remember(submissionRefresh) {
+        com.example.data.CreatorShortsStore.getVipReelIds(context)
     }
+    val pendingCloud = remember(cloudSubs) { cloudSubs.filter { it.status == "PENDING" } }
+    val pendingLocal = remember(localSubmissions) {
+        localSubmissions.filter { it.status == com.example.data.ShortSubmissionStatus.PENDING }
+    }
+    val totalPending = pendingCloud.size + pendingLocal.size
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -262,16 +274,16 @@ fun OwnerLibraryAndShortsTab(
                 }
             }
         }
-        // Creator Approval Queue
+        // Creator Approval Queue (Cloud + Local)
         item {
             Text(
-                text = "طلبات صُنّاع المحتوى (${pendingSubs.size} قيد المراجعة)",
+                text = "طلبات صُنّاع المحتوى ($totalPending قيد المراجعة)",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (pendingSubs.isNotEmpty()) QimmaGold else MaterialTheme.colorScheme.onSurface,
+                color = if (totalPending > 0) QimmaGold else MaterialTheme.colorScheme.onSurface,
             )
         }
-        if (submissions.isEmpty()) {
+        if (cloudSubs.isEmpty() && localSubmissions.isEmpty()) {
             item {
                 AlQimmaCard {
                     Text(
@@ -281,8 +293,88 @@ fun OwnerLibraryAndShortsTab(
                     )
                 }
             }
-        } else {
-            items(submissions, key = { it.id }) { sub ->
+        }
+        // Cloud Submissions (synced across all devices!)
+        if (cloudSubs.isNotEmpty()) {
+            items(cloudSubs, key = { "cloud_${it.id}" }) { cSub ->
+                val isPending = cSub.status == "PENDING"
+                val isApproved = cSub.status == "APPROVED"
+                val badgeColor = when {
+                    isApproved -> StatusSuccessDark
+                    isPending -> StatusWarningDark
+                    else -> StatusDangerDark
+                }
+                var markVip by remember(cSub.id) { mutableStateOf(cSub.vipOnly) }
+
+                AlQimmaCard(borderColor = badgeColor.copy(alpha = 0.55f)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AlQimmaBadge(text = "سحابي ✓", containerColor = QimmaElectric.copy(0.18f), contentColor = QimmaElectric)
+                                AlQimmaBadge(text = cSub.subject)
+                                AlQimmaBadge(
+                                    text = when (cSub.status) {
+                                        "APPROVED" -> "مقبول"
+                                        "REJECTED" -> "مرفوض"
+                                        else -> "قيد المراجعة"
+                                    },
+                                    containerColor = badgeColor.copy(alpha = 0.18f),
+                                    contentColor = badgeColor,
+                                )
+                            }
+                            Text(
+                                text = "@${cSub.creatorUsername}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QimmaGold,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(cSub.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(cSub.keyTakeaway, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (cSub.videoUrl.isNotBlank()) {
+                            Text(cSub.videoUrl, style = MaterialTheme.typography.labelSmall, color = QimmaElectric, maxLines = 1)
+                        }
+                        if (isPending) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilterChip(
+                                    selected = markVip,
+                                    onClick = { markVip = !markVip },
+                                    label = { Text(if (markVip) "حصري VIP" else "مجاني للكل") },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                                Spacer(Modifier.weight(1f))
+                                OutlinedButton(
+                                    onClick = { rejectingCloudSub = cSub },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("رفض", color = StatusDangerDark)
+                                }
+                                AlQimmaGradientButton(
+                                    text = "قبول ونشر",
+                                    goldAccent = markVip,
+                                    onClick = {
+                                        onReviewCloudSubmission(cSub, true, markVip, "ممتاز، تم النشر في ريلز القمة ✓")
+                                        statusNotice = "تم قبول ونشر «${cSub.title}» سحابياً لكل الطلاب ✓"
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Local Submissions (offline/email accounts)
+        if (localSubmissions.isNotEmpty()) {
+            items(localSubmissions, key = { it.id }) { sub ->
                 val isPending = sub.status == com.example.data.ShortSubmissionStatus.PENDING
                 val isApproved = sub.status == com.example.data.ShortSubmissionStatus.APPROVED
                 val badgeColor = when {
@@ -348,15 +440,28 @@ fun OwnerLibraryAndShortsTab(
                                             isVipOnly = markVip,
                                         )
                                         if (published != null) {
-                                            onCreateShort(
-                                                published.title,
-                                                published.subject,
-                                                sub.grade,
-                                                published.teacherName,
-                                                published.durationSec.toInt(),
-                                                published.keyTakeaway,
-                                                published.youtubeUrl,
-                                            )
+                                            if (onCreateShortWithAccess != null) {
+                                                onCreateShortWithAccess(
+                                                    published.title,
+                                                    published.subject,
+                                                    sub.grade,
+                                                    published.teacherName,
+                                                    published.durationSec.toInt(),
+                                                    published.keyTakeaway,
+                                                    published.youtubeUrl,
+                                                    if (markVip) AccessLevel.PRO else AccessLevel.FREE,
+                                                )
+                                            } else {
+                                                onCreateShort(
+                                                    published.title,
+                                                    published.subject,
+                                                    sub.grade,
+                                                    published.teacherName,
+                                                    published.durationSec.toInt(),
+                                                    published.keyTakeaway,
+                                                    published.youtubeUrl,
+                                                )
+                                            }
                                             statusNotice = "تم قبول ونشر «${published.title}» وتوثيق @${sub.creatorUsername} ✓"
                                         }
                                         submissionRefresh += 1
@@ -384,16 +489,59 @@ fun OwnerLibraryAndShortsTab(
         }
         item { Text("مقاطع ريلز القمة (${shortsList.size})", style = MaterialTheme.typography.titleMedium) }
         items(shortsList, key = { it.id }) { s ->
-            AlQimmaCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            val isVip = s.accessEnum == AccessLevel.PRO || s.id in localVipIds
+            AlQimmaCard(borderColor = if (isVip) QimmaGold.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(s.title, style = MaterialTheme.typography.titleSmall)
                         Text("${s.subject} • ${s.durationSec} ث • ${s.likesCount} إعجاب", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    FilterChip(
+                        selected = isVip,
+                        onClick = {
+                            val nextVip = !isVip
+                            com.example.data.CreatorShortsStore.setVipReel(context, s.id, nextVip)
+                            onToggleShortVip(s.id, nextVip)
+                            submissionRefresh += 1
+                        },
+                        label = { Text(if (isVip) "VIP" else "مجاني", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("owner_toggle_reel_vip_${s.id}"),
+                    )
                     IconButton(onClick = { onDeleteShort(s.id) }) { Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark) }
                 }
             }
         }
+    }
+
+    rejectingCloudSub?.let { cSub ->
+        var reason by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { rejectingCloudSub = null },
+            title = { Text("سبب رفض المقطع السحابي") },
+            text = {
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("ملاحظة قصيرة لصانع المحتوى") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onReviewCloudSubmission(cSub, false, false, reason)
+                    statusNotice = "تم رفض الطلب السحابي وحفظ الملاحظة."
+                    rejectingCloudSub = null
+                }) { Text("تأكيد الرفض", color = StatusDangerDark) }
+            },
+            dismissButton = { TextButton(onClick = { rejectingCloudSub = null }) { Text("إلغاء") } },
+        )
     }
 
     rejectingId?.let { id ->
@@ -464,9 +612,11 @@ fun OwnerLibraryAndShortsTab(
     if (showAddShort) {
         var title by remember { mutableStateOf("") }
         var subj by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
+        var grade by remember { mutableStateOf(GradeScope.THIRD) }
         var teacher by remember { mutableStateOf("فريق القمة") }
         var takeaway by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("") }
+        var access by remember { mutableStateOf(AccessLevel.FREE) }
 
         AlertDialog(
             onDismissRequest = { showAddShort = false },
@@ -477,14 +627,30 @@ fun OwnerLibraryAndShortsTab(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subj == s, onClick = { subj = s }, label = { Text(s) }) }
                     }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GradeScope.entries) { g -> FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) }) }
+                    }
                     OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("صانع المحتوى / المدرس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = takeaway, onValueChange = { takeaway = it }, label = { Text("الخلاصة في 60 ثانية") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                     OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط الفيديو (HTTPS اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AccessLevel.entries.forEach { a ->
+                            FilterChip(
+                                selected = access == a,
+                                onClick = { access = a },
+                                label = { Text(if (a == AccessLevel.PRO) "حصري VIP" else "مجاني للكل") },
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(enabled = title.isNotBlank() && takeaway.isNotBlank(), onClick = {
-                    onCreateShort(title, subj, GradeScope.THIRD, teacher, 60, takeaway, url)
+                    if (onCreateShortWithAccess != null) {
+                        onCreateShortWithAccess(title, subj, grade, teacher, 60, takeaway, url, access)
+                    } else {
+                        onCreateShort(title, subj, grade, teacher, 60, takeaway, url)
+                    }
                     showAddShort = false
                 }) { Text("نشر") }
             },

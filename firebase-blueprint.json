@@ -171,6 +171,29 @@
       },
       "required": ["communityId", "communityType", "communityVisibility", "authorUid", "authorName", "authorRole", "body", "createdAt"]
     },
+    "CommunityMember": {
+      "title": "CommunityMember",
+      "description": "Verified real membership record under /communities/{communityId}/members/{userId}.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["communityId", "userId", "displayName", "joinedAt"]
+    },
+    "MessageReaction": {
+      "title": "MessageReaction",
+      "description": "Per-user emoji reaction on a group message or channel post.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "emoji": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "emoji", "updatedAt"]
+    },
     "Announcement": {
       "title": "Announcement",
       "description": "Platform notice, live session, or subscription offer.",
@@ -237,12 +260,51 @@
         "keyTakeaway": { "type": "string" },
         "youtubeUrl": { "type": "string" },
         "likesCount": { "type": "integer" },
+        "accessLevel": { "type": "string", "enum": ["FREE", "PRO"] },
         "visibility": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
         "createdByUid": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "subject", "grade", "teacherName", "durationSec", "keyTakeaway", "likesCount", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ReelComment": {
+      "title": "ReelComment",
+      "description": "Public comment posted on a study reel under /shorts/{shortId}/comments.",
+      "type": "object",
+      "properties": {
+        "shortId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["STUDENT", "TEACHER", "ADMIN"] },
+        "body": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["shortId", "authorUid", "authorName", "authorRole", "body", "visibility", "createdAt"]
+    },
+    "ShortSubmission": {
+      "title": "ShortSubmission",
+      "description": "Creator program submission awaiting owner review for Reels.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "creatorUsername": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "grade": { "type": "string", "enum": ["ALL", "FIRST", "SECOND", "THIRD"] },
+        "durationSec": { "type": "integer" },
+        "keyTakeaway": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "bioNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "vipOnly": { "type": "boolean" },
+        "ownerNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["creatorUid", "creatorName", "creatorUsername", "title", "subject", "grade", "durationSec", "keyTakeaway", "status", "vipOnly", "createdAt", "updatedAt"]
     },
     "Competition": {
       "title": "Competition",
@@ -358,9 +420,17 @@
       "schema": { "$ref": "Community" },
       "description": "Study groups and broadcast channels."
     },
+    "/communities/{communityId}/members/{userId}": {
+      "schema": { "$ref": "CommunityMember" },
+      "description": "Real member roster ensuring exact memberCount per community."
+    },
     "/communities/{communityId}/messages/{messageId}": {
       "schema": { "$ref": "CommunityMessage" },
       "description": "Messages and broadcasts inside communities."
+    },
+    "/communities/{communityId}/messages/{messageId}/reactions/{userId}": {
+      "schema": { "$ref": "MessageReaction" },
+      "description": "Real per-user emoji reactions on community messages and channel broadcasts."
     },
     "/announcements/{announcementId}": {
       "schema": { "$ref": "Announcement" },
@@ -373,6 +443,14 @@
     "/shorts/{shortId}": {
       "schema": { "$ref": "StudyShort" },
       "description": "Quick vertical study videos and revision reels."
+    },
+    "/shorts/{shortId}/comments/{commentId}": {
+      "schema": { "$ref": "ReelComment" },
+      "description": "Public student and teacher comments on reels."
+    },
+    "/short_submissions/{submissionId}": {
+      "schema": { "$ref": "ShortSubmission" },
+      "description": "Creator submissions awaiting owner approval."
     },
     "/competitions/{competitionId}": {
       "schema": { "$ref": "Competition" },

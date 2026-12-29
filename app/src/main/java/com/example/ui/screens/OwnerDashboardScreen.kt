@@ -57,11 +57,13 @@ import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.Announcement
 import com.example.data.AnnouncementCategory
+import com.example.data.CloudShortSubmission
 import com.example.data.CodeStatus
 import com.example.data.Community
 import com.example.data.CommunityType
 import com.example.data.Competition
 import com.example.data.CompetitionStatus
+import com.example.data.EssaySubmission
 import com.example.data.Exam
 import com.example.data.ExamQuestion
 import com.example.data.Grade
@@ -128,10 +130,18 @@ fun OwnerDashboardScreen(
     onReplyTicket: (String, String, Boolean) -> Unit,
     onUpdateUser: (String, PlanTier, UserRole, String) -> Unit,
     onNotify: (String) -> Unit,
+    cloudSubmissionsState: UiState<List<CloudShortSubmission>> = UiState.Success(emptyList()),
+    onReviewCloudSubmission: (CloudShortSubmission, Boolean, Boolean, String) -> Unit = { _, _, _, _ -> },
+    onToggleShortVip: (String, Boolean) -> Unit = { _, _ -> },
+    onCreateShortWithAccess: ((String, String, GradeScope, String, Int, String, String, AccessLevel) -> Unit)? = null,
+    onCreateSmartExam: ((SmartExamDraft) -> Unit)? = null,
+    onUpdateSmartExam: ((String, SmartExamDraft) -> Unit)? = null,
+    essaySubmissionsState: UiState<List<EssaySubmission>> = UiState.Success(emptyList()),
+    onGradeEssaySubmission: (String, Int, Int, String) -> Unit = { _, _, _, _ -> },
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("نظرة عامة", "التحليلات والترند", "مولد الأكواد", "المحتوى", "المسابقات", "المكتبة/Shorts", "الأسئلة والدعم", "المجموعات", "الطلاب")
+    val tabs = listOf("نظرة عامة", "التحليلات والترند", "مولد الأكواد", "المحتوى", "تصحيح المقالي", "المسابقات", "المكتبة/Shorts", "الأسئلة والدعم", "المجموعات", "الطلاب")
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
@@ -211,37 +221,50 @@ fun OwnerDashboardScreen(
                 onCreateExam = onCreateExam,
                 onUpdateExam = onUpdateExam,
                 onDeleteExam = onDeleteExam,
+                onCreateSmartExam = onCreateSmartExam,
+                onUpdateSmartExam = onUpdateSmartExam,
+                onNotify = onNotify,
             )
 
-            4 -> OwnerCompetitionsTab(
+            4 -> OwnerEssayGradingTab(
+                cloudSubmissionsState = essaySubmissionsState,
+                onGradeCloud = onGradeEssaySubmission,
+                onNotify = onNotify,
+            )
+
+            5 -> OwnerCompetitionsTab(
                 competitionsState = competitionsState,
                 onCreateCompetition = onCreateCompetition,
                 onDeleteCompetition = onDeleteCompetition,
             )
 
-            5 -> OwnerLibraryAndShortsTab(
+            6 -> OwnerLibraryAndShortsTab(
                 libraryState = libraryState,
                 shortsState = shortsState,
                 onCreateLibrary = onCreateLibrary,
                 onDeleteLibrary = onDeleteLibrary,
                 onCreateShort = onCreateShort,
                 onDeleteShort = onDeleteShort,
+                cloudSubmissionsState = cloudSubmissionsState,
+                onReviewCloudSubmission = onReviewCloudSubmission,
+                onToggleShortVip = onToggleShortVip,
+                onCreateShortWithAccess = onCreateShortWithAccess,
             )
 
-            6 -> OwnerSupportTab(
+            7 -> OwnerSupportTab(
                 questionsState = teacherQuestionsState,
                 ticketsState = supportTicketsState,
                 onAnswerQuestion = onAnswerQuestion,
                 onReplyTicket = onReplyTicket,
             )
 
-            7 -> OwnerCommunitiesTab(
+            8 -> OwnerCommunitiesTab(
                 communitiesState = communitiesState,
                 onCreateCommunity = onCreateCommunity,
                 onDeleteCommunity = onDeleteCommunity,
             )
 
-            8 -> OwnerUsersTab(
+            9 -> OwnerUsersTab(
                 usersState = usersState,
                 onUpdateUser = onUpdateUser,
             )

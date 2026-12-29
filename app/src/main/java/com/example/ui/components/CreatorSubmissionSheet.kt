@@ -79,6 +79,8 @@ fun CreatorSubmissionSheet(
     creatorUsername: String,
     onDismiss: () -> Unit,
     onSubmitted: (String) -> Unit,
+    cloudSubmissions: List<com.example.data.CloudShortSubmission> = emptyList(),
+    onCloudSubmit: ((title: String, subject: String, grade: GradeScope, durationSec: Int, takeaway: String, videoUrl: String, bioNote: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -91,6 +93,7 @@ fun CreatorSubmissionSheet(
     val mySubmissions = remember(creatorId, creatorUsername, refreshNonce) {
         CreatorShortsStore.listMySubmissions(context, creatorId.ifBlank { creatorUsername })
     }
+    val totalSubmissions = mySubmissions.size + cloudSubmissions.size
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -167,7 +170,7 @@ fun CreatorSubmissionSheet(
                 Tab(
                     selected = tab == 1,
                     onClick = { tab = 1 },
-                    text = { Text("طلباتي (${mySubmissions.size})", fontWeight = if (tab == 1) FontWeight.Bold else FontWeight.Normal) },
+                    text = { Text("طلباتي ($totalSubmissions)", fontWeight = if (tab == 1) FontWeight.Bold else FontWeight.Normal) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -290,28 +293,55 @@ fun CreatorSubmissionSheet(
                         icon = Icons.Rounded.AutoAwesome,
                         goldAccent = true,
                         onClick = {
-                            CreatorShortsStore.submitShort(
-                                context = context,
-                                creatorId = creatorId,
-                                creatorName = creatorName,
-                                creatorUsername = creatorUsername,
-                                title = title,
-                                subject = subject,
-                                grade = grade,
-                                durationSec = duration.toIntOrNull() ?: 60,
-                                keyTakeaway = takeaway,
-                                videoUrl = videoUrl,
-                                bioNote = bioNote,
-                            ).onSuccess {
-                                refreshNonce += 1
+                            val cleanTitle = title.trim()
+                            val cleanTakeaway = takeaway.trim()
+                            val cleanUrl = videoUrl.trim()
+                            val cleanDur = duration.toIntOrNull() ?: 60
+                            val cleanBio = bioNote.trim()
+                            if (cleanTitle.length < 2) {
+                                errorText = "أدخل عنواناً واضحاً للمقطع"
+                                return@AlQimmaGradientButton
+                            }
+                            if (cleanTakeaway.length < 2) {
+                                errorText = "اكتب خلاصة سريعة للمقطع"
+                                return@AlQimmaGradientButton
+                            }
+                            if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+                                errorText = "استخدم رابط فيديو آمن يبدأ بـ https://"
+                                return@AlQimmaGradientButton
+                            }
+                            if (onCloudSubmit != null) {
+                                onCloudSubmit(cleanTitle, subject, grade, cleanDur, cleanTakeaway, cleanUrl, cleanBio)
                                 title = ""
                                 takeaway = ""
                                 videoUrl = ""
                                 bioNote = ""
                                 tab = 1
-                                onSubmitted("تم إرسال طلبك بنجاح! سيُراجع المقطع وتصلك النتيجة هنا ✓")
-                            }.onFailure { err ->
-                                errorText = err.message ?: "تأكد من إكمال البيانات بشكل صحيح"
+                                onSubmitted("تم رفع طلبك سحابياً للمراجعة الفورية ✓")
+                            } else {
+                                CreatorShortsStore.submitShort(
+                                    context = context,
+                                    creatorId = creatorId,
+                                    creatorName = creatorName,
+                                    creatorUsername = creatorUsername,
+                                    title = cleanTitle,
+                                    subject = subject,
+                                    grade = grade,
+                                    durationSec = cleanDur,
+                                    keyTakeaway = cleanTakeaway,
+                                    videoUrl = cleanUrl,
+                                    bioNote = cleanBio,
+                                ).onSuccess {
+                                    refreshNonce += 1
+                                    title = ""
+                                    takeaway = ""
+                                    videoUrl = ""
+                                    bioNote = ""
+                                    tab = 1
+                                    onSubmitted("تم إرسال طلبك بنجاح! سيُراجع المقطع وتصلك النتيجة هنا ✓")
+                                }.onFailure { err ->
+                                    errorText = err.message ?: "تأكد من إكمال البيانات بشكل صحيح"
+                                }
                             }
                         },
                         modifier = Modifier
@@ -327,13 +357,79 @@ fun CreatorSubmissionSheet(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (mySubmissions.isEmpty()) {
+                    if (cloudSubmissions.isEmpty() && mySubmissions.isEmpty()) {
                         AlQimmaEmptyState(
                             title = "لم ترسل أي مقاطع بعد",
                             message = "اضغط على «إرسال ريل جديد» وشارك أول فكرة تعليمية باسمك!",
                             icon = Icons.Rounded.MovieCreation,
                         )
                     } else {
+                        cloudSubmissions.forEach { cSub ->
+                            val (statusColor, statusIcon, statusLabel) = when (cSub.status) {
+                                "APPROVED" -> Triple(StatusSuccessDark, Icons.Rounded.CheckCircle, "مقبول")
+                                "REJECTED" -> Triple(StatusDangerDark, Icons.Rounded.Warning, "مرفوض")
+                                else -> Triple(StatusWarningDark, Icons.Rounded.HourglassTop, "قيد المراجعة")
+                            }
+                            AlQimmaCard(borderColor = statusColor.copy(alpha = 0.55f)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            AlQimmaBadge(
+                                                text = "سحابي",
+                                                containerColor = QimmaPrimary.copy(alpha = 0.16f),
+                                                contentColor = QimmaPrimary,
+                                            )
+                                            AlQimmaBadge(text = cSub.subject)
+                                            if (cSub.vipOnly) {
+                                                AlQimmaBadge(
+                                                    text = "VIP",
+                                                    containerColor = QimmaGold.copy(alpha = 0.24f),
+                                                    contentColor = QimmaGold,
+                                                )
+                                            }
+                                        }
+                                        AlQimmaBadge(
+                                            text = statusLabel,
+                                            containerColor = statusColor.copy(alpha = 0.18f),
+                                            contentColor = statusColor,
+                                            icon = statusIcon,
+                                        )
+                                    }
+                                    Text(
+                                        text = cSub.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = cSub.keyTakeaway,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (cSub.ownerNote.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = AccentEmerald.copy(alpha = 0.1f),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                text = "ملاحظة الإدارة: ${cSub.ownerNote}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(8.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         mySubmissions.forEach { sub ->
                             val (statusColor, statusIcon) = when (sub.status) {
                                 ShortSubmissionStatus.APPROVED -> StatusSuccessDark to Icons.Rounded.CheckCircle

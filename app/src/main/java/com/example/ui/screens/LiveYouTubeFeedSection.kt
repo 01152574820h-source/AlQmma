@@ -95,13 +95,14 @@ fun LiveYouTubeFeedScreen(
     onPlayLessonInApp: (Lesson) -> Unit,
     onBack: (() -> Unit)? = null,
     onOpenCuratedLessons: (() -> Unit)? = null,
+    selectedBacElective: String = "",
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
     }
     val context = LocalContext.current
     var sortOrder by remember { mutableStateOf(YouTubeSortOrder.MOST_VIEWED) }
-    var selectedSubject by remember { mutableStateOf("الكل") }
+    var selectedSubject by remember(system, grade, track, bacTrack, selectedBacElective) { mutableStateOf("الكل") }
     var refreshNonce by remember { mutableIntStateOf(0) }
     var feedState by remember { mutableStateOf<YouTubeFeedResult?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -109,22 +110,11 @@ fun LiveYouTubeFeedScreen(
     val gradeLabel = remember(system, grade, track, bacTrack) {
         CurriculumFilter.gradeTrackTitle(system, grade, track, bacTrack)
     }
-    val subjects = remember(system, grade, track, bacTrack) {
-        listOf("الكل") + listOf(
-            "اللغة العربية",
-            "اللغة الإنجليزية",
-            "الفيزياء",
-            "الكيمياء",
-            "الأحياء",
-            "الرياضيات",
-            "التاريخ",
-            "الجغرافيا",
-            "الفلسفة",
-            "البرمجة",
-        )
+    val subjects = remember(system, grade, track, bacTrack, selectedBacElective) {
+        listOf("الكل") + CurriculumFilter.allowedSubjects(system, grade, track, bacTrack, selectedBacElective).sorted()
     }
 
-    LaunchedEffect(system, grade, track, bacTrack, selectedSubject, sortOrder, refreshNonce) {
+    LaunchedEffect(system, grade, track, bacTrack, selectedBacElective, selectedSubject, sortOrder, refreshNonce) {
         isLoading = true
         feedState = YouTubeLiveService.fetchVideos(
             context = context,

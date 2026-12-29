@@ -131,4 +131,49 @@ class ReelsAndCreatorSystemTest {
         assertFalse(WatchAndDownloadStore.toggleShortBookmark(ctx, "reel_42", "acc_test"))
         assertFalse(WatchAndDownloadStore.isShortBookmarked(ctx, "reel_42", "acc_test"))
     }
+
+    @Test
+    fun cloudReelsModels_safeEnumParsingAndVipFlag() {
+        val freeReel = com.example.data.StudyShort(id = "r1", title = "مراجعة", accessLevel = "FREE")
+        val vipReel = com.example.data.StudyShort(id = "r2", title = "سر الفيزياء", accessLevel = "PRO")
+        val unknownReel = com.example.data.StudyShort(id = "r3", title = "اختبار", accessLevel = "UNKNOWN_VALUE")
+        assertEquals(com.example.data.AccessLevel.FREE, freeReel.accessEnum)
+        assertEquals(com.example.data.AccessLevel.PRO, vipReel.accessEnum)
+        assertEquals(com.example.data.AccessLevel.FREE, unknownReel.accessEnum)
+
+        val comment = com.example.data.ReelComment(
+            id = "c1",
+            shortId = "r2",
+            authorUid = "u1",
+            authorName = "محمود",
+            authorRole = "ADMIN",
+            body = "بالتوفيق!",
+        )
+        assertEquals(com.example.data.UserRole.ADMIN, comment.roleEnum)
+
+        val sub = com.example.data.CloudShortSubmission(
+            id = "s1",
+            creatorUid = "u2",
+            creatorName = "نور",
+            creatorUsername = "noor_eg",
+            title = "قاعدة أوم",
+            subject = "الفيزياء",
+            grade = "THIRD",
+            vipOnly = true,
+        )
+        assertEquals(GradeScope.THIRD, sub.gradeScopeEnum)
+        assertTrue(sub.vipOnly)
+    }
+
+    @Test
+    fun curriculumSeed_expandedLibraryAndVipReels() {
+        val library = com.example.data.CurriculumSeed.localBundledLibrary()
+        assertTrue("Expected at least 9 bundled PDF booklets", library.size >= 9)
+        assertTrue(library.all { it.teacherName.isNotBlank() })
+        assertTrue(library.any { it.accessEnum == com.example.data.AccessLevel.PRO })
+
+        val shorts = com.example.data.CurriculumSeed.localBundledShorts()
+        assertTrue(shorts.any { it.accessEnum == com.example.data.AccessLevel.PRO })
+        assertTrue(shorts.any { it.accessEnum == com.example.data.AccessLevel.FREE })
+    }
 }

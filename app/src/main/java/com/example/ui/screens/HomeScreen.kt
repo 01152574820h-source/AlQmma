@@ -134,6 +134,9 @@ fun HomeScreen(
     onOpenShorts: () -> Unit = { onOpenTools(1) },
     onOpenMistakesBank: () -> Unit = {},
     onOpenTrending: () -> Unit = onOpenLearn,
+    shortsState: UiState<List<com.example.data.StudyShort>> = UiState.Success(emptyList()),
+    selectedBacElective: String = "",
+    onDailyCheckIn: (streakDays: Long, xpBonus: Long) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val showOwnerEntry = isAdmin && !previewAsStudent
@@ -161,9 +164,26 @@ fun HomeScreen(
         SmartLearningStores.unmasteredMistakesCount(context, accountKey)
     }
     val daysToExams = remember { SmartLearningStores.daysUntilFinalExams() }
-
+    val realShorts = (shortsState as? UiState.Success)?.data.orEmpty()
+    val creatorApprovedShorts = remember(accountKey) {
+        com.example.data.CreatorShortsStore.listPublishedCreatorShorts(context)
+    }
+    val vipReelIds = remember(accountKey) {
+        com.example.data.CreatorShortsStore.getVipReelIds(context)
+    }
     val grade = profile?.gradeEnum
     val track = profile?.trackEnum
+    val previewReels = remember(realShorts, creatorApprovedShorts, system, grade, track, bacTrack, selectedBacElective) {
+        val ids = realShorts.map { it.id }.toSet()
+        val combined = creatorApprovedShorts.filterNot { it.id in ids } + realShorts
+        if (grade == null || track == null) {
+            combined.take(8)
+        } else {
+            combined.filter {
+                CurriculumFilter.matchesShort(it, system, grade, track, bacTrack, selectedBacElective)
+            }.take(8)
+        }
+    }
     val gradeLabel = remember(profile, system, bacTrack) {
         if (profile != null) {
             CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
@@ -172,21 +192,19 @@ fun HomeScreen(
         }
     }
 
-    // Strict grade & system/track filtering
-    val myLessons = remember(allLessons, system, grade, track, bacTrack) {
+    // Strict grade & system/track/subject filtering (ZERO leakage fallback!)
+    val myLessons = remember(allLessons, system, grade, track, bacTrack, selectedBacElective) {
         if (grade == null || track == null) {
             allLessons
         } else {
-            val strict = allLessons.filter { CurriculumFilter.matchesLesson(it, system, grade, track, bacTrack) }
-            if (strict.isNotEmpty()) strict else allLessons.filter { it.grade == grade.name }
+            allLessons.filter { CurriculumFilter.matchesLesson(it, system, grade, track, bacTrack, selectedBacElective) }
         }
     }
-    val myExams = remember(allExams, system, grade, track, bacTrack) {
+    val myExams = remember(allExams, system, grade, track, bacTrack, selectedBacElective) {
         if (grade == null || track == null) {
             allExams
         } else {
-            val strict = allExams.filter { CurriculumFilter.matchesExam(it, system, grade, track, bacTrack) }
-            if (strict.isNotEmpty()) strict else allExams.filter { it.grade == grade.name }
+            allExams.filter { CurriculumFilter.matchesExam(it, system, grade, track, bacTrack, selectedBacElective) }
         }
     }
     val mySubjects = remember(myLessons) {
@@ -379,6 +397,163 @@ fun HomeScreen(
                                     accent = QimmaGold,
                                     modifier = Modifier.weight(1f),
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1.25 Real Daily Check-in & 7-Day Streak Card
+            item {
+                val todayEpoch = remember { com.example.data.DailyCheckInLogic.currentEpochDay() }
+                var checkInRefresh by remember { mutableStateOf(0) }
+                val checkInState = remember(accountKey, checkInRefresh) {
+                    com.example.data.DailyEngagementStore.load(context, accountKey)
+                }
+                val claimedToday = checkInState.isCheckedInToday(todayEpoch)
+                val realStreak = checkInState.effectiveStreak(todayEpoch).coerceAtLeast(if (claimedToday) 1L else 0L)
+                val weekDots = remember(checkInState, todayEpoch) {
+                    com.example.data.DailyCheckInLogic.lastSevenDaysStatus(checkInState, todayEpoch)
+                }
+                val nextBonus = if ((realStreak + 1L) % 7L == 0L) {
+                    com.example.data.DailyCheckInLogic.DAILY_CHECKIN_XP_BONUS + 35L
+                } else {
+                    com.example.data.DailyCheckInLogic.DAILY_CHECKIN_XP_BONUS
+                }
+                val dayLabels = remember { listOf("٦", "٥", "٤", "٣", "٢", "أمس", "اليوم") }
+
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        width = if (claimedToday) 1.dp else 1.5.dp,
+                        color = if (claimedToday) StatusSuccessDark.copy(alpha = 0.45f) else QimmaGold.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("daily_checkin_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background((if (claimedToday) StatusSuccessDark else QimmaGold).copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (claimedToday) Icons.Rounded.CheckCircle else Icons.Rounded.LocalFireDepartment,
+                                        contentDescription = null,
+                                        tint = if (claimedToday) StatusSuccessDark else QimmaGold,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = if (claimedToday) "تم تسجيل حضورك اليوم ✓" else "مكافأة الدخول اليومي",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Text(
+                                        text = if (realStreak > 0L) "سلسلة التزامك: $realStreak يوم متتالي" else "ابدأ سلسلتك اليوم واكسب +$nextBonus XP",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (!claimedToday) {
+                                Surface(
+                                    onClick = {
+                                        val res = com.example.data.DailyEngagementStore.claimToday(context, accountKey, todayEpoch)
+                                        if (res.claimedNow) {
+                                            checkInRefresh += 1
+                                            onDailyCheckIn(res.newState.streakDays, res.xpAwarded)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = QimmaGold,
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("claim_daily_xp_button"),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "استلم +$nextBonus XP",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = NavyDeep,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    onClick = onOpenCompetitions,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = QimmaPrimary.copy(alpha = 0.14f),
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "تحدي اليوم",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = accentTextColor(),
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Real 7-day calendar check-in indicators
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            weekDots.forEachIndexed { idx, (_, done) ->
+                                val isToday = idx == 6
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    done -> StatusSuccessDark
+                                                    isToday -> QimmaGold.copy(alpha = 0.25f)
+                                                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                                }
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (done) {
+                                            Icon(Icons.Rounded.CheckCircle, contentDescription = "حضور", tint = Color.White, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    Text(
+                                        text = dayLabels.getOrElse(idx) { "" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isToday) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Normal,
+                                    )
+                                }
                             }
                         }
                     }
@@ -738,8 +913,8 @@ fun HomeScreen(
                 }
             }
 
-            // 5.75 Vertical Portrait Preview Strip for "ريلز القمة"
-            if (myLessons.isNotEmpty()) {
+            // 5.75 Vertical Portrait Preview Strip for "ريلز القمة" (Real StudyShorts + Creator Reels!)
+            if (previewReels.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeaderRow(
@@ -748,8 +923,8 @@ fun HomeScreen(
                             onAction = onOpenShorts,
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(myLessons.take(6), key = { "reel_prev_${it.id}" }) { reelItem ->
-                                val isVipPreview = (myLessons.indexOf(reelItem) % 3 == 2)
+                            items(previewReels, key = { "reel_prev_${it.id}" }) { reelItem ->
+                                val isVipPreview = reelItem.accessEnum == com.example.data.AccessLevel.PRO || reelItem.id in vipReelIds
                                 Surface(
                                     onClick = onOpenShorts,
                                     shape = RoundedCornerShape(20.dp),
@@ -764,7 +939,7 @@ fun HomeScreen(
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         YouTubeThumbnailImage(
-                                            videoUrl = reelItem.videoUrl,
+                                            videoUrl = reelItem.youtubeUrl,
                                             subject = reelItem.subject,
                                             contentDescription = reelItem.title,
                                             modifier = Modifier.fillMaxSize(),

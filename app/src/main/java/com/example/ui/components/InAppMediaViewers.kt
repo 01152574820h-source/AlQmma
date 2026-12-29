@@ -54,7 +54,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
@@ -939,6 +941,13 @@ fun InAppVideoPlayerScreen(
     var showAutoAwardBanner by remember(lesson.id) { mutableStateOf(false) }
     var activeTab by remember(lesson.id) { mutableIntStateOf(0) }
     var showCommentsSheet by remember { mutableStateOf(false) }
+    var isBookmarked by remember(lesson.id) {
+        val saved = runCatching {
+            context.getSharedPreferences("alqimma_video_prefs", android.content.Context.MODE_PRIVATE)
+                .getStringSet("bookmarked_lessons", emptySet()).orEmpty()
+        }.getOrDefault(emptySet())
+        mutableStateOf(lesson.id in saved)
+    }
     val commentTargetId = "lesson_${lesson.id}"
     var commentCount by remember(commentTargetId) {
         mutableIntStateOf(LocalSocialStore.commentCount(context, commentTargetId))
@@ -1255,6 +1264,49 @@ fun InAppVideoPlayerScreen(
                             Text(lesson.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
+                    // Bold Royal Blue Bookmark button matching Screenshot #1
+                    Surface(
+                        onClick = {
+                            val prefs = context.getSharedPreferences("alqimma_video_prefs", android.content.Context.MODE_PRIVATE)
+                            val current = prefs.getStringSet("bookmarked_lessons", emptySet())?.toMutableSet() ?: mutableSetOf()
+                            val nowSaved = if (lesson.id in current) {
+                                current.remove(lesson.id)
+                                false
+                            } else {
+                                current.add(lesson.id)
+                                true
+                            }
+                            prefs.edit().putStringSet("bookmarked_lessons", current).apply()
+                            isBookmarked = nowSaved
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isBookmarked) QimmaGold else QimmaPrimary,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("video_player_bookmark_button"),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = null,
+                                tint = if (isBookmarked) NavyDeep else Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (isBookmarked) "محفوظ في المفضلة ✓" else "إضافة إلى المفضلة",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isBookmarked) NavyDeep else Color.White,
+                            )
+                        }
+                    }
                     if (lesson.pdfUrl.isNotBlank() && MediaUrlHelper.isSafeHttpsUrl(lesson.pdfUrl)) {
                         AlQimmaGradientButton(
                             text = "فتح ملزمة الدرس المرفقة",
@@ -1511,6 +1563,7 @@ fun InAppPdfViewerScreen(
     }
 
     val canDownloadRealPdf = remember(item.pdfUrl) { OfflineMediaManager.resolveDirectPdfDownloadUrl(item.pdfUrl) != null }
+    val embedPreviewUrl = remember(item.pdfUrl) { OfflineMediaManager.resolvePdfEmbedPreviewUrl(item.pdfUrl) }
     var cachedPdfFile by remember(item.id) {
         mutableStateOf(
             if (OfflineMediaManager.hasCachedPdf(context, item.id)) OfflineMediaManager.cachedPdfFile(context, item.id) else null
@@ -1519,6 +1572,9 @@ fun InAppPdfViewerScreen(
     var pdfDownloading by remember(item.id) { mutableStateOf(false) }
     var pdfProgress by remember(item.id) { mutableFloatStateOf(0f) }
     var pdfError by remember(item.id) { mutableStateOf<String?>(null) }
+    // 0 = Real PDF (Native if cached, else WebView Embed), 1 = Structured Digital Booklet
+    var viewMode by remember(item.id) { mutableIntStateOf(0) }
+    var retryNonce by remember(item.id) { mutableIntStateOf(0) }
 
     var savedOffline by remember(item.id) {
         mutableStateOf(cachedPdfFile != null || WatchAndDownloadStore.isLibrarySavedOffline(context, item.id))
@@ -1527,7 +1583,7 @@ fun InAppPdfViewerScreen(
     var pdfZoom by remember { mutableFloatStateOf(1f) }
 
     // Auto-download real PDF into private app cache on open for instant native rendering
-    LaunchedEffect(item.id, item.pdfUrl) {
+    LaunchedEffect(item.id, item.pdfUrl, retryNonce) {
         if (canDownloadRealPdf && cachedPdfFile == null && !pdfDownloading) {
             pdfDownloading = true
             pdfError = null
@@ -1542,7 +1598,7 @@ fun InAppPdfViewerScreen(
                 pdfDownloading = false
             }.onFailure { err ->
                 pdfDownloading = false
-                pdfError = err.message ?: "تعذّر تحميل ملف PDF"
+                pdfError = err.message ?: "تعذّر التحميل المباشر — يمكنك المعاينة الفورية بالداخل"
             }
         }
     }
@@ -1599,7 +1655,7 @@ fun InAppPdfViewerScreen(
                     }
                 }
 
-                if (cachedPdfFile != null) {
+                if (cachedPdfFile != null && viewMode == 0) {
                     IconButton(onClick = { pdfZoom = (pdfZoom - 0.1f).coerceAtLeast(0.85f) }) {
                         Icon(Icons.Rounded.ZoomOut, contentDescription = "تصغير")
                     }
@@ -1617,13 +1673,50 @@ fun InAppPdfViewerScreen(
             }
         }
 
-        if (cachedPdfFile != null) {
+        // Segmented pill switch when a real PDF URL exists so students can toggle Preview vs Summary
+        if (canDownloadRealPdf || embedPreviewUrl != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("معاينة ملف PDF", "الملخص الرقمي").forEachIndexed { idx, label ->
+                    val selected = viewMode == idx
+                    Surface(
+                        onClick = { viewMode = idx },
+                        shape = RoundedCornerShape(100.dp),
+                        color = if (selected) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) QimmaElectric.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("pdf_mode_tab_$idx"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (viewMode == 0 && cachedPdfFile != null) {
             NativePdfPagesViewer(
                 pdfFile = cachedPdfFile!!,
                 zoomScale = pdfZoom,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
-        } else if (pdfDownloading) {
+        } else if (viewMode == 0 && pdfDownloading) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
                     CircularProgressIndicator(color = QimmaGold)
@@ -1635,6 +1728,16 @@ fun InAppPdfViewerScreen(
                     )
                     Text("${(pdfProgress * 100).toInt()}% • يُفتح بعد ذلك أوفلاين فوراً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+        } else if (viewMode == 0 && embedPreviewUrl != null) {
+            // Live in-app WebView PDF preview fallback for Google Drive / large Admin-added PDFs!
+            Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                InAppPdfEmbedWebView(
+                    previewUrl = embedPreviewUrl,
+                    onRetryDirectDownload = { retryNonce += 1 },
+                    onSwitchToSummary = { viewMode = 1 },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
         } else {
             // Crisp structured multi-section Digital Study Booklet Reader (instant, zero data, offline!)
@@ -1783,3 +1886,157 @@ fun InAppPdfViewerScreen(
         }
     }
 }
+
+private val ALLOWED_PDF_EMBED_HOSTS = setOf(
+    "drive.google.com",
+    "docs.google.com",
+    "googleusercontent.com",
+    "gstatic.com",
+    "accounts.google.com",
+)
+
+private fun isAllowedPdfHost(url: String): Boolean {
+    if (!url.startsWith("https://", ignoreCase = true)) return false
+    val host = runCatching { Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
+    return ALLOWED_PDF_EMBED_HOSTS.any { host == it || host.endsWith(".$it") }
+}
+
+/**
+ * Reliable in-app HTTPS WebView PDF previewer for Google Drive `/preview` links and large PDFs
+ * hosted by the Admin when direct `%PDF` download is blocked or returns a virus-scan interstitial.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun InAppPdfEmbedWebView(
+    previewUrl: String,
+    onRetryDirectDownload: () -> Unit,
+    onSwitchToSummary: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var reloadNonce by remember { mutableIntStateOf(0) }
+    var isLoading by remember(previewUrl, reloadNonce) { mutableStateOf(true) }
+    var hasError by remember(previewUrl, reloadNonce) { mutableStateOf(false) }
+
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        if (hasError || !isAllowedPdfHost(previewUrl)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(46.dp))
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "تعذّر عرض معاينة PDF حالياً — تأكد من صلاحية الرابط واتصال الإنترنت.",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            hasError = false
+                            isLoading = true
+                            reloadNonce += 1
+                            onRetryDirectDownload()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("إعادة المحاولة")
+                    }
+                    OutlinedButton(
+                        onClick = onSwitchToSummary,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("الملخص الرقمي")
+                    }
+                }
+            }
+        } else {
+            var webViewRef by remember(previewUrl, reloadNonce) { mutableStateOf<WebView?>(null) }
+            DisposableEffect(previewUrl, reloadNonce) {
+                onDispose {
+                    runCatching {
+                        webViewRef?.stopLoading()
+                        webViewRef?.onPause()
+                        webViewRef?.destroy()
+                    }
+                    webViewRef = null
+                }
+            }
+            AndroidView(
+                factory = { ctx ->
+                    try {
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                                setSupportZoom(true)
+                                loadWithOverviewMode = true
+                                useWideViewPort = true
+                            }
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                ): Boolean {
+                                    val url = request?.url?.toString().orEmpty()
+                                    if (url.isBlank() || url.startsWith("about:")) return false
+                                    return !isAllowedPdfHost(url)
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    isLoading = false
+                                }
+
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?,
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        isLoading = false
+                                        hasError = true
+                                    }
+                                }
+                            }
+                            loadUrl(previewUrl)
+                            webViewRef = this
+                        }
+                    } catch (_: Throwable) {
+                        hasError = true
+                        isLoading = false
+                        View(ctx)
+                    }
+                },
+                modifier = Modifier.fillMaxSize().testTag("pdf_embed_webview"),
+            )
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(color = QimmaPrimary)
+                        Text("جاري فتح معاينة PDF داخل التطبيق...", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -118,6 +118,8 @@ fun subjectBannerRes(subject: String): Int = when {
     subject.contains("عرب") -> R.drawable.img_subj_arabic_1798360641396
     subject.contains("إنجليز") || subject.contains("انجليز") -> R.drawable.img_subj_english_1798360642033
     subject.contains("فيزياء") -> R.drawable.img_subj_physics_1798360641662
+    subject.contains("كيمياء") -> R.drawable.img_subj_chemistry_royal_1798539057479
+    subject.contains("أحياء") || subject.contains("احياء") || subject.contains("جيولوج") -> R.drawable.img_subj_biology_royal_1798539056887
     subject.contains("رياض") -> R.drawable.img_subj_math_1798360641864
     else -> R.drawable.img_hero_alqimma_1798324064479
 }
@@ -198,6 +200,7 @@ fun VideosHubContent(
     system: EducationSystem = EducationSystem.THANAWEya,
     bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
     onOpenPlans: () -> Unit = onOpenRedeemCode,
+    selectedBacElective: String = "",
 ) {
     val context = LocalContext.current
     val hasPro = (profile?.hasProAccess == true) && !forceFreePreview
@@ -236,6 +239,7 @@ fun VideosHubContent(
                     commentCounts = commentCounts,
                     system = system,
                     bacTrack = bacTrack,
+                    selectedBacElective = selectedBacElective,
                     onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
@@ -250,6 +254,7 @@ fun VideosHubContent(
                     commentCounts = commentCounts,
                     system = system,
                     bacTrack = bacTrack,
+                    selectedBacElective = selectedBacElective,
                     onToggleBookmark = toggleBookmark,
                     onSelectLesson = onSelectLesson,
                     onPlayVideoUrl = onPlayVideoUrl,
@@ -283,6 +288,7 @@ private fun VipHierarchicalVideosScreen(
     commentCounts: Map<String, Int>,
     system: EducationSystem = EducationSystem.THANAWEya,
     bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
+    selectedBacElective: String = "",
     onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
@@ -317,10 +323,9 @@ private fun VipHierarchicalVideosScreen(
             CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
         } else "الثانوية العامة"
     }
-    val scopedLessons = remember(lessons, filterMyGrade, userGrade, userTrack, system, bacTrack) {
+    val scopedLessons = remember(lessons, filterMyGrade, userGrade, userTrack, system, bacTrack, selectedBacElective) {
         if (filterMyGrade && userGrade != null && userTrack != null) {
-            val strict = lessons.filter { CurriculumFilter.matchesLesson(it, system, userGrade, userTrack, bacTrack) }
-            if (strict.isNotEmpty()) strict else lessons.filter { it.grade == userGrade.name }
+            lessons.filter { CurriculumFilter.matchesLesson(it, system, userGrade, userTrack, bacTrack, selectedBacElective) }
         } else lessons
     }
 
@@ -1314,6 +1319,7 @@ private fun FreeYouTubeVideosScreen(
     commentCounts: Map<String, Int>,
     system: EducationSystem = EducationSystem.THANAWEya,
     bacTrack: BaccalaureateTrack = BaccalaureateTrack.MEDICINE_LIFE,
+    selectedBacElective: String = "",
     onToggleBookmark: (String) -> Unit,
     onSelectLesson: (Lesson) -> Unit,
     onPlayVideoUrl: (String) -> Unit,
@@ -1332,10 +1338,9 @@ private fun FreeYouTubeVideosScreen(
             CurriculumFilter.gradeTrackTitle(system, profile.gradeEnum, profile.trackEnum, bacTrack)
         } else "صفي فقط"
     }
-    val gradeScoped = remember(lessons, filterMyGrade, userGrade, userTrack, system, bacTrack) {
+    val gradeScoped = remember(lessons, filterMyGrade, userGrade, userTrack, system, bacTrack, selectedBacElective) {
         if (filterMyGrade && userGrade != null && userTrack != null) {
-            val strict = lessons.filter { CurriculumFilter.matchesLesson(it, system, userGrade, userTrack, bacTrack) }
-            if (strict.isNotEmpty()) strict else lessons.filter { it.grade == userGrade.name }
+            lessons.filter { CurriculumFilter.matchesLesson(it, system, userGrade, userTrack, bacTrack, selectedBacElective) }
         } else lessons
     }
     val subjects = remember(gradeScoped) {
@@ -1417,7 +1422,7 @@ private fun FreeYouTubeVideosScreen(
                 Icon(Icons.Rounded.PlayCircle, contentDescription = null, tint = AccentRose, modifier = Modifier.size(22.dp))
                 Column {
                     Text(
-                        text = "فيديوهات يوتيوب مجانية",
+                        text = "شروحات الفيديو المجانية",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -1559,7 +1564,7 @@ private fun FreeYouTubeVideosScreen(
                                     .padding(10.dp),
                             ) {
                                 Text(
-                                    text = if (locked) "VIP" else "YouTube مجاني",
+                                    text = if (locked) "VIP" else "مجاني",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (locked) NavyDeep else Color.White,

@@ -30,7 +30,6 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val AUTH_TAG = "AlQimmaAuth"
-private const val WEB_CLIENT_ID_RES = "default_web_client_id"
 
 /** Prevents auto-sign-in and manual Google Sign-In button taps from cancelling each other. */
 private val authInFlight = AtomicBoolean(false)
@@ -39,11 +38,10 @@ private val authInFlight = AtomicBoolean(false)
 @Volatile
 var suppressAutoSignInThisSession: Boolean = false
 
-private fun resolveWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier(WEB_CLIENT_ID_RES, "string", context.packageName)
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
-}
+private fun resolveWebClientId(context: Context): String? =
+    runCatching { context.getString(com.example.R.string.default_web_client_id) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this

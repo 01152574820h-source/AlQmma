@@ -109,12 +109,12 @@ fun AuthScreen(
     val slides = remember {
         listOf(
             OnboardingSlide(
-                badge = "مشاهدة ذكية داخل التطبيق",
-                title = "فيديوهات وشورتس بدون ما تطلع بره",
-                subtitle = "شاهد شروحاتك ومقاطع المراجعة السريعة داخل التطبيق مع تسجيل تلقائي لوقت المذاكرة ورفع ترتيبك في الدفعة.",
+                badge = "ALQIMMA • مستقبلك يبدأ من هنا",
+                title = "منصة القمّة — الثانوية والبكالوريا المصرية",
+                subtitle = "شاهد شروحاتك ومقاطع المراجعة السريعة داخل التطبيق بجودة سريعة وتصفية دقيقة لصفك وشعبتك فقط.",
                 icon = Icons.Rounded.PlayCircle,
-                bannerRes = R.drawable.img_hero_alqimma_1798324064479,
-                accent = QimmaElectric,
+                bannerRes = R.drawable.img_hero_crown_modern_1798539077740,
+                accent = QimmaGold,
             ),
             OnboardingSlide(
                 badge = "مكتبة PDF محمية",
@@ -210,7 +210,7 @@ fun AuthScreen(
                     }
 
                     AlQimmaBadge(
-                        text = "نسخة 2026",
+                        text = "نسخة 2027",
                         containerColor = QimmaPrimary.copy(alpha = 0.16f),
                         contentColor = QimmaElectric,
                         icon = Icons.Rounded.VerifiedUser,

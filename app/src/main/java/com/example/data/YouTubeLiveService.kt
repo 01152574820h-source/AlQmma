@@ -103,7 +103,7 @@ object YouTubeLiveService {
             }
         }
         val subjectPart = if (subject == "الكل" || subject.isBlank()) "شرح مراجعة" else "شرح $subject"
-        return "$subjectPart $gradePart 2026"
+        return "$subjectPart $gradePart 2027"
     }
 
     suspend fun fetchVideos(

@@ -872,7 +872,7 @@ object CurriculumSeed {
             "pinnedNotice" to "تابعوا مراجعة الفصل الأول في الفيزياء يوم الجمعة الساعة 8 مساءً. النشر للمالك فقط.",
             "accessLevel" to AccessLevel.FREE.name,
             "visibility" to "PUBLIC",
-            "memberCount" to 1240L,
+            "memberCount" to 0L,
             "createdByUid" to ownerUid,
         ),
         "grp_phys_3" to mapOf(
@@ -884,7 +884,7 @@ object CurriculumSeed {
             "pinnedNotice" to "يرجى إرفاق نص السؤال كاملاً مع تحديد الاختيار الذي وصلت له.",
             "accessLevel" to AccessLevel.FREE.name,
             "visibility" to "PUBLIC",
-            "memberCount" to 486L,
+            "memberCount" to 0L,
             "createdByUid" to ownerUid,
         ),
         "grp_chem_3" to mapOf(
@@ -896,7 +896,7 @@ object CurriculumSeed {
             "pinnedNotice" to "تحدي 10 أسئلة على العناصر الانتقالية يومياً الساعة 9 مساءً.",
             "accessLevel" to AccessLevel.FREE.name,
             "visibility" to "PUBLIC",
-            "memberCount" to 312L,
+            "memberCount" to 0L,
             "createdByUid" to ownerUid,
         ),
         "grp_baccalaureate" to mapOf(
@@ -908,7 +908,7 @@ object CurriculumSeed {
             "pinnedNotice" to "اذكر مسارك والمادة الاختيارية عند طرح أي سؤال.",
             "accessLevel" to AccessLevel.FREE.name,
             "visibility" to "PUBLIC",
-            "memberCount" to 530L,
+            "memberCount" to 0L,
             "createdByUid" to ownerUid,
         ),
         "ch_exams_vip" to mapOf(
@@ -920,7 +920,7 @@ object CurriculumSeed {
             "pinnedNotice" to "تنزل ملفات المراجعة بصيغة مرتبة أسبوعياً.",
             "accessLevel" to AccessLevel.PRO.name,
             "visibility" to "PUBLIC",
-            "memberCount" to 695L,
+            "memberCount" to 0L,
             "createdByUid" to ownerUid,
         ),
     )
@@ -1086,6 +1086,95 @@ object CurriculumSeed {
             "visibility" to "PUBLISHED",
             "createdByUid" to ownerUid,
         ),
+        "lib_eng_grammar_pdf" to mapOf(
+            "title" to "الدليل الشامل لقواعد اللغة الإنجليزية — نظام حديث",
+            "subject" to "اللغة الإنجليزية",
+            "grade" to GradeScope.ALL.name,
+            "teacherName" to "أ. محمود رضوان",
+            "description" to """
+                【1. Past Simple vs Present Perfect】
+                • Past Simple (V2): وقت محدد في الماضي (yesterday, ago, in 2020).
+                • Present Perfect (have/has + P.P): أثر مستمر أو بدون وقت محدد (since, for, just, yet, already).
+
+                【2. Passive Voice القاعدة الذهبية】
+                • المجهول دائماً يحتوي على: (be بصيغة الزمن الأصلي + P.P).
+                • مثال: They built the bridge → The bridge was built.
+
+                【3. Conditionals (If)】
+                • Type 1: If + Present Simple → will + inf (احتمال حقيقي).
+                • Type 2: If + Past Simple → would + inf (تمني/افتراض حاضر).
+                • Type 3: If + Past Perfect → would have + P.P (ندم على ماضٍ).
+            """.trimIndent(),
+            "pagesCount" to 48L,
+            "pdfUrl" to "https://www.youtube.com/watch?v=YjZbYEYWvxc",
+            "accessLevel" to AccessLevel.FREE.name,
+            "visibility" to "PUBLISHED",
+            "createdByUid" to ownerUid,
+        ),
+        "lib_chem_2nd_atom_pdf" to mapOf(
+            "title" to "ملخص بنية الذرة وأعداد الكم — ثانية ثانوي وبكالوريا",
+            "subject" to "الكيمياء",
+            "grade" to GradeScope.SECOND.name,
+            "teacherName" to "أ. خالد صقر",
+            "description" to """
+                【أولاً: تطور مفهوم الذرة】
+                • دالتون: ذرة مصمتة | طومسون: أشعة المهبط | رذرفورد: نواة موجبة ومسافات شاسعة.
+                • بور: مستويات طاقة محددة والطيف الخطي للهيدروجين.
+
+                【ثانياً: أعداد الكم الأربعة】
+                • n (الرئيسي): يحدد رتبة المستوى وطاقته.
+                • l (الثانوي): يحدد شكل السحابة (s=0, p=1, d=2, f=3).
+                • ml (المغناطيسي): يحدد الأوربيتال واتجاهه الفراغي (−l إلى +l).
+                • ms (المغزلي): يحدد اتجاه دوران الإلكترون (+½ أو −½).
+            """.trimIndent(),
+            "pagesCount" to 36L,
+            "pdfUrl" to "https://www.youtube.com/watch?v=jsnl7EpAcj4",
+            "accessLevel" to AccessLevel.FREE.name,
+            "visibility" to "PUBLISHED",
+            "createdByUid" to ownerUid,
+        ),
+        "lib_bac_ai_pdf" to mapOf(
+            "title" to "أساسيات الذكاء الاصطناعي والبرمجة — البكالوريا المصرية",
+            "subject" to "البرمجة والذكاء الاصطناعي",
+            "grade" to GradeScope.FIRST.name,
+            "teacherName" to "فريق القمة التقني",
+            "description" to """
+                【الوحدة الأولى: التفكير الخوارزمي】
+                • تحليل المشكلة → تصميم الخوارزمية (Flowchart / Pseudocode) → التنفيذ → الاختبار.
+                • أساسيات المتغيرات والشروط (if/else) والحلقات التكرارية (for / while).
+
+                【الوحدة الثانية: مقدمة في تعلم الآلة】
+                • البيانات (Data) هي الوقود الأساسي لتدريب النماذج الذكية.
+                • الفرق بين التعلم الموجّه (Supervised) وغير الموجّه (Unsupervised).
+                • تطبيقات عملية: التصنيف، التنبؤ، ورؤية الحاسوب.
+            """.trimIndent(),
+            "pagesCount" to 40L,
+            "pdfUrl" to "https://www.youtube.com/watch?v=4YolrVX6f1Q",
+            "accessLevel" to AccessLevel.PRO.name,
+            "visibility" to "PUBLISHED",
+            "createdByUid" to ownerUid,
+        ),
+        "lib_history_geo_pdf" to mapOf(
+            "title" to "مراجعة VIP: خرائط التاريخ والجغرافيا السياسية",
+            "subject" to "التاريخ",
+            "grade" to GradeScope.THIRD.name,
+            "teacherName" to "فريق القمة — الأدبي",
+            "description" to """
+                【التاريخ: الفصل الأول — الحملة الفرنسية】
+                • الدوافع: ضرب التجارة الإنجليزية في الهند وتعويض المستعمرات.
+                • أهم النتائج: اكتشاف حجر رشيد، كتاب وصف مصر، وتنبيه المصريين لفكرة الدواوين.
+
+                【الجغرافيا السياسية: الدولة وأركانها】
+                • الدولة الوحدوية (المركزية) مثل مصر وفرنسا.
+                • الدولة الفيدرالية مثل الولايات المتحدة والهند والبرازيل.
+                • المقومات الطبيعية: الموقع، المساحة، الشكل (مندمج / مستطيل / مجزأ).
+            """.trimIndent(),
+            "pagesCount" to 54L,
+            "pdfUrl" to "https://www.youtube.com/watch?v=sSjvhX85nQs",
+            "accessLevel" to AccessLevel.PRO.name,
+            "visibility" to "PUBLISHED",
+            "createdByUid" to ownerUid,
+        ),
     )
 
     fun sampleShorts(ownerUid: String): List<Pair<String, Map<String, Any?>>> = listOf(
@@ -1146,6 +1235,7 @@ object CurriculumSeed {
             "keyTakeaway" to "من V = VB - rI: الجزء المقطوع من محور V هو VB، وميل الخط المستقيم يساوي سالب المقاومة الداخلية (-r).",
             "youtubeUrl" to "https://www.youtube.com/watch?v=l6K3A0ieuWY",
             "likesCount" to 310L,
+            "accessLevel" to AccessLevel.PRO.name,
             "visibility" to "PUBLISHED",
             "createdByUid" to ownerUid,
         ),
@@ -1158,6 +1248,7 @@ object CurriculumSeed {
             "keyTakeaway" to "اختار اتجاه مسار ثابت: لو المسار دخل المقاومة مع اتجاه التيار خد +IR، ولو عبر البطارية من السالب للموجب خد +VB.",
             "youtubeUrl" to "https://www.youtube.com/watch?v=O8ArI9oXpqw",
             "likesCount" to 274L,
+            "accessLevel" to AccessLevel.PRO.name,
             "visibility" to "PUBLISHED",
             "createdByUid" to ownerUid,
         ),
@@ -1170,6 +1261,7 @@ object CurriculumSeed {
             "keyTakeaway" to "حط حرف (و) قبل الكلمة وانطقها: لو الهمزة اتنطقت تبقى قطع (وأخذ)، لو وقعت في النطق تبقى وصل (واستخرج)!",
             "youtubeUrl" to "https://www.youtube.com/watch?v=kepWBvfN5_o",
             "likesCount" to 415L,
+            "accessLevel" to AccessLevel.PRO.name,
             "visibility" to "PUBLISHED",
             "createdByUid" to ownerUid,
         ),
@@ -1194,6 +1286,7 @@ object CurriculumSeed {
             "keyTakeaway" to "الإلكترون لا يشع طاقة في مستواه الأصلي؛ يشع طيفاً خطياً عند عودته من مستوى إثارة أعلى لمستوى أقل.",
             "youtubeUrl" to "https://www.youtube.com/watch?v=jsnl7EpAcj4",
             "likesCount" to 196L,
+            "accessLevel" to AccessLevel.PRO.name,
             "visibility" to "PUBLISHED",
             "createdByUid" to ownerUid,
         ),
@@ -1538,6 +1631,7 @@ object CurriculumSeed {
             grade = m["grade"] as? String ?: GradeScope.ALL.name,
             durationSec = (m["durationSec"] as? Number)?.toLong() ?: 60L,
             likesCount = (m["likesCount"] as? Number)?.toLong() ?: 0L,
+            accessLevel = m["accessLevel"] as? String ?: AccessLevel.FREE.name,
         )
     }
 
@@ -1547,6 +1641,7 @@ object CurriculumSeed {
             title = m["title"] as? String ?: "",
             subject = m["subject"] as? String ?: "",
             grade = m["grade"] as? String ?: GradeScope.ALL.name,
+            teacherName = m["teacherName"] as? String ?: "فريق القمة",
             description = m["description"] as? String ?: "",
             pdfUrl = m["pdfUrl"] as? String ?: "",
             pagesCount = (m["pagesCount"] as? Number)?.toLong() ?: 12L,
@@ -1576,7 +1671,7 @@ object CurriculumSeed {
             pinnedNotice = m["pinnedNotice"] as? String ?: "",
             accessLevel = m["accessLevel"] as? String ?: AccessLevel.FREE.name,
             visibility = m["visibility"] as? String ?: "PUBLIC",
-            memberCount = (m["memberCount"] as? Number)?.toLong() ?: 1L,
+            memberCount = (m["memberCount"] as? Number)?.toLong() ?: 0L,
         )
     }
 }

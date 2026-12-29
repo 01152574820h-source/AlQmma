@@ -139,15 +139,36 @@ service cloud.firestore {
     function isValidExam(data) {
       return data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
              data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80 &&
+             isValidOptionalString(data, 'unitName', 100) &&
+             isValidOptionalString(data, 'pdfUrl', 500) &&
              isValidGrade(data.grade) &&
              isValidTrack(data.track) &&
              data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 360 &&
              data.passPercent is int && data.passPercent >= 1 && data.passPercent <= 100 &&
              data.accessLevel in ['FREE', 'PRO'] &&
              data.visibility in ['PUBLISHED', 'DRAFT'] &&
-             data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 30 &&
-             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30 &&
+             data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 60 &&
+             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 60 &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidEssaySubmission(data) {
+      return data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 128 &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.questionIndex is int && data.questionIndex >= 0 && data.questionIndex <= 60 &&
+             data.questionText is string && data.questionText.size() >= 2 && data.questionText.size() <= 1500 &&
+             isValidOptionalString(data, 'modelAnswer', 2000) &&
+             data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.studentAnswer is string && data.studentAnswer.size() >= 1 && data.studentAnswer.size() <= 4000 &&
+             data.maxMarks is int && data.maxMarks >= 1 && data.maxMarks <= 50 &&
+             data.score is int && data.score >= 0 && data.score <= data.maxMarks &&
+             data.status in ['PENDING', 'AI_GRADED', 'ADMIN_GRADED'] &&
+             isValidOptionalString(data, 'feedback', 2000) &&
+             isValidOptionalString(data, 'gradedBy', 80) &&
              isValidPastOrNowTimestamp(data.createdAt) &&
              isValidPastOrNowTimestamp(data.updatedAt);
     }
@@ -188,6 +209,19 @@ service cloud.firestore {
              data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
              isValidOptionalString(data, 'attachmentLabel', 140) &&
              isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidCommunityMember(data) {
+      return data.communityId is string && data.communityId.size() >= 1 && data.communityId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isValidPastOrNowTimestamp(data.joinedAt);
+    }
+
+    function isValidMessageReaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.emoji in ['👍', '❤️', '🔥', '👏', '❓'] &&
+             isValidPastOrNowTimestamp(data.updatedAt);
     }
 
     function isValidAnnouncement(data) {
@@ -237,8 +271,37 @@ service cloud.firestore {
              data.keyTakeaway is string && data.keyTakeaway.size() >= 2 && data.keyTakeaway.size() <= 1500 &&
              isValidOptionalString(data, 'youtubeUrl', 500) &&
              data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 10000000 &&
+             (!('accessLevel' in data) || data.accessLevel == null || data.accessLevel in ['FREE', 'PRO']) &&
              data.visibility in ['PUBLISHED', 'DRAFT'] &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidReelComment(data) {
+      return data.shortId is string && data.shortId.size() >= 1 && data.shortId.size() <= 128 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorRole in ['STUDENT', 'TEACHER', 'ADMIN'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+             data.visibility == 'PUBLIC' &&
+             isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidShortSubmission(data) {
+      return data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128 &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+             data.creatorUsername is string && data.creatorUsername.size() >= 1 && data.creatorUsername.size() <= 60 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80 &&
+             isValidGradeScope(data.grade) &&
+             data.durationSec is int && data.durationSec >= 5 && data.durationSec <= 600 &&
+             data.keyTakeaway is string && data.keyTakeaway.size() >= 2 && data.keyTakeaway.size() <= 1500 &&
+             isValidOptionalString(data, 'videoUrl', 500) &&
+             isValidOptionalString(data, 'bioNote', 300) &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             data.vipOnly is bool &&
+             isValidOptionalString(data, 'ownerNote', 500) &&
              isValidPastOrNowTimestamp(data.createdAt) &&
              isValidPastOrNowTimestamp(data.updatedAt);
     }
@@ -440,29 +503,78 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(examId) && isValidExam(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
                        incoming().keys().hasAll(['title', 'subject', 'grade', 'track', 'durationMinutes', 'passPercent', 'accessLevel', 'visibility', 'questionCount', 'questions', 'createdByUid', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['title', 'subject', 'grade', 'track', 'durationMinutes', 'passPercent', 'accessLevel', 'visibility', 'questionCount', 'questions', 'createdByUid', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['title', 'subject', 'unitName', 'pdfUrl', 'grade', 'track', 'durationMinutes', 'passPercent', 'accessLevel', 'visibility', 'questionCount', 'questions', 'createdByUid', 'createdAt', 'updatedAt']);
       allow update: if isAdmin() && isValidId(examId) && isValidExam(incoming()) &&
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'track', 'durationMinutes', 'passPercent', 'accessLevel', 'visibility', 'questionCount', 'questions', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'unitName', 'pdfUrl', 'grade', 'track', 'durationMinutes', 'passPercent', 'accessLevel', 'visibility', 'questionCount', 'questions', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(examId);
+    }
+
+    // --- 6B. ESSAY SUBMISSIONS (AUTO AI + ADMIN MANUAL GRADING) ---
+    match /essay_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.studentUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(submissionId) && isValidEssaySubmission(incoming()) &&
+                       incoming().studentUid == request.auth.uid &&
+                       incoming().status in ['PENDING', 'AI_GRADED'] &&
+                       incoming().keys().hasAll(['examId', 'examTitle', 'subject', 'questionIndex', 'questionText', 'studentUid', 'studentName', 'studentAnswer', 'maxMarks', 'score', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['examId', 'examTitle', 'subject', 'questionIndex', 'questionText', 'modelAnswer', 'studentUid', 'studentName', 'studentAnswer', 'maxMarks', 'score', 'status', 'feedback', 'gradedBy', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(submissionId) && isValidEssaySubmission(incoming()) &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['score', 'status', 'feedback', 'gradedBy', 'updatedAt']);
+      allow delete: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().studentUid == request.auth.uid && existing().status == 'PENDING'));
     }
 
     // --- 7. COMMUNITIES ---
     match /communities/{communityId} {
       allow get: if isSignedIn() && isValidId(communityId) && (existing().visibility == 'PUBLIC' || isAdmin());
       allow list: if isSignedIn() && (resource.data.visibility == 'PUBLIC' || isAdmin());
-      allow create: if isAdmin() && isValidId(communityId) && isValidCommunity(incoming()) &&
+      allow create: if isSignedIn() && isValidId(communityId) && isValidCommunity(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
                        incoming().keys().hasAll(['name', 'description', 'communityType', 'grade', 'subject', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (communityId.matches('^loc_(gov|dist|school)_[a-zA-Z0-9_]+$') &&
+                          incoming().communityType == 'GROUP' &&
+                          incoming().accessLevel == 'FREE' &&
+                          incoming().visibility == 'PUBLIC' &&
+                          incoming().memberCount == 0)
+                       );
       allow update: if isSignedIn() && isValidId(communityId) && isValidCommunity(incoming()) &&
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().createdAt == existing().createdAt && (
                          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'updatedAt'])) ||
-                         (existing().visibility == 'PUBLIC' && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
+                         (existing().visibility == 'PUBLIC' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']) &&
+                          (
+                            (incoming().memberCount == existing().memberCount + 1 &&
+                             !exists(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)) &&
+                             existsAfter(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid))) ||
+                            (existing().memberCount > 0 &&
+                             incoming().memberCount == existing().memberCount - 1 &&
+                             exists(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)) &&
+                             !existsAfter(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)))
+                          ))
                        );
       allow delete: if isAdmin() && isValidId(communityId);
+
+      match /members/{userId} {
+        allow get: if isSignedIn() && isValidId(communityId) && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && isValidId(communityId) && isAdmin();
+        allow create: if isSignedIn() && isValidId(communityId) && isValidId(userId) &&
+                         userId == request.auth.uid &&
+                         isValidCommunityMember(incoming()) &&
+                         incoming().communityId == communityId &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['communityId', 'userId', 'displayName', 'joinedAt']) &&
+                         incoming().keys().hasOnly(['communityId', 'userId', 'displayName', 'joinedAt']) &&
+                         existsAfter(/databases/$(database)/documents/communities/$(communityId));
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(communityId) && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      }
 
       match /messages/{messageId} {
         allow get: if isSignedIn() && isValidId(communityId) && isValidId(messageId) && (existing().communityVisibility == 'PUBLIC' || isAdmin());
@@ -484,6 +596,19 @@ service cloud.firestore {
                          );
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(communityId) && isValidId(messageId) && (existing().authorUid == request.auth.uid || isAdmin());
+
+        match /reactions/{userId} {
+          allow get: if isSignedIn() && isValidId(communityId) && isValidId(messageId) && isValidId(userId);
+          allow list: if isSignedIn() && isValidId(communityId) && isValidId(messageId);
+          allow create, update: if isSignedIn() && isValidId(communityId) && isValidId(messageId) && isValidId(userId) &&
+                                   userId == request.auth.uid &&
+                                   isValidMessageReaction(incoming()) &&
+                                   incoming().userId == userId &&
+                                   incoming().keys().hasAll(['userId', 'emoji', 'updatedAt']) &&
+                                   incoming().keys().hasOnly(['userId', 'emoji', 'updatedAt']) &&
+                                   exists(/databases/$(database)/documents/communities/$(communityId)/messages/$(messageId));
+          allow delete: if isSignedIn() && isValidId(communityId) && isValidId(messageId) && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+        }
       }
     }
 
@@ -517,21 +642,53 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(itemId);
     }
 
-    // --- 10. STUDY SHORTS ---
+    // --- 10. STUDY SHORTS (REELS) ---
     match /shorts/{shortId} {
       allow get: if isSignedIn() && isValidId(shortId) && (existing().visibility == 'PUBLISHED' || isAdmin());
       allow list: if isSignedIn() && (resource.data.visibility == 'PUBLISHED' || isAdmin());
       allow create: if isAdmin() && isValidId(shortId) && isValidStudyShort(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
                        incoming().keys().hasAll(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'likesCount', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'likesCount', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'likesCount', 'accessLevel', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']);
       allow update: if isSignedIn() && isValidId(shortId) && isValidStudyShort(incoming()) &&
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().createdAt == existing().createdAt && (
-                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'likesCount', 'visibility', 'updatedAt'])) ||
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'likesCount', 'accessLevel', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'PUBLISHED' && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']))
                        );
       allow delete: if isAdmin() && isValidId(shortId);
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(shortId) && isValidId(commentId) && (existing().visibility == 'PUBLIC' || isAdmin());
+        allow list: if isSignedIn() && (resource.data.visibility == 'PUBLIC' || isAdmin());
+        allow create: if isSignedIn() && isValidId(shortId) && isValidId(commentId) &&
+                         isValidReelComment(incoming()) &&
+                         incoming().shortId == shortId &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().keys().hasAll(['shortId', 'authorUid', 'authorName', 'authorRole', 'body', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['shortId', 'authorUid', 'authorName', 'authorRole', 'body', 'visibility', 'createdAt']) &&
+                         exists(/databases/$(database)/documents/shorts/$(shortId)) &&
+                         (isAdmin() || incoming().authorRole == 'STUDENT');
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(shortId) && isValidId(commentId) && (existing().authorUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- 10B. CREATOR SHORT SUBMISSIONS ---
+    match /short_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().creatorUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.creatorUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(submissionId) && isValidShortSubmission(incoming()) &&
+                       incoming().creatorUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().vipOnly == false &&
+                       incoming().keys().hasAll(['creatorUid', 'creatorName', 'creatorUsername', 'title', 'subject', 'grade', 'durationSec', 'keyTakeaway', 'status', 'vipOnly', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['creatorUid', 'creatorName', 'creatorUsername', 'title', 'subject', 'grade', 'durationSec', 'keyTakeaway', 'videoUrl', 'bioNote', 'status', 'vipOnly', 'ownerNote', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(submissionId) && isValidShortSubmission(incoming()) &&
+                       incoming().creatorUid == existing().creatorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'vipOnly', 'ownerNote', 'updatedAt']);
+      allow delete: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().creatorUid == request.auth.uid && existing().status == 'PENDING'));
     }
 
     // --- 11. SUBJECT COMPETITIONS ---

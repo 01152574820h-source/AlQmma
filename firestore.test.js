@@ -489,3 +489,306 @@ test("Library, Shorts, Competitions, Rankings, Ask Teacher & Support access cont
     })
   );
 });
+
+test("Reels accessLevel, cloud comments & creator short_submissions zero-trust rules", async () => {
+  const admin = ownerDb();
+  const sDb = studentDb(STUDENT_UID);
+  const oDb = studentDb(OTHER_UID);
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const now = pastDate(5000);
+
+  // Admin creates VIP reel
+  await assertSucceeds(
+    admin.collection("shorts").doc("reel_vip_1").set({
+      title: "ملخص التفاضل في دقيقة",
+      subject: "الرياضيات",
+      grade: "THIRD",
+      teacherName: "أ. أحمد علي",
+      durationSec: 60,
+      keyTakeaway: "مشتقة حاصل الضرب = الأولى في مشتقة الثانية + الثانية في مشتقة الأولى",
+      likesCount: 5,
+      accessLevel: "PRO",
+      visibility: "PUBLISHED",
+      createdByUid: OWNER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student CANNOT change accessLevel (VIP flag)
+  await assertFails(
+    sDb.collection("shorts").doc("reel_vip_1").update({
+      accessLevel: "FREE",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Admin CAN toggle accessLevel
+  await assertSucceeds(
+    admin.collection("shorts").doc("reel_vip_1").update({
+      accessLevel: "FREE",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Student posts public comment on reel
+  await assertSucceeds(
+    sDb.collection("shorts").doc("reel_vip_1").collection("comments").doc("cm_1").set({
+      shortId: "reel_vip_1",
+      authorUid: STUDENT_UID,
+      authorName: "أحمد",
+      authorRole: "STUDENT",
+      body: "شرح ممتاز جداً!",
+      visibility: "PUBLIC",
+      createdAt: pastDate(1000),
+    })
+  );
+
+  // Unauth cannot read reel comments
+  await assertFails(unauth.collection("shorts").doc("reel_vip_1").collection("comments").where("visibility", "==", "PUBLIC").get());
+  // Signed-in filtered query succeeds
+  await assertSucceeds(sDb.collection("shorts").doc("reel_vip_1").collection("comments").where("visibility", "==", "PUBLIC").get());
+  // Other student cannot spoof ADMIN role in comment
+  await assertFails(
+    oDb.collection("shorts").doc("reel_vip_1").collection("comments").doc("cm_hack").set({
+      shortId: "reel_vip_1",
+      authorUid: OTHER_UID,
+      authorName: "مخترق",
+      authorRole: "ADMIN",
+      body: "إعلان وهمي",
+      visibility: "PUBLIC",
+      createdAt: pastDate(1000),
+    })
+  );
+  // Other student cannot delete Alice's comment; author can
+  await assertFails(oDb.collection("shorts").doc("reel_vip_1").collection("comments").doc("cm_1").delete());
+  await assertSucceeds(sDb.collection("shorts").doc("reel_vip_1").collection("comments").doc("cm_1").delete());
+
+  // Creator short submission flow
+  await assertSucceeds(
+    sDb.collection("short_submissions").doc("sub_1").set({
+      creatorUid: STUDENT_UID,
+      creatorName: "يوسف كريم",
+      creatorUsername: "youssef_k",
+      title: "قاعدة لوشاتيليه في 45 ثانية",
+      subject: "الكيمياء",
+      grade: "THIRD",
+      durationSec: 45,
+      keyTakeaway: "النظام يعكس أي تغيير يطرأ عليه من حرارة أو ضغط أو تركيز",
+      videoUrl: "https://example.com/clip.mp4",
+      bioNote: "طالب ثالثة ثانوي",
+      status: "PENDING",
+      vipOnly: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student CANNOT self-approve or mark vipOnly on create
+  await assertFails(
+    sDb.collection("short_submissions").doc("sub_hack").set({
+      creatorUid: STUDENT_UID,
+      creatorName: "يوسف",
+      creatorUsername: "youssef_k",
+      title: "محاولة اعتماد ذاتي",
+      subject: "الكيمياء",
+      grade: "THIRD",
+      durationSec: 45,
+      keyTakeaway: "خلاصة اختبار",
+      status: "APPROVED",
+      vipOnly: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Cross-user read & unfiltered list blocked for students
+  await assertFails(oDb.collection("short_submissions").doc("sub_1").get());
+  await assertFails(oDb.collection("short_submissions").get());
+  // Creator filtered own list allowed
+  await assertSucceeds(sDb.collection("short_submissions").where("creatorUid", "==", STUDENT_UID).get());
+  // Student cannot update status to APPROVED
+  await assertFails(
+    sDb.collection("short_submissions").doc("sub_1").update({
+      status: "APPROVED",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Owner can list all & approve with vipOnly + ownerNote
+  await assertSucceeds(admin.collection("short_submissions").get());
+  await assertSucceeds(
+    admin.collection("short_submissions").doc("sub_1").update({
+      status: "APPROVED",
+      vipOnly: true,
+      ownerNote: "ممتاز، تم النشر كريل VIP",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Shadow extra field blocked
+  await assertFails(
+    admin.collection("short_submissions").doc("sub_1").update({
+      status: "APPROVED",
+      ghostField: true,
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Creator cannot delete once APPROVED; owner can delete
+  await assertFails(sDb.collection("short_submissions").doc("sub_1").delete());
+  await assertSucceeds(admin.collection("short_submissions").doc("sub_1").delete());
+});
+
+test("Real community membership (0->1->0), Egypt loc_* school groups & message reactions", async () => {
+  const sDb = studentDb(STUDENT_UID);
+  const oDb = studentDb(OTHER_UID);
+  const now = pastDate(5000);
+  const schoolId = "loc_school_beni_suef_a1b2c3_d4e5f6a7";
+
+  // Student CANNOT create a school group with fake non-zero memberCount
+  await assertFails(
+    sDb.collection("communities").doc(schoolId).set({
+      name: "جروب مدرسة الواسطى الثانوية بنين",
+      description: "تجمع طلاب مركز الواسطى بمحافظة بني سويف",
+      communityType: "GROUP",
+      grade: "ALL",
+      subject: "مدرستي",
+      accessLevel: "FREE",
+      visibility: "PUBLIC",
+      memberCount: 48,
+      createdByUid: STUDENT_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student CAN create deterministic Egypt school group with honest memberCount = 0
+  await assertSucceeds(
+    sDb.collection("communities").doc(schoolId).set({
+      name: "جروب مدرسة الواسطى الثانوية بنين",
+      description: "تجمع طلاب مركز الواسطى بمحافظة بني سويف",
+      communityType: "GROUP",
+      grade: "ALL",
+      subject: "مدرستي",
+      accessLevel: "FREE",
+      visibility: "PUBLIC",
+      memberCount: 0,
+      createdByUid: STUDENT_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Fake direct memberCount inflation without member doc MUST FAIL
+  await assertFails(
+    sDb.collection("communities").doc(schoolId).update({
+      memberCount: 999,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Atomic join: memberCount 0 -> 1 WITH /members/{uid} doc succeeds!
+  const joinBatch = sDb.batch();
+  const joinTs = pastDate(1000);
+  joinBatch.set(sDb.collection("communities").doc(schoolId).collection("members").doc(STUDENT_UID), {
+    communityId: schoolId,
+    userId: STUDENT_UID,
+    displayName: "أحمد",
+    joinedAt: joinTs,
+  });
+  joinBatch.update(sDb.collection("communities").doc(schoolId), {
+    memberCount: 1,
+    updatedAt: joinTs,
+  });
+  await assertSucceeds(joinBatch.commit());
+
+  // Second student joins: 1 -> 2 succeeds!
+  const joinBatch2 = oDb.batch();
+  const joinTs2 = pastDate(800);
+  joinBatch2.set(oDb.collection("communities").doc(schoolId).collection("members").doc(OTHER_UID), {
+    communityId: schoolId,
+    userId: OTHER_UID,
+    displayName: "سارة",
+    joinedAt: joinTs2,
+  });
+  joinBatch2.update(oDb.collection("communities").doc(schoolId), {
+    memberCount: 2,
+    updatedAt: joinTs2,
+  });
+  await assertSucceeds(joinBatch2.commit());
+
+  // Double-join by already-joined student MUST FAIL (prevents fake inflation)
+  const doubleJoin = sDb.batch();
+  doubleJoin.set(sDb.collection("communities").doc(schoolId).collection("members").doc(STUDENT_UID), {
+    communityId: schoolId,
+    userId: STUDENT_UID,
+    displayName: "أحمد",
+    joinedAt: pastDate(600),
+  });
+  doubleJoin.update(sDb.collection("communities").doc(schoolId), {
+    memberCount: 3,
+    updatedAt: pastDate(600),
+  });
+  await assertFails(doubleJoin.commit());
+
+  // Atomic leave: 2 -> 1 WITH deleting own member doc succeeds!
+  const leaveBatch = sDb.batch();
+  leaveBatch.delete(sDb.collection("communities").doc(schoolId).collection("members").doc(STUDENT_UID));
+  leaveBatch.update(sDb.collection("communities").doc(schoolId), {
+    memberCount: 1,
+    updatedAt: pastDate(400),
+  });
+  await assertSucceeds(leaveBatch.commit());
+
+  // Post message & react with allowed emoji
+  const msgRef = sDb.collection("communities").doc(schoolId).collection("messages").doc("m_1");
+  await assertSucceeds(
+    msgRef.set({
+      communityId: schoolId,
+      communityType: "GROUP",
+      communityVisibility: "PUBLIC",
+      authorUid: STUDENT_UID,
+      authorName: "أحمد",
+      authorRole: "STUDENT",
+      body: "أهلاً يا دفعة الواسطى!",
+      createdAt: pastDate(300),
+    })
+  );
+
+  const oMsgRef = oDb.collection("communities").doc(schoolId).collection("messages").doc("m_1");
+
+  // Spoofing another user's reaction MUST FAIL
+  await assertFails(
+    msgRef.collection("reactions").doc(OTHER_UID).set({
+      userId: OTHER_UID,
+      emoji: "🔥",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Real user reacting on their own doc succeeds
+  await assertSucceeds(
+    oMsgRef.collection("reactions").doc(OTHER_UID).set({
+      userId: OTHER_UID,
+      emoji: "🔥",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Invalid emoji rejected
+  await assertFails(
+    msgRef.collection("reactions").doc(STUDENT_UID).set({
+      userId: STUDENT_UID,
+      emoji: "SPAM",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Other user CANNOT delete student's reaction; owner of reaction can
+  await assertFails(msgRef.collection("reactions").doc(OTHER_UID).delete());
+  await assertSucceeds(oMsgRef.collection("reactions").doc(OTHER_UID).delete());
+  await assertSucceeds(msgRef.delete());
+});
+
+

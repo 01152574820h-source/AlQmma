@@ -689,16 +689,21 @@ private fun AuthenticatedShell(
     val announcementsState by vm.announcementsState.collectAsStateWithLifecycle()
     val leaderboardState by vm.leaderboardState.collectAsStateWithLifecycle()
     val messagesState by vm.activeMessagesState.collectAsStateWithLifecycle()
+    val activeCommunityIsMember by vm.activeCommunityIsMember.collectAsStateWithLifecycle()
+    val activeCommunityReactions by vm.activeCommunityReactionsState.collectAsStateWithLifecycle()
     val allCodesState by vm.allCodesState.collectAsStateWithLifecycle()
     val allUsersState by vm.allUsersState.collectAsStateWithLifecycle()
     val libraryState by vm.libraryState.collectAsStateWithLifecycle()
     val shortsState by vm.shortsState.collectAsStateWithLifecycle()
+    val shortSubmissionsState by vm.shortSubmissionsState.collectAsStateWithLifecycle()
+    val activeReelCommentsState by vm.activeReelCommentsState.collectAsStateWithLifecycle()
     val competitionsState by vm.competitionsState.collectAsStateWithLifecycle()
     val rankingsState by vm.activeRankingsState.collectAsStateWithLifecycle()
     val myQuestionsState by vm.myTeacherQuestionsState.collectAsStateWithLifecycle()
     val myTicketsState by vm.mySupportTicketsState.collectAsStateWithLifecycle()
     val allQuestionsState by vm.allTeacherQuestionsState.collectAsStateWithLifecycle()
     val allTicketsState by vm.allSupportTicketsState.collectAsStateWithLifecycle()
+    val allEssaysState by vm.allEssaySubmissionsState.collectAsStateWithLifecycle()
     val lastGeneratedCodes by vm.lastGeneratedCodes.collectAsStateWithLifecycle()
     val isBusy by vm.isBusy.collectAsStateWithLifecycle()
     val toastMsg by vm.toastMessage.collectAsStateWithLifecycle()
@@ -819,6 +824,43 @@ private fun AuthenticatedShell(
                         onReplyTicket = vm::replySupportTicket,
                         onUpdateUser = vm::adminUpdateUser,
                         onNotify = { m -> scope.launch { snackbarHostState.showSnackbar(m) } },
+                        cloudSubmissionsState = shortSubmissionsState,
+                        onReviewCloudSubmission = vm::reviewShortSubmission,
+                        onToggleShortVip = vm::toggleShortAccessLevel,
+                        onCreateShortWithAccess = vm::createShort,
+                        onCreateSmartExam = { draft ->
+                            vm.createExam(
+                                title = draft.title,
+                                subject = draft.subject,
+                                grade = draft.grade,
+                                track = draft.track,
+                                durationMinutes = draft.durationMinutes,
+                                accessLevel = draft.accessLevel,
+                                questions = draft.questions,
+                                unitName = draft.unitName,
+                                pdfUrl = draft.pdfUrl,
+                                passPercent = draft.passPercent,
+                            )
+                        },
+                        onUpdateSmartExam = { examId, draft ->
+                            vm.updateExam(
+                                examId = examId,
+                                title = draft.title,
+                                subject = draft.subject,
+                                grade = draft.grade,
+                                track = draft.track,
+                                durationMinutes = draft.durationMinutes,
+                                accessLevel = draft.accessLevel,
+                                questions = draft.questions,
+                                unitName = draft.unitName,
+                                pdfUrl = draft.pdfUrl,
+                                passPercent = draft.passPercent,
+                            )
+                        },
+                        essaySubmissionsState = allEssaysState,
+                        onGradeEssaySubmission = { subId, score, maxMarks, feedback ->
+                            vm.gradeEssaySubmission(subId, score, maxMarks, feedback, effectiveAuthorName)
+                        },
                     )
                 }
             } else if (showCompetitions) {
@@ -847,6 +889,7 @@ private fun AuthenticatedShell(
                         authorVerified = effectiveVerified,
                         system = localMeta.system,
                         bacTrack = localMeta.baccalaureateTrack,
+                        selectedBacElective = localMeta.selectedBacElective,
                         onOpenPlans = { showPlansSheet = true },
                         accountKey = uid,
                         onShortWatchedReward = { short ->
@@ -855,6 +898,33 @@ private fun AuthenticatedShell(
                             }
                         },
                         onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                        cloudSubmissions = (shortSubmissionsState as? UiState.Success)?.data.orEmpty(),
+                        onCloudSubmitReel = { title, subject, grade, durationSec, takeaway, videoUrl, bioNote ->
+                            vm.submitShortSubmission(
+                                creatorName = effectiveAuthorName,
+                                creatorUsername = effectiveUsername,
+                                title = title,
+                                subject = subject,
+                                grade = grade,
+                                durationSec = durationSec,
+                                keyTakeaway = takeaway,
+                                videoUrl = videoUrl,
+                                bioNote = bioNote,
+                            )
+                        },
+                        cloudCommentsState = activeReelCommentsState,
+                        currentUserUid = uid,
+                        isAdmin = isAdmin,
+                        onSelectReelForComments = vm::selectReelForComments,
+                        onPostCloudComment = { shortId, body ->
+                            vm.postReelComment(
+                                shortId = shortId,
+                                authorName = effectiveAuthorName,
+                                authorRole = if (isAdmin) com.example.data.UserRole.ADMIN else com.example.data.UserRole.STUDENT,
+                                body = body,
+                            )
+                        },
+                        onDeleteCloudComment = vm::deleteReelComment,
                     )
                 }
             } else if (supportInitialTab != null) {
@@ -895,6 +965,7 @@ private fun AuthenticatedShell(
                         grade = profile?.gradeEnum ?: Grade.THIRD,
                         track = profile?.trackEnum ?: Track.SCIENCE,
                         bacTrack = localMeta.baccalaureateTrack,
+                        selectedBacElective = localMeta.selectedBacElective,
                         onPlayLessonInApp = { lesson ->
                             showTrendingFeed = false
                             activeLesson = lesson
@@ -1007,6 +1078,12 @@ private fun AuthenticatedShell(
                                             onOpenShorts = { selectedTab = TAB_SHORTS },
                                             onOpenMistakesBank = { showMistakesBank = true },
                                             onOpenTrending = { showTrendingFeed = true },
+                                            shortsState = shortsState,
+                                            selectedBacElective = localMeta.selectedBacElective,
+                                            onDailyCheckIn = { streak, xpBonus ->
+                                                vm.recordDailyCheckIn(streak, xpBonus)
+                                                scope.launch { snackbarHostState.showSnackbar("مبروك! +$xpBonus XP لحضورك اليومي (سلسلة $streak يوم) 🔥") }
+                                            },
                                         )
 
                                         TAB_VIDEOS -> LearnScreen(
@@ -1028,6 +1105,19 @@ private fun AuthenticatedShell(
                                             system = localMeta.system,
                                             bacTrack = localMeta.baccalaureateTrack,
                                             onOpenPlans = { showPlansSheet = true },
+                                            selectedBacElective = localMeta.selectedBacElective,
+                                            onSubmitEssayToCloud = { exam, qIdx, question, answer, aiScore, aiFeedback, cb ->
+                                                vm.submitEssaySubmission(
+                                                    exam = exam,
+                                                    questionIndex = qIdx,
+                                                    question = question,
+                                                    studentName = profile?.displayName?.ifBlank { effectiveAuthorName } ?: effectiveAuthorName,
+                                                    studentAnswer = answer,
+                                                    aiScore = aiScore,
+                                                    aiFeedback = aiFeedback,
+                                                    onDone = cb,
+                                                )
+                                            },
                                         )
 
                                         TAB_NIBRAS -> NibrasScreen(
@@ -1037,31 +1127,83 @@ private fun AuthenticatedShell(
                                         )
 
                                         TAB_COMMUNITIES -> {
-                                            val mergedCommunitiesState = when (val st = communitiesState) {
+                                            val mergedList = when (val st = communitiesState) {
                                                 is UiState.Success -> {
                                                     val locGroups = EgyptLocations.buildLocalGroups(
                                                         location = studentLocation,
                                                         userGrade = profile?.gradeEnum ?: Grade.THIRD,
                                                     )
                                                     val locIds = locGroups.map { it.id }.toSet()
-                                                    UiState.Success(locGroups + st.data.filterNot { it.id in locIds })
+                                                    locGroups.map { loc ->
+                                                        st.data.firstOrNull { it.id == loc.id } ?: loc
+                                                    } + st.data.filterNot { it.id in locIds }
                                                 }
-                                                else -> st
+                                                else -> null
+                                            }
+                                            val mergedCommunitiesState = if (mergedList != null) {
+                                                UiState.Success(mergedList)
+                                            } else {
+                                                communitiesState
+                                            }
+                                            val liveActiveCommunity = activeCommunity?.let { current ->
+                                                mergedList?.firstOrNull { it.id == current.id } ?: current
+                                            }
+                                            val reactionCounts = remember(activeCommunityReactions) {
+                                                activeCommunityReactions.mapValues { (_, list) ->
+                                                    list.groupingBy { it.emoji }.eachCount()
+                                                }
+                                            }
+                                            val myReactionMap = remember(activeCommunityReactions, uid) {
+                                                activeCommunityReactions.mapNotNull { (msgId, list) ->
+                                                    val mine = list.firstOrNull { it.userId == uid }?.emoji
+                                                    if (mine != null) msgId to mine else null
+                                                }.toMap()
+                                            }
+                                            val joinedSet = remember(activeCommunityIsMember, liveActiveCommunity?.id) {
+                                                if (activeCommunityIsMember && liveActiveCommunity != null) {
+                                                    setOf(liveActiveCommunity.id)
+                                                } else emptySet()
                                             }
                                             CommunitiesScreen(
                                                 profile = profile,
                                                 isAdmin = isAdmin && !previewAsStudent,
                                                 communitiesState = mergedCommunitiesState,
-                                                activeCommunity = activeCommunity,
+                                                activeCommunity = liveActiveCommunity,
                                                 messagesState = messagesState,
                                                 onOpenCommunity = openCommunity,
-                                                onJoinCommunity = { vm.joinCommunity(it) },
+                                                onJoinCommunity = { comm ->
+                                                    vm.joinCommunity(comm, profile?.displayName ?: displayName)
+                                                },
+                                                onLeaveCommunity = { commId -> vm.leaveCommunity(commId) },
                                                 onSendMessage = { comm, body ->
                                                     vm.sendCommunityMessage(
                                                         community = comm,
                                                         authorName = profile?.displayName ?: displayName,
                                                         authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
                                                         body = body,
+                                                    )
+                                                },
+                                                onDeleteMessage = { commId, msgId ->
+                                                    vm.deleteCommunityMessage(commId, msgId)
+                                                },
+                                                isMemberOfActive = activeCommunityIsMember,
+                                                joinedCommunityIds = joinedSet,
+                                                reactionsByMessage = reactionCounts,
+                                                myReactions = myReactionMap,
+                                                onToggleReaction = { msgId, emoji ->
+                                                    liveActiveCommunity?.id?.let { cid ->
+                                                        vm.toggleMessageReaction(cid, msgId, emoji)
+                                                    }
+                                                },
+                                                studentLocation = studentLocation,
+                                                onSaveLocation = { loc ->
+                                                    EgyptLocations.saveLocation(context, uid, loc)
+                                                    studentLocation = loc
+                                                    vm.updateOwnProfile(
+                                                        displayName = effectiveAuthorName,
+                                                        grade = profile?.gradeEnum ?: Grade.THIRD,
+                                                        track = profile?.trackEnum ?: Track.SCIENCE,
+                                                        school = loc.toSchoolStorageString(),
                                                     )
                                                 },
                                                 onOpenRedeemCode = { showRedeemDialog = true },
@@ -1097,11 +1239,30 @@ private fun AuthenticatedShell(
                                             onOpenPlans = { showPlansSheet = true },
                                             onOpenOfflineHub = { showOfflineHub = true },
                                             onLocationSaved = { loc -> studentLocation = loc },
+                                            cloudSubmissions = (shortSubmissionsState as? UiState.Success)?.data.orEmpty(),
+                                            onCloudSubmitReel = { title, subject, grade, durationSec, takeaway, videoUrl, bioNote ->
+                                                vm.submitShortSubmission(
+                                                    creatorName = effectiveAuthorName,
+                                                    creatorUsername = effectiveUsername,
+                                                    title = title,
+                                                    subject = subject,
+                                                    grade = grade,
+                                                    durationSec = durationSec,
+                                                    keyTakeaway = takeaway,
+                                                    videoUrl = videoUrl,
+                                                    bioNote = bioNote,
+                                                )
+                                            },
+                                            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                         )
 
                                         TAB_SHORTS -> ShortsFeedContent(
                                             shortsState = shortsState,
                                             userGrade = profile?.gradeEnum,
+                                            userTrack = profile?.trackEnum,
+                                            system = localMeta.system,
+                                            bacTrack = localMeta.baccalaureateTrack,
+                                            selectedBacElective = localMeta.selectedBacElective,
                                             accountKey = uid,
                                             onLike = vm::likeShort,
                                             authorName = effectiveAuthorName,
@@ -1116,6 +1277,33 @@ private fun AuthenticatedShell(
                                             },
                                             onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                             bottomInsetPadding = if (!useRail) 90 else 12,
+                                            cloudSubmissions = (shortSubmissionsState as? UiState.Success)?.data.orEmpty(),
+                                            onCloudSubmitReel = { title, subject, grade, durationSec, takeaway, videoUrl, bioNote ->
+                                                vm.submitShortSubmission(
+                                                    creatorName = effectiveAuthorName,
+                                                    creatorUsername = effectiveUsername,
+                                                    title = title,
+                                                    subject = subject,
+                                                    grade = grade,
+                                                    durationSec = durationSec,
+                                                    keyTakeaway = takeaway,
+                                                    videoUrl = videoUrl,
+                                                    bioNote = bioNote,
+                                                )
+                                            },
+                                            cloudCommentsState = activeReelCommentsState,
+                                            currentUserUid = uid,
+                                            isAdmin = isAdmin,
+                                            onSelectReelForComments = vm::selectReelForComments,
+                                            onPostCloudComment = { shortId, body ->
+                                                vm.postReelComment(
+                                                    shortId = shortId,
+                                                    authorName = effectiveAuthorName,
+                                                    authorRole = if (isAdmin) com.example.data.UserRole.ADMIN else com.example.data.UserRole.STUDENT,
+                                                    body = body,
+                                                )
+                                            },
+                                            onDeleteCloudComment = vm::deleteReelComment,
                                         )
                                     }
                                 }

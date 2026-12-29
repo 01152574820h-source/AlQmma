@@ -8,6 +8,7 @@ import com.example.data.AccessLevel
 import com.example.data.AlQimmaRepository
 import com.example.data.Announcement
 import com.example.data.AnnouncementCategory
+import com.example.data.CloudShortSubmission
 import com.example.data.CodeStatus
 import com.example.data.Community
 import com.example.data.CommunityMessage
@@ -15,6 +16,8 @@ import com.example.data.CommunityType
 import com.example.data.Competition
 import com.example.data.CompetitionRanking
 import com.example.data.CompetitionStatus
+import com.example.data.ReelComment
+import com.example.data.EssaySubmission
 import com.example.data.Exam
 import com.example.data.ExamAttempt
 import com.example.data.ExamQuestion
@@ -23,6 +26,7 @@ import com.example.data.GradeScope
 import com.example.data.LeaderboardEntry
 import com.example.data.Lesson
 import com.example.data.LibraryItem
+import com.example.data.MessageReaction
 import com.example.data.OWNER_EMAIL
 import com.example.data.PlanTier
 import com.example.data.StudyPlanSuggestion
@@ -46,6 +50,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -73,6 +78,7 @@ class MainViewModel(
 
     private val _selectedCommunityId = MutableStateFlow<String?>(null)
     private val _selectedCompetitionId = MutableStateFlow<String?>(null)
+    private val _selectedShortId = MutableStateFlow<String?>(null)
 
     private fun <T> Flow<T>.toUiState(defaultError: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
@@ -158,15 +164,66 @@ class MainViewModel(
             if (!admin) flowOf(emptyList()) else repository.observeAllSupportTickets(uid)
         }.toUiState("تعذر تحميل تذاكر الدعم")
 
+    val allEssaySubmissionsState: StateFlow<UiState<List<EssaySubmission>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) flowOf(emptyList()) else repository.observeAllEssaySubmissions(uid)
+        }.toUiState("تعذر تحميل إجابات المقالي")
+
+    val myEssaySubmissionsState: StateFlow<UiState<List<EssaySubmission>>> =
+        repository.observeMyEssaySubmissions(uid).toUiState("تعذر تحميل إجاباتك المقالية")
+
     val activeMessagesState: StateFlow<UiState<List<CommunityMessage>>> =
         _selectedCommunityId.flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(emptyList()) else repository.observeCommunityMessages(uid, id)
         }.toUiState("تعذر تحميل الرسائل")
 
+    val activeCommunityIsMember: StateFlow<Boolean> =
+        _selectedCommunityId.flatMapLatest { id ->
+            if (id.isNullOrBlank()) flowOf(false)
+            else repository.observeIsCommunityMember(uid, id).catch { emit(false) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
+
+    val activeCommunityReactionsState: StateFlow<Map<String, List<MessageReaction>>> =
+        combine(_selectedCommunityId, activeMessagesState) { commId, msgState ->
+            val ids = if (msgState is UiState.Success) {
+                msgState.data.takeLast(40).map { it.id }.filter { it.isNotBlank() }
+            } else {
+                emptyList()
+            }
+            commId to ids
+        }.flatMapLatest { (commId, messageIds) ->
+            if (commId.isNullOrBlank() || messageIds.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                val perMessageFlows = messageIds.map { msgId ->
+                    repository.observeMessageReactions(uid, commId, msgId)
+                        .catch { err ->
+                            val fsErr = generateSequence(err) { it.cause }
+                                .filterIsInstance<FirebaseFirestoreException>()
+                                .firstOrNull()
+                            if (fsErr == null && err is CancellationException) throw err
+                            emit(emptyList())
+                        }
+                        .map { list -> msgId to list }
+                }
+                combine(perMessageFlows) { pairs -> pairs.toMap() }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyMap())
+
     val activeRankingsState: StateFlow<UiState<List<CompetitionRanking>>> =
         _selectedCompetitionId.flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(emptyList()) else repository.observeCompetitionRankings(uid, id)
         }.toUiState("تعذر تحميل ترتيب المسابقة")
+
+    val shortSubmissionsState: StateFlow<UiState<List<CloudShortSubmission>>> =
+        isAdminState.flatMapLatest { admin ->
+            repository.observeShortSubmissions(uid, isAdmin = admin)
+        }.toUiState("تعذر تحميل طلبات صُنّاع المحتوى")
+
+    val activeReelCommentsState: StateFlow<UiState<List<ReelComment>>> =
+        _selectedShortId.flatMapLatest { shortId ->
+            if (shortId.isNullOrBlank()) flowOf(emptyList()) else repository.observeReelComments(uid, shortId)
+        }.toUiState("تعذر تحميل تعليقات الريل")
 
     init {
         viewModelScope.launch {
@@ -276,8 +333,38 @@ class MainViewModel(
         runMutation("تم حذف المهمة") { repository.deleteStudyTask(taskId) }
     }
 
-    fun joinCommunity(communityId: String) {
-        runMutation("تم الانضمام بنجاح!") { repository.joinCommunity(communityId) }
+    fun joinCommunity(community: Community, displayName: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                repository.joinCommunity(community, displayName)
+                    .onSuccess { newlyJoined ->
+                        _toastMessage.value = if (newlyJoined) {
+                            "تم الانضمام بنجاح إلى «${community.name}» ✓"
+                        } else {
+                            "أنت منضم بالفعل!"
+                        }
+                    }
+                    .onFailure { _toastMessage.value = it.friendlyArabicMessage() }
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun leaveCommunity(communityId: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                repository.leaveCommunity(communityId)
+                    .onSuccess { left ->
+                        if (left) _toastMessage.value = "تمت المغادرة من المجموعة"
+                    }
+                    .onFailure { _toastMessage.value = it.friendlyArabicMessage() }
+            } finally {
+                _isBusy.value = false
+            }
+        }
     }
 
     fun sendCommunityMessage(
@@ -289,6 +376,19 @@ class MainViewModel(
     ) {
         runMutation(null) {
             repository.sendCommunityMessage(community, authorName, authorRole, body, attachmentLabel)
+        }
+    }
+
+    fun deleteCommunityMessage(communityId: String, messageId: String) {
+        runMutation("تم حذف الرسالة") {
+            repository.deleteCommunityMessage(communityId, messageId)
+        }
+    }
+
+    fun toggleMessageReaction(communityId: String, messageId: String, emoji: String) {
+        viewModelScope.launch {
+            repository.toggleMessageReaction(communityId, messageId, emoji)
+                .onFailure { _toastMessage.value = it.friendlyArabicMessage() }
         }
     }
 
@@ -361,9 +461,15 @@ class MainViewModel(
         durationMinutes: Int,
         accessLevel: AccessLevel,
         questions: List<ExamQuestion>,
+        unitName: String = "",
+        pdfUrl: String = "",
+        passPercent: Int = 60,
     ) {
         runMutation("تم نشر الاختبار بنجاح") {
-            repository.createExam(title, subject, grade, track, durationMinutes, accessLevel, questions)
+            repository.createExam(
+                title, subject, grade, track, durationMinutes, accessLevel, questions,
+                unitName = unitName, pdfUrl = pdfUrl, passPercent = passPercent,
+            )
         }
     }
 
@@ -426,9 +532,67 @@ class MainViewModel(
         durationMinutes: Int,
         accessLevel: AccessLevel,
         questions: List<ExamQuestion>,
+        unitName: String = "",
+        pdfUrl: String = "",
+        passPercent: Int = 60,
     ) {
         runMutation("تم تحديث الاختبار بنجاح") {
-            repository.updateExam(examId, title, subject, grade, track, durationMinutes, accessLevel, questions)
+            repository.updateExam(
+                examId, title, subject, grade, track, durationMinutes, accessLevel, questions,
+                unitName = unitName, pdfUrl = pdfUrl, passPercent = passPercent,
+            )
+        }
+    }
+
+    fun submitEssaySubmission(
+        exam: Exam,
+        questionIndex: Int,
+        question: ExamQuestion,
+        studentName: String,
+        studentAnswer: String,
+        aiScore: Int? = null,
+        aiFeedback: String = "",
+        onDone: (EssaySubmission?) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val res = repository.submitEssaySubmission(
+                exam = exam,
+                questionIndex = questionIndex,
+                question = question,
+                studentName = studentName,
+                studentAnswer = studentAnswer,
+                aiScore = aiScore,
+                aiFeedback = aiFeedback,
+            )
+            res.onSuccess { sub ->
+                _toastMessage.value = if (aiScore != null) {
+                    "تم تصحيح وحفظ إجابتك بنجاح ✓"
+                } else {
+                    "تم إرسال إجابتك المقالية للمعلم للمراجعة ✓"
+                }
+                onDone(sub)
+            }.onFailure {
+                _toastMessage.value = it.friendlyArabicMessage()
+                onDone(null)
+            }
+        }
+    }
+
+    fun gradeEssaySubmission(
+        submissionId: String,
+        score: Int,
+        maxMarks: Int,
+        feedback: String,
+        gradedBy: String = "معلم القمة",
+    ) {
+        runMutation("تم اعتماد درجة السؤال المقالي ✓") {
+            repository.gradeEssaySubmission(submissionId, score, maxMarks, feedback, gradedBy)
+        }
+    }
+
+    fun recordDailyCheckIn(streakDays: Long, xpBonus: Long) {
+        viewModelScope.launch {
+            repository.recordDailyCheckIn(streakDays, xpBonus)
         }
     }
 
@@ -447,6 +611,10 @@ class MainViewModel(
         }
     }
 
+    fun selectReelForComments(shortId: String?) {
+        _selectedShortId.value = shortId
+    }
+
     fun likeShort(shortId: String) {
         runMutation(null) { repository.likeShort(shortId) }
     }
@@ -459,9 +627,78 @@ class MainViewModel(
         durationSec: Int,
         keyTakeaway: String,
         youtubeUrl: String,
+        accessLevel: AccessLevel = AccessLevel.FREE,
     ) {
         runMutation("تم نشر المقطع السريع") {
-            repository.createShort(title, subject, grade, teacherName, durationSec, keyTakeaway, youtubeUrl)
+            repository.createShort(title, subject, grade, teacherName, durationSec, keyTakeaway, youtubeUrl, accessLevel)
+        }
+    }
+
+    fun toggleShortAccessLevel(shortId: String, makeVip: Boolean) {
+        runMutation(if (makeVip) "تم تحويل الريل إلى VIP ✓" else "تم فتح الريل مجاناً للجميع ✓") {
+            repository.updateShortAccessLevel(shortId, if (makeVip) AccessLevel.PRO else AccessLevel.FREE)
+        }
+    }
+
+    fun submitShortSubmission(
+        creatorName: String,
+        creatorUsername: String,
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        durationSec: Int,
+        keyTakeaway: String,
+        videoUrl: String,
+        bioNote: String,
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val res = repository.submitShortSubmission(
+                    creatorName = creatorName,
+                    creatorUsername = creatorUsername,
+                    title = title,
+                    subject = subject,
+                    grade = grade,
+                    durationSec = durationSec,
+                    keyTakeaway = keyTakeaway,
+                    videoUrl = videoUrl,
+                    bioNote = bioNote,
+                )
+                res.onSuccess {
+                    _toastMessage.value = "تم رفع طلبك سحابياً وسيظهر للمراجعة فوراً ✓"
+                    onDone(true)
+                }.onFailure {
+                    _toastMessage.value = it.friendlyArabicMessage()
+                    onDone(false)
+                }
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun reviewShortSubmission(
+        submission: CloudShortSubmission,
+        approve: Boolean,
+        vipOnly: Boolean,
+        ownerNote: String,
+    ) {
+        runMutation(if (approve) "تم قبول ونشر الريل للجميع سحابياً ✓" else "تم رفض الطلب وحفظ الملاحظة") {
+            repository.reviewShortSubmission(submission, approve, vipOnly, ownerNote)
+        }
+    }
+
+    fun postReelComment(shortId: String, authorName: String, authorRole: UserRole, body: String) {
+        runMutation(null) {
+            repository.postReelComment(shortId, authorName, authorRole, body)
+        }
+    }
+
+    fun deleteReelComment(shortId: String, commentId: String) {
+        runMutation("تم حذف التعليق") {
+            repository.deleteReelComment(shortId, commentId)
         }
     }
 
