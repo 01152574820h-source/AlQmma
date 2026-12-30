@@ -91,12 +91,14 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.BaccalaureateTrack
@@ -365,11 +367,11 @@ private fun LibraryTab(
                 if (filtered.isEmpty()) {
                     Box(Modifier.padding(16.dp)) {
                         AlQimmaEmptyState(
-                            title = if (showOfflineOnly) "لا توجد مذكرات محفوظة بعد" else "لا توجد مذكرات متاحة لصفك",
+                            title = if (showOfflineOnly) "لا توجد مذكرات محفوظة بعد" else "لا توجد مذكرات منشورة حالياً",
                             message = if (showOfflineOnly) {
-                                "اضغط أيقونة التنزيل بجانب أي مذكرة لقراءتها في أي وقت."
+                                "اضغط أيقونة التنزيل بجانب أي مذكرة لقراءتها في أي وقت بدون نت."
                             } else {
-                                "ستظهر هنا مذكرات PDF والملخصات فور إضافتها أو اضغط «كل الصفوف»."
+                                "سيضيف المالك مذكرات PDF حقيقية مع صور أغلفتها لصفك قريباً — أو جرّب «كل الصفوف»."
                             },
                             icon = Icons.Rounded.PictureAsPdf,
                         )
@@ -383,6 +385,9 @@ private fun LibraryTab(
                             val locked = item.accessEnum == AccessLevel.PRO && !hasPro
                             val isSaved = savedFlags[item.id]
                                 ?: remember(item.id) { WatchAndDownloadStore.isLibrarySavedOffline(context, item.id) }
+                            val coverUrl = remember(item.coverImageUrl) {
+                                OfflineMediaManager.resolveCoverImageUrl(item.coverImageUrl)
+                            }
                             AlQimmaCard(
                                 onClick = { if (locked) onOpenRedeemCode() else onOpenNote(item) },
                             ) {
@@ -392,16 +397,54 @@ private fun LibraryTab(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(52.dp)
+                                            .width(68.dp)
+                                            .height(92.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(if (locked) QimmaGold.copy(0.2f) else QimmaPrimary.copy(0.18f)),
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    if (locked) listOf(QimmaGold.copy(0.28f), NavyDeep)
+                                                    else listOf(QimmaPrimary.copy(0.55f), NavyDeep)
+                                                )
+                                            ),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(
-                                            imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.PictureAsPdf,
-                                            contentDescription = null,
-                                            tint = if (locked) QimmaGold else accentTextColor(),
-                                        )
+                                        if (coverUrl != null) {
+                                            AsyncImage(
+                                                model = coverUrl,
+                                                contentDescription = item.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(6.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.PictureAsPdf,
+                                                    contentDescription = null,
+                                                    tint = if (locked) QimmaGold else Color.White,
+                                                    modifier = Modifier.size(26.dp),
+                                                )
+                                                Text(
+                                                    text = "PDF",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = QimmaGold,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                )
+                                            }
+                                        }
+                                        if (locked && coverUrl != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(NavyDeep.copy(alpha = 0.52f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(Icons.Rounded.Lock, contentDescription = "محتوى مشتركين", tint = QimmaGold, modifier = Modifier.size(26.dp))
+                                            }
+                                        }
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -781,7 +824,7 @@ fun ShortsFeedContent(
                             UnifiedShortPlayer(
                                 rawUrl = short.youtubeUrl,
                                 subject = short.subject,
-                                autoplay = false,
+                                autoplay = !dataSaverEnabled,
                                 loop = true,
                                 lowData = dataSaverEnabled,
                                 requireTapToStream = dataSaverEnabled,

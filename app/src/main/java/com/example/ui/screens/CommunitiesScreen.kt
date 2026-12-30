@@ -26,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -67,6 +69,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Locale
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.COMMUNITY_REACTION_EMOJIS
@@ -110,7 +114,7 @@ fun CommunitiesScreen(
     onOpenCommunity: (Community?) -> Unit,
     onJoinCommunity: (Community) -> Unit,
     onLeaveCommunity: (String) -> Unit = {},
-    onSendMessage: (Community, String) -> Unit,
+    onSendMessage: (Community, String, CommunityMessage?) -> Unit,
     onDeleteMessage: (String, String) -> Unit = { _, _ -> },
     isMemberOfActive: Boolean = false,
     joinedCommunityIds: Set<String> = emptySet(),
@@ -139,7 +143,7 @@ fun CommunitiesScreen(
             onBack = { onOpenCommunity(null) },
             onJoin = { onJoinCommunity(activeCommunity) },
             onLeave = { onLeaveCommunity(activeCommunity.id) },
-            onSendMessage = { text -> onSendMessage(activeCommunity, text) },
+            onSendMessage = { text, replyTo -> onSendMessage(activeCommunity, text, replyTo) },
             onDeleteMessage = { messageId -> onDeleteMessage(activeCommunity.id, messageId) },
         )
         return
@@ -554,13 +558,15 @@ private fun CommunityChatScreen(
     onBack: () -> Unit,
     onJoin: () -> Unit,
     onLeave: () -> Unit,
-    onSendMessage: (String) -> Unit,
+    onSendMessage: (String, CommunityMessage?) -> Unit,
     onDeleteMessage: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     var text by remember { mutableStateOf("") }
     var pendingLeaveConfirm by remember { mutableStateOf(false) }
     var reactionPickerMsgId by remember { mutableStateOf<String?>(null) }
+    var replyTarget by remember(community.id) { mutableStateOf<CommunityMessage?>(null) }
+    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
     val isChannel = community.typeEnum == CommunityType.CHANNEL
     val canPost = !isGuestMode && (isAdmin || !isChannel)
@@ -786,12 +792,73 @@ private fun CommunityChatScreen(
                                                         }
                                                     }
                                                 }
+                                                if (msg.replyToSnippet.isNotBlank()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = if (isMine && !isAdminMsg) {
+                                                            Color.White.copy(alpha = 0.16f)
+                                                        } else {
+                                                            QimmaPrimary.copy(alpha = 0.08f)
+                                                        },
+                                                        border = BorderStroke(
+                                                            width = 1.dp,
+                                                            color = if (isMine && !isAdminMsg) {
+                                                                QimmaGold.copy(alpha = 0.65f)
+                                                            } else {
+                                                                accentTextColor().copy(alpha = 0.35f)
+                                                            },
+                                                        ),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(vertical = 4.dp),
+                                                    ) {
+                                                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                                                            if (msg.replyToAuthorName.isNotBlank()) {
+                                                                Text(
+                                                                    text = "رد على ${msg.replyToAuthorName}",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = if (isMine && !isAdminMsg) QimmaGold else accentTextColor(),
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                )
+                                                            }
+                                                            Text(
+                                                                text = msg.replyToSnippet,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = if (isMine && !isAdminMsg) {
+                                                                    Color.White.copy(alpha = 0.86f)
+                                                                } else {
+                                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                                },
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
                                                     text = msg.body,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = if (isMine && !isAdminMsg) Color.White else MaterialTheme.colorScheme.onSurface,
                                                 )
+                                                val timeLabel = msg.createdAt?.toDate()?.let { d ->
+                                                    runCatching { timeFormatter.format(d) }.getOrNull()
+                                                }
+                                                if (!timeLabel.isNullOrBlank()) {
+                                                    Spacer(Modifier.height(3.dp))
+                                                    Text(
+                                                        text = timeLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isMine && !isAdminMsg) {
+                                                            Color.White.copy(alpha = 0.72f)
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                                        },
+                                                        modifier = Modifier.align(Alignment.End),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -848,6 +915,19 @@ private fun CommunityChatScreen(
                                                 }
                                             }
                                         }
+                                        if (canPost && !isChannel) {
+                                            IconButton(
+                                                onClick = { replyTarget = msg },
+                                                modifier = Modifier.testTag("reply_msg_${msg.id}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.Reply,
+                                                    contentDescription = "الرد على الرسالة",
+                                                    tint = accentTextColor(),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
                                         IconButton(
                                             onClick = {
                                                 reactionPickerMsgId = if (pickerOpen) null else msg.id
@@ -887,6 +967,60 @@ private fun CommunityChatScreen(
                             }
                         }
                     }
+                    AnimatedVisibility(visible = replyTarget != null) {
+                        val rt = replyTarget
+                        if (rt != null) {
+                            Surface(
+                                color = QimmaPrimary.copy(alpha = 0.1f),
+                                border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.35f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Reply,
+                                        contentDescription = null,
+                                        tint = accentTextColor(),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "الرد على ${rt.authorName}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentTextColor(),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = rt.body.trim().take(120),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { replyTarget = null },
+                                        modifier = Modifier.testTag("cancel_reply_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "إلغاء الرد",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -898,7 +1032,13 @@ private fun CommunityChatScreen(
                             value = text,
                             onValueChange = { text = it },
                             placeholder = {
-                                Text(if (isChannel) "اكتب منشوراً للقناة..." else "اكتب رسالة للمجموعة...")
+                                Text(
+                                    when {
+                                        isChannel -> "اكتب منشوراً للقناة..."
+                                        replyTarget != null -> "اكتب ردك هنا..."
+                                        else -> "اكتب رسالة للمجموعة..."
+                                    }
+                                )
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -909,8 +1049,9 @@ private fun CommunityChatScreen(
                         IconButton(
                             onClick = {
                                 if (text.isNotBlank()) {
-                                    onSendMessage(text)
+                                    onSendMessage(text, replyTarget)
                                     text = ""
+                                    replyTarget = null
                                 }
                             },
                             enabled = text.isNotBlank(),

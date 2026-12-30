@@ -52,9 +52,9 @@ object OfflineMediaManager {
         prefs(context).edit().putBoolean(KEY_DATA_SAVER, enabled).apply()
     }
 
-    // --- Direct PDF & Google Drive Converter ---
+    // --- Direct PDF, Google Drive, Dropbox & Cover Image Converters ---
     private val GDRIVE_FILE_REGEX = Regex(
-        "drive\\.google\\.com/(?:file/d/|open\\?.*id=|uc\\?.*id=)([A-Za-z0-9_-]{15,})"
+        "(?:drive|docs)\\.google\\.com/(?:file/d/|document/d/|presentation/d/|spreadsheets/d/|open\\?.*id=|uc\\?.*id=)([A-Za-z0-9_-]{15,})"
     )
 
     fun resolveDriveFileId(rawUrl: String): String? {
@@ -63,21 +63,37 @@ object OfflineMediaManager {
         return GDRIVE_FILE_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
     }
 
+    private fun isDropboxHost(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host?.lowercase().orEmpty() }.getOrDefault("")
+        return host == "dropbox.com" || host.endsWith(".dropbox.com") || host == "dl.dropboxusercontent.com"
+    }
+
+    private fun toDropboxDirectUrl(url: String, rawMode: Boolean = false): String {
+        val base = url.trim().replace("https://www.dropbox.com/", "https://dl.dropboxusercontent.com/")
+        val stripped = base.replace(Regex("([?&])(dl|raw)=[01]&?"), "$1")
+            .trimEnd('?', '&')
+        val sep = if ('?' in stripped) "&" else "?"
+        return if (rawMode) "${stripped}${sep}raw=1" else "${stripped}${sep}dl=1"
+    }
+
     fun resolveDirectPdfDownloadUrl(rawUrl: String): String? {
         val trimmed = rawUrl.trim()
         if (!trimmed.lowercase().startsWith("https://")) return null
-        val pathOnly = trimmed.lowercase().substringBefore('?').substringBefore('#')
-        if (pathOnly.endsWith(".pdf")) return trimmed
         val fileId = resolveDriveFileId(trimmed)
         if (!fileId.isNullOrBlank()) {
             return "https://drive.google.com/uc?export=download&id=$fileId"
         }
+        if (isDropboxHost(trimmed)) {
+            return toDropboxDirectUrl(trimmed, rawMode = false)
+        }
+        val pathOnly = trimmed.lowercase().substringBefore('?').substringBefore('#')
+        if (pathOnly.endsWith(".pdf")) return trimmed
         return null
     }
 
     /**
      * Resolves an embeddable HTTPS preview URL so Admin-added PDFs (including large Google Drive
-     * files that show a confirmation page on direct download) still preview reliably inside the app.
+     * files, Dropbox links, and direct HTTPS PDFs) preview reliably inside the in-app WebView.
      */
     fun resolvePdfEmbedPreviewUrl(rawUrl: String): String? {
         val trimmed = rawUrl.trim()
@@ -86,12 +102,53 @@ object OfflineMediaManager {
         if (!fileId.isNullOrBlank()) {
             return "https://drive.google.com/file/d/$fileId/preview"
         }
+        if (isDropboxHost(trimmed)) {
+            val direct = toDropboxDirectUrl(trimmed, rawMode = false)
+            val encoded = runCatching { java.net.URLEncoder.encode(direct, "UTF-8") }.getOrNull() ?: return null
+            return "https://docs.google.com/gview?embedded=true&url=$encoded"
+        }
         val pathOnly = trimmed.lowercase().substringBefore('?').substringBefore('#')
         if (pathOnly.endsWith(".pdf")) {
-            val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+            val encoded = runCatching { java.net.URLEncoder.encode(trimmed, "UTF-8") }.getOrNull() ?: return null
             return "https://docs.google.com/gview?embedded=true&url=$encoded"
         }
         return null
+    }
+
+    /**
+     * Resolves an Admin-supplied PDF cover image URL into a Coil-loadable HTTPS URL.
+     * Automatically converts Google Drive and Dropbox share links into direct thumbnails.
+     */
+    fun resolveCoverImageUrl(rawUrl: String): String? {
+        val trimmed = rawUrl.trim()
+        if (!trimmed.lowercase().startsWith("https://")) return null
+        val driveId = resolveDriveFileId(trimmed)
+        if (!driveId.isNullOrBlank()) {
+            return "https://drive.google.com/thumbnail?id=$driveId&sz=w600"
+        }
+        if (isDropboxHost(trimmed)) {
+            return toDropboxDirectUrl(trimmed, rawMode = true)
+        }
+        return trimmed
+    }
+
+    /**
+     * Friendly Arabic label describing whether a PDF link is ready for in-app viewing.
+     */
+    fun describePdfLinkStatus(rawUrl: String): Pair<Boolean, String> {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isBlank()) return false to "أضف رابط Google Drive أو Dropbox أو PDF مباشر"
+        if (!trimmed.lowercase().startsWith("https://")) return false to "يجب أن يبدأ الرابط بـ https://"
+        if (trimmed.lowercase().contains("youtube.com") || trimmed.lowercase().contains("youtu.be")) {
+            return false to "هذا رابط فيديو YouTube وليس ملف PDF"
+        }
+        return when {
+            resolveDriveFileId(trimmed) != null -> true to "رابط Google Drive جاهز للعرض والتنزيل ✓"
+            isDropboxHost(trimmed) -> true to "رابط Dropbox جاهز للعرض والتنزيل ✓"
+            trimmed.lowercase().substringBefore('?').substringBefore('#').endsWith(".pdf") ->
+                true to "رابط PDF مباشر جاهز للعرض أوفلاين ✓"
+            else -> false to "تأكد أن الرابط ينتهي بـ .pdf أو رابط مشاركة Drive/Dropbox"
+        }
     }
 
     fun isDirectVideoUrl(rawUrl: String): Boolean {
@@ -129,7 +186,8 @@ object OfflineMediaManager {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
                 readTimeout = 25_000
-                setRequestProperty("User-Agent", "AlQimmaApp/1.0")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AlQimmaApp/1.0")
+                setRequestProperty("Accept", "application/pdf,application/octet-stream,*/*")
             }
             try {
                 conn.connect()
@@ -137,6 +195,7 @@ object OfflineMediaManager {
                 if (code !in 200..299) {
                     throw IllegalStateException("تعذّر تحميل الملف (HTTP $code)")
                 }
+                val contentType = conn.contentType.orEmpty().lowercase()
                 val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: -1L
                 var readTotal = 0L
                 conn.inputStream.use { input ->
@@ -152,15 +211,16 @@ object OfflineMediaManager {
                         }
                     }
                 }
-                // Quick PDF magic header sanity check (%PDF)
+                // Check PDF magic header (%PDF) within the first 1024 bytes (handles BOM/leading whitespace)
                 val header = tmp.inputStream().use { inp ->
-                    val b = ByteArray(4)
+                    val b = ByteArray(1024)
                     val got = inp.read(b)
-                    if (got == 4) String(b, Charsets.US_ASCII) else ""
+                    if (got > 0) String(b, 0, got, Charsets.US_ASCII) else ""
                 }
-                if (!header.startsWith("%PDF")) {
+                val looksLikePdf = header.contains("%PDF-") || (contentType.contains("application/pdf") && tmp.length() > 512L)
+                if (!looksLikePdf) {
                     tmp.delete()
-                    throw IllegalStateException("المحتوى المستلم ليس ملف PDF صالح")
+                    throw IllegalStateException("تم فتح المعاينة التفاعلية لأن الخادم أرسل صفحة وسيطة")
                 }
                 if (target.exists()) target.delete()
                 tmp.renameTo(target)

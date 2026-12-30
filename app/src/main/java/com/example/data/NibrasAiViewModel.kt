@@ -205,6 +205,23 @@ class NibrasAiViewModel : ViewModel() {
     private val _studyPlanState = MutableStateFlow<NibrasStudyPlanState>(NibrasStudyPlanState.Idle)
     val studyPlanState: StateFlow<NibrasStudyPlanState> = _studyPlanState.asStateFlow()
 
+    private fun friendlyAiError(e: Exception, fallback: String): String {
+        val raw = e.message.orEmpty().lowercase()
+        return when {
+            "app check" in raw || "appcheck" in raw ->
+                "لم يتم التحقق من أمان التطبيق (App Check) بعد — حدّث التطبيق أو فعّل AI Logic في Firebase."
+            "403" in raw || "permission" in raw || "not enabled" in raw || "api has not been used" in raw ->
+                "خدمة الذكاء الاصطناعي قيد التفعيل في Firebase Console — جرّب بعد قليل."
+            e is QuotaExceededException || "quota" in raw || "429" in raw ->
+                "تم الوصول للحد المؤقت للطلبات — انتظر دقيقة وجرّب مجدداً."
+            e is RequestTimeoutException || "timeout" in raw || "deadline" in raw ->
+                "انتهت مهلة الاتصال بالذكاء الاصطناعي — تحقق من سرعة الإنترنت."
+            "network" in raw || "unable to resolve host" in raw || "unavailable" in raw ->
+                "لا يوجد اتصال مستقر بالإنترنت الآن — تأكد من الشبكة وجرّب مرة أخرى."
+            else -> fallback
+        }
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true
         if (e is ServerException) {
@@ -292,7 +309,7 @@ class NibrasAiViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Nibras chat error", e)
-                _errorMessage.value = e.localizedMessage ?: "تعذر الاتصال بمساعد نِبراس."
+                _errorMessage.value = friendlyAiError(e, "تعذر الاتصال بمساعد نِبراس الآن. حاول مرة أخرى.")
             } finally {
                 _isSending.value = false
             }
@@ -349,7 +366,7 @@ class NibrasAiViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Image Q&A failed", e)
-                _errorMessage.value = e.localizedMessage ?: "تعذر قراءة الصورة الآن."
+                _errorMessage.value = friendlyAiError(e, "تعذر قراءة الصورة الآن. تأكد من وضوحها وحاول مجدداً.")
             } finally {
                 _isSending.value = false
             }
@@ -407,7 +424,7 @@ class NibrasAiViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Quiz generation failed", e)
-                _quizState.value = NibrasQuizState.Error(e.localizedMessage ?: "تعذر توليد الاختبار الآن.")
+                _quizState.value = NibrasQuizState.Error(friendlyAiError(e, "تعذر توليد الاختبار الآن. حاول مرة أخرى."))
             }
         }
     }
@@ -448,7 +465,7 @@ class NibrasAiViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Flashcards failed", e)
-                _flashcardsState.value = NibrasFlashcardsState.Error(e.localizedMessage ?: "تعذر توليد البطاقات الآن.")
+                _flashcardsState.value = NibrasFlashcardsState.Error(friendlyAiError(e, "تعذر توليد البطاقات الآن. حاول مرة أخرى."))
             }
         }
     }
@@ -492,7 +509,7 @@ class NibrasAiViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Study plan failed", e)
-                _studyPlanState.value = NibrasStudyPlanState.Error(e.localizedMessage ?: "تعذر توليد الخطة الآن.")
+                _studyPlanState.value = NibrasStudyPlanState.Error(friendlyAiError(e, "تعذر توليد الخطة الآن. حاول مرة أخرى."))
             }
         }
     }

@@ -103,6 +103,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.UiState
 import com.example.core.attemptAutoSignIn
 import com.example.core.configureAppCheck
+import com.example.core.hasPendingGoogleOAuthResult
 import com.example.core.signOutUser
 import com.example.core.suppressAutoSignInThisSession
 import com.example.data.AlQimmaRepository
@@ -124,6 +125,7 @@ import com.example.data.VerificationStatus
 import com.example.data.openTelegramSupport
 import com.example.ui.components.AcademicSetupDialog
 import com.example.ui.components.AlQimmaDrawableImage
+import com.example.ui.components.AlQimmaSplashOverlay
 import com.example.ui.components.GuestEntryDialog
 import com.example.ui.components.SubscriptionPlansSheet
 import com.example.ui.components.accentTextColor
@@ -293,59 +295,69 @@ private fun AlQimmaAppRoot(
     }
 
     LaunchedEffect(firebaseAuth) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = { currentUser = runCatching { firebaseAuth.currentUser }.getOrNull() },
-            onUnauthenticated = {},
-            scope = scope,
-        )
+        if (!hasPendingGoogleOAuthResult()) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = { currentUser = runCatching { firebaseAuth.currentUser }.getOrNull() },
+                onUnauthenticated = {},
+                scope = scope,
+            )
+        }
     }
 
     val user = currentUser
     val activeGuest = guestProfile
-    if (user != null) {
-        key(user.uid) {
-            AuthenticatedShell(
-                uid = user.uid,
-                displayName = user.displayName ?: "طالب القمة",
+    var showSplash by remember { mutableStateOf(true) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (user != null) {
+            key(user.uid) {
+                AuthenticatedShell(
+                    uid = user.uid,
+                    displayName = user.displayName ?: "طالب القمة",
+                    darkTheme = darkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onSignOut = {
+                        signOutUser(credentialManager, scope) {
+                            currentUser = null
+                        }
+                    },
+                )
+            }
+        } else if (activeGuest != null) {
+            GuestShell(
+                guestProfile = activeGuest,
                 darkTheme = darkTheme,
+                onUpdateGuest = { guestProfile = it },
                 onToggleTheme = onToggleTheme,
-                onSignOut = {
-                    signOutUser(credentialManager, scope) {
-                        currentUser = null
-                    }
+                onExitToLogin = {
+                    suppressAutoSignInThisSession = true
+                    LocalSocialStore.signOutLocalAccount(context)
+                    guestProfile = null
+                },
+                onDeleteAccount = {
+                    LocalSocialStore.deleteLocalAccount(context, activeGuest.accountId)
+                    guestProfile = null
+                },
+            )
+        } else {
+            AuthScreen(
+                onAuthSuccess = {
+                    LocalSocialStore.signOutLocalAccount(context)
+                    guestProfile = null
+                    currentUser = runCatching { firebaseAuth.currentUser }.getOrNull()
+                },
+                onEnterGuest = { profile ->
+                    LocalSocialStore.saveGuestProfile(context, profile)
+                    guestProfile = profile
                 },
             )
         }
-    } else if (activeGuest != null) {
-        GuestShell(
-            guestProfile = activeGuest,
-            darkTheme = darkTheme,
-            onUpdateGuest = { guestProfile = it },
-            onToggleTheme = onToggleTheme,
-            onExitToLogin = {
-                suppressAutoSignInThisSession = true
-                LocalSocialStore.signOutLocalAccount(context)
-                guestProfile = null
-            },
-            onDeleteAccount = {
-                LocalSocialStore.deleteLocalAccount(context, activeGuest.accountId)
-                guestProfile = null
-            },
-        )
-    } else {
-        AuthScreen(
-            onAuthSuccess = {
-                LocalSocialStore.signOutLocalAccount(context)
-                guestProfile = null
-                currentUser = runCatching { firebaseAuth.currentUser }.getOrNull()
-            },
-            onEnterGuest = { profile ->
-                LocalSocialStore.saveGuestProfile(context, profile)
-                guestProfile = profile
-            },
-        )
+
+        if (showSplash) {
+            AlQimmaSplashOverlay(onFinished = { showSplash = false })
+        }
     }
 
     lastCrashReport?.let { report ->
@@ -817,6 +829,7 @@ private fun AuthenticatedShell(
                         onCreateCompetition = vm::createCompetition,
                         onDeleteCompetition = vm::deleteCompetition,
                         onCreateLibrary = vm::createLibraryItem,
+                        onUpdateLibrary = vm::updateLibraryItem,
                         onDeleteLibrary = vm::deleteLibraryItem,
                         onCreateShort = vm::createShort,
                         onDeleteShort = vm::deleteShort,
@@ -1175,12 +1188,15 @@ private fun AuthenticatedShell(
                                                     vm.joinCommunity(comm, profile?.displayName ?: displayName)
                                                 },
                                                 onLeaveCommunity = { commId -> vm.leaveCommunity(commId) },
-                                                onSendMessage = { comm, body ->
+                                                onSendMessage = { comm, body, replyTo ->
                                                     vm.sendCommunityMessage(
                                                         community = comm,
                                                         authorName = profile?.displayName ?: displayName,
                                                         authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
                                                         body = body,
+                                                        replyToMessageId = replyTo?.id.orEmpty(),
+                                                        replyToAuthorName = replyTo?.authorName.orEmpty(),
+                                                        replyToSnippet = replyTo?.body?.trim()?.take(180).orEmpty(),
                                                     )
                                                 },
                                                 onDeleteMessage = { commId, msgId ->

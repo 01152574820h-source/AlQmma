@@ -66,11 +66,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.core.checkPendingGoogleOAuthResult
 import com.example.core.onGoogleSignInClicked
+import com.example.core.onGoogleWebOAuthClicked
 import com.example.core.openAddGoogleAccountSettings
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import com.example.data.GuestProfile
 import com.example.data.openTelegramSupport
 import com.example.ui.components.AlQimmaAmbientBackground
@@ -103,6 +109,7 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     var isLoading by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf("جاري تسجيل الدخول...") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showLocalAuthDialog by remember { mutableStateOf(false) }
 
@@ -140,6 +147,21 @@ fun AuthScreen(
 
     LaunchedEffect(Unit) {
         visible = true
+        checkPendingGoogleOAuthResult(
+            context = context,
+            scope = scope,
+            onAuthSuccess = {
+                isLoading = false
+                onAuthSuccess()
+            },
+            onAuthError = { msg ->
+                isLoading = false
+                errorMessage = msg
+            },
+            onAuthCancelled = {
+                isLoading = false
+            },
+        )
     }
 
     // Gentle auto-advance across slides while user is reading
@@ -386,6 +408,55 @@ fun AuthScreen(
                                     color = MaterialTheme.colorScheme.error,
                                     textAlign = TextAlign.Center,
                                 )
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        if (!isLoading) {
+                                            errorMessage = null
+                                            isLoading = true
+                                            onGoogleWebOAuthClicked(
+                                                context = context,
+                                                onAuthSuccess = {
+                                                    isLoading = false
+                                                    onAuthSuccess()
+                                                },
+                                                onAuthError = { msg ->
+                                                    isLoading = false
+                                                    errorMessage = msg
+                                                },
+                                                scope = scope,
+                                                onAuthCancelled = {
+                                                    isLoading = false
+                                                },
+                                                onStatusUpdate = { status ->
+                                                    statusMessage = status
+                                                },
+                                            )
+                                        }
+                                    },
+                                    enabled = !isLoading,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = QimmaPrimary,
+                                        contentColor = Color.White,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("google_web_oauth_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Public,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "الدخول عبر متصفح Google (بديل مضمون)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                                 TextButton(
                                     onClick = {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -395,7 +466,7 @@ fun AuthScreen(
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(
-                                        text = if (copiedErr) "تم نسخ رسالة الخطأ ✓" else "نسخ رسالة الخطأ",
+                                        text = if (copiedErr) "تم نسخ تفاصيل الخطأ والبصمة ✓" else "نسخ تفاصيل الخطأ والبصمة",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.Bold,
@@ -443,6 +514,9 @@ fun AuthScreen(
                                     onAuthCancelled = {
                                         isLoading = false
                                     },
+                                    onStatusUpdate = { status ->
+                                        statusMessage = status
+                                    },
                                 )
                             }
                         },
@@ -472,9 +546,11 @@ fun AuthScreen(
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    text = "جاري تسجيل الدخول...",
+                                    text = statusMessage,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             } else {
                                 Icon(
@@ -492,6 +568,52 @@ fun AuthScreen(
                                 )
                             }
                         }
+                    }
+
+                    // Always-available 1-tap alternative for devices with restrictive MIUI/Play Services pickers
+                    TextButton(
+                        onClick = {
+                            if (!isLoading) {
+                                errorMessage = null
+                                isLoading = true
+                                onGoogleWebOAuthClicked(
+                                    context = context,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = {
+                                        isLoading = false
+                                    },
+                                    onStatusUpdate = { status ->
+                                        statusMessage = status
+                                    },
+                                )
+                            }
+                        },
+                        enabled = !isLoading,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("google_web_oauth_link"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = QimmaElectric,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "واجهت مشكلة؟ ادخل عبر متصفح Google مباشرة",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QimmaElectric,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
 
                     // Secondary Persistent Email + Password

@@ -67,9 +67,10 @@ class OfflineAndEgyptLocationsTest {
             lowData = true,
         )
         assertNotNull(html)
-        assertTrue(html!!.contains("origin=https://www.youtube.com"))
+        assertTrue(html!!.contains(MediaUrlHelper.YOUTUBE_EMBED_ORIGIN))
         assertTrue(html.contains("strict-origin-when-cross-origin"))
-        assertTrue(html.contains("vq=medium"))
+        assertTrue(html.contains("iframe_api"))
+        assertTrue(html.contains("ALQIMMA_YT:"))
 
         val lightThumb = MediaUrlHelper.extractYouTubeThumbnailUrl(
             "https://youtu.be/dQw4w9WgXcQ",

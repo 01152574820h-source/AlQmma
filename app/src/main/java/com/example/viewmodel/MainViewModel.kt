@@ -373,9 +373,21 @@ class MainViewModel(
         authorRole: UserRole,
         body: String,
         attachmentLabel: String = "",
+        replyToMessageId: String = "",
+        replyToAuthorName: String = "",
+        replyToSnippet: String = "",
     ) {
         runMutation(null) {
-            repository.sendCommunityMessage(community, authorName, authorRole, body, attachmentLabel)
+            repository.sendCommunityMessage(
+                community = community,
+                authorName = authorName,
+                authorRole = authorRole,
+                body = body,
+                attachmentLabel = attachmentLabel,
+                replyToMessageId = replyToMessageId,
+                replyToAuthorName = replyToAuthorName,
+                replyToSnippet = replyToSnippet,
+            )
         }
     }
 
@@ -715,9 +727,27 @@ class MainViewModel(
         pagesCount: Int,
         pdfUrl: String,
         accessLevel: AccessLevel,
+        coverImageUrl: String = "",
     ) {
-        runMutation("تمت إضافة المذكرة إلى المكتبة") {
-            repository.createLibraryItem(title, subject, grade, teacherName, description, pagesCount, pdfUrl, accessLevel)
+        runMutation("تمت إضافة المذكرة إلى المكتبة ✓") {
+            repository.createLibraryItem(title, subject, grade, teacherName, description, pagesCount, pdfUrl, accessLevel, coverImageUrl)
+        }
+    }
+
+    fun updateLibraryItem(
+        id: String,
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        teacherName: String,
+        description: String,
+        pagesCount: Int,
+        pdfUrl: String,
+        accessLevel: AccessLevel,
+        coverImageUrl: String = "",
+    ) {
+        runMutation("تم تحديث بيانات المذكرة ✓") {
+            repository.updateLibraryItem(id, title, subject, grade, teacherName, description, pagesCount, pdfUrl, accessLevel, coverImageUrl)
         }
     }
 

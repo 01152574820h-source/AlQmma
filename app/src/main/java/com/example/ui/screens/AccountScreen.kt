@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
@@ -44,7 +46,10 @@ import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -115,6 +120,7 @@ import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.QimmaPrimaryDeep
+import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
 
 @Composable
@@ -486,184 +492,134 @@ fun AccountScreen(
                     }
 
                     item {
-                        AlQimmaCard {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Icon(
-                                        if (darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                                        contentDescription = null,
-                                        tint = accentTextColor(),
-                                    )
-                                    Text(if (darkTheme) "الوضع الداكن (زمردي داكن)" else "الوضع الفاتح", style = MaterialTheme.typography.titleSmall)
-                                }
-                                Switch(checked = darkTheme, onCheckedChange = onToggleTheme)
-                            }
-                        }
-                    }
-
-                    item {
-                        AlQimmaCard(
-                            borderColor = QimmaGold.copy(alpha = 0.55f),
-                            onClick = { showCreatorSheet = true },
-                            modifier = Modifier.testTag("account_creator_program_card"),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(Icons.Rounded.MovieCreation, contentDescription = null, tint = QimmaGold)
-                                Column(Modifier.weight(1f)) {
-                                    Text("كن صانع محتوى في القمة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "ارفع ريلز تعليمية باسمك واحصل على شارة التوثيق",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                AlQimmaBadge(
-                                    text = "ارفع ريل",
-                                    containerColor = QimmaGold.copy(0.22f),
-                                    contentColor = QimmaGold,
-                                )
-                            }
-                        }
-                    }
-
-                    item {
                         val offlineSize = remember { OfflineMediaManager.totalOfflineStorageLabel(context) }
                         val dataSaverOn = remember { OfflineMediaManager.isDataSaverEnabled(context) }
-                        AlQimmaCard(
-                            borderColor = AccentEmerald.copy(alpha = 0.45f),
-                            onClick = onOpenOfflineHub,
-                            modifier = Modifier.testTag("account_offline_hub_card"),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = AccentEmerald)
-                                Column(Modifier.weight(1f)) {
-                                    Text("المحفوظات أوفلاين وتوفير الباقة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "المساحة داخل التطبيق: $offlineSize • وضع توفير الباقة: ${if (dataSaverOn) "مفعّل" else "إيقاف"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                AlQimmaBadge(
-                                    text = "إدارة",
-                                    containerColor = AccentEmerald.copy(0.2f),
-                                    contentColor = AccentEmerald,
-                                )
-                            }
-                        }
-                    }
-
-                    item {
-                        AlQimmaCard(
-                            borderColor = QimmaGold.copy(alpha = 0.4f),
-                            onClick = onOpenPlans,
-                            modifier = Modifier.testTag("account_plans_card"),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = QimmaGold)
-                                Column(Modifier.weight(1f)) {
-                                    Text("خطط الاشتراك والتواصل عبر تليجرام", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text("استعرض باقات القمة VIP وتواصل للتفعيل الفوري", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                AlQimmaBadge(text = "الخطط", containerColor = QimmaGold.copy(0.2f), contentColor = QimmaGold)
-                            }
-                        }
-                    }
-
-                    item {
                         val isVerified = isAdmin || localMeta.verificationStatus == VerificationStatus.VERIFIED
-                        AlQimmaCard(
-                            borderColor = if (isVerified) QimmaGold.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
-                            onClick = { showVerificationDialog = true },
-                            modifier = Modifier.testTag("account_verification_card"),
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Verified,
-                                    contentDescription = null,
-                                    tint = if (isVerified) QimmaGold else accentTextColor(),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text("توثيق الحساب (@username)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Dark mode toggle row inside unified card
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 58.dp)
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(QimmaPrimary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                            contentDescription = null,
+                                            tint = accentTextColor(),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                     Text(
-                                        text = if (isVerified) "حسابك موثّق بالشارة الذهبية" else "اطلب توثيق اسم المستخدم الخاص بك",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = if (darkTheme) "الوضع الداكن" else "الوضع الفاتح",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f),
                                     )
+                                    Switch(checked = darkTheme, onCheckedChange = onToggleTheme)
                                 }
-                                AlQimmaBadge(
-                                    text = if (isVerified) "موثّق" else localMeta.verificationStatus.labelAr,
-                                    containerColor = if (isVerified) QimmaGold.copy(0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = if (isVerified) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.MovieCreation,
+                                    iconTint = QimmaGold,
+                                    title = "كن صانع محتوى في القمة",
+                                    subtitle = "ارفع ريلز تعليمية باسمك واحصل على شارة التوثيق",
+                                    badge = "ارفع ريل",
+                                    badgeColor = QimmaGold,
+                                    onClick = { showCreatorSheet = true },
+                                    testTag = "account_creator_program_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.CloudOff,
+                                    iconTint = AccentEmerald,
+                                    title = "المحفوظات أوفلاين وتوفير الباقة",
+                                    subtitle = "المساحة: $offlineSize • توفير الباقة: ${if (dataSaverOn) "مفعّل" else "إيقاف"}",
+                                    badge = "إدارة",
+                                    badgeColor = AccentEmerald,
+                                    onClick = onOpenOfflineHub,
+                                    testTag = "account_offline_hub_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.AutoMirrored.Rounded.Send,
+                                    iconTint = QimmaGold,
+                                    title = "الاشتراكات والأكواد",
+                                    subtitle = "استعرض باقات القمة VIP وتواصل للتفعيل الفوري",
+                                    badge = "الخطط",
+                                    badgeColor = QimmaGold,
+                                    onClick = onOpenPlans,
+                                    testTag = "account_plans_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.Verified,
+                                    iconTint = if (isVerified) QimmaGold else accentTextColor(),
+                                    title = "توثيق الحساب (@username)",
+                                    subtitle = if (isVerified) "حسابك موثّق بالشارة الذهبية" else "اطلب توثيق اسم المستخدم الخاص بك",
+                                    badge = if (isVerified) "موثّق" else localMeta.verificationStatus.labelAr,
+                                    badgeColor = if (isVerified) QimmaGold else accentTextColor(),
+                                    onClick = { showVerificationDialog = true },
+                                    testTag = "account_verification_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.FamilyRestroom,
+                                    iconTint = QimmaGold,
+                                    title = "وضع ولي الأمر ومشاركة التقرير",
+                                    subtitle = "ملخص مستوى الطالب ودرجات الامتحانات والمهام",
+                                    onClick = onOpenParentMode,
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.SupportAgent,
+                                    iconTint = accentTextColor(),
+                                    title = "الدعم والمساعدة • اسأل المعلم",
+                                    subtitle = "أرسل سؤالك أو افتح تذكرة دعم وتابع الرد فوراً",
+                                    onClick = onOpenSupport,
                                 )
                             }
                         }
                     }
 
                     item {
-                        AlQimmaCard(onClick = onOpenParentMode) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(Icons.Rounded.FamilyRestroom, contentDescription = null, tint = QimmaGold)
-                                Column(Modifier.weight(1f)) {
-                                    Text("وضع ولي الأمر ومشاركة التقرير", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text("ملخص مستوى الطالب ودرجات الامتحانات والمهام", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        AlQimmaCard(onClick = onOpenSupport) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = accentTextColor())
-                                Column(Modifier.weight(1f)) {
-                                    Text("اسأل المعلم والدعم الفني", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text("أرسل سؤالك أو افتح تذكرة دعم وتابع الرد فوراً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        OutlinedButton(
+                        Button(
                             onClick = onSignOut,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = StatusDangerDark,
+                                contentColor = Color.White,
+                            ),
+                            shape = RoundedCornerShape(100.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp)
+                                .heightIn(min = 52.dp)
                                 .testTag("sign_out_button"),
-                            shape = RoundedCornerShape(14.dp),
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("تسجيل الخروج (تبقى بياناتك محفوظة)")
+                            Text("تسجيل الخروج", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
                         }
                     }
 
@@ -902,6 +858,56 @@ fun AccountScreen(
             onCloudSubmit = onCloudSubmitReel,
             onDismiss = { showCreatorSheet = false },
             onSubmitted = { msg -> onNotify(msg) },
+        )
+    }
+}
+
+@Composable
+private fun AccountMenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    badge: String? = null,
+    badgeColor: Color = QimmaGold,
+    onClick: () -> Unit,
+    testTag: String? = null,
+) {
+    val mod = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 62.dp)
+        .clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 10.dp)
+    Row(
+        modifier = if (testTag != null) mod.testTag(testTag) else mod,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconTint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (badge != null) {
+            AlQimmaBadge(
+                text = badge,
+                containerColor = badgeColor.copy(alpha = 0.18f),
+                contentColor = badgeColor,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
     }
 }

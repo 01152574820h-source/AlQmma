@@ -594,7 +594,7 @@ private fun VipSubjectsGridStep(
     onSelectSubject: (String) -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val cols = if (maxWidth >= 840.dp) 3 else 2
+        val cols = if (maxWidth >= 840.dp) 2 else 1
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -694,20 +694,38 @@ private fun VipSubjectCard(
     modifier: Modifier = Modifier,
 ) {
     val accent = subjectAccentColor(summary.subject)
+    val gradientColors = when {
+        summary.subject.contains("فيزياء") -> listOf(Color(0xFF0A2463), Color(0xFF1557D0), Color(0xFF06163B))
+        summary.subject.contains("كيمياء") -> listOf(Color(0xFF4A0E4E), Color(0xFF8B1E6E), Color(0xFF1D0B2E))
+        summary.subject.contains("أحياء") || summary.subject.contains("احياء") -> listOf(Color(0xFF043D2C), Color(0xFF0B7A54), Color(0xFF031F18))
+        summary.subject.contains("رياض") -> listOf(Color(0xFF172554), Color(0xFF1E40AF), Color(0xFF0A1433))
+        summary.subject.contains("عرب") -> listOf(Color(0xFF422006), Color(0xFF92400E), Color(0xFF1C0E03))
+        summary.subject.contains("إنجليز") || summary.subject.contains("انجليز") -> listOf(Color(0xFF311056), Color(0xFF5B21B6), Color(0xFF17082B))
+        else -> listOf(Color(0xFF0A2463), accent.copy(alpha = 0.72f), NavyDeep)
+    }
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
-        tonalElevation = 1.dp,
-        modifier = modifier,
+        color = Color.Transparent,
+        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(108.dp)
+            .testTag("vip_subject_banner_${summary.subject}"),
     ) {
-        Column {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.horizontalGradient(gradientColors)),
+        ) {
+            // Right-side blended subject artwork with smooth fade mask
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 10f)
-                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(0.54f)
+                    .fillMaxSize(),
             ) {
                 AlQimmaDrawableImage(
                     resId = subjectBannerRes(summary.subject),
@@ -718,82 +736,71 @@ private fun VipSubjectCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.verticalGradient(
+                            Brush.horizontalGradient(
                                 listOf(
-                                    Color.Black.copy(alpha = 0.1f),
-                                    NavyDeep.copy(alpha = 0.78f),
+                                    gradientColors.first(),
+                                    gradientColors.first().copy(alpha = 0.35f),
+                                    Color.Transparent,
                                 )
                             )
                         )
                 )
-                Surface(
-                    shape = RoundedCornerShape(100.dp),
-                    color = accent.copy(alpha = 0.88f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                ) {
-                    Text(
-                        text = CURRENT_BATCH_YEAR,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDeep,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-                Text(
-                    text = summary.subject,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                )
             }
 
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            // Left-aligned bold subject title & stats over rich gradient
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = "${summary.teachersCount} مدرس • ${summary.chaptersCount} فصل",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Surface(
-                    onClick = onClick,
-                    shape = RoundedCornerShape(14.dp),
-                    color = accent.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
+                    Text(
+                        text = summary.subject,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Groups,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "عرض المدرسين",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(100.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        ) {
+                            Text(
+                                text = "${summary.teachersCount} مدرس • ${summary.chaptersCount} فصل",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                maxLines = 1,
+                            )
+                        }
                     }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "دخول ${summary.subject}",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -1500,21 +1507,22 @@ private fun FreeYouTubeVideosScreen(
                         if (locked) onOpenRedeemCode()
                         else onSelectLesson(lesson)
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(
-                        1.dp,
-                        if (locked) QimmaGold.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
+                        1.4.dp,
+                        if (locked) Color(0xFFFF8A00).copy(alpha = 0.65f) else QimmaPrimary.copy(alpha = 0.48f),
                     ),
+                    shadowElevation = 4.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
-                        // YouTube-style thumbnail banner (live YouTube thumbnail + subject fallback)
+                        // Royal-blue glowing thumbnail card matching Screenshot #4
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(16f / 7.5f)
-                                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
+                                .aspectRatio(16f / 7.8f)
+                                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
                         ) {
                             YouTubeThumbnailImage(
                                 videoUrl = lesson.videoUrl,
@@ -1525,51 +1533,74 @@ private fun FreeYouTubeVideosScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = if (locked) 0.58f else 0.35f)),
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                NavyDeep.copy(alpha = 0.25f),
+                                                NavyDeep.copy(alpha = if (locked) 0.68f else 0.48f),
+                                            )
+                                        )
+                                    ),
                             )
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .size(54.dp)
+                                    .size(56.dp)
                                     .clip(CircleShape)
-                                    .background(if (locked) QimmaGold.copy(0.92f) else AccentRose.copy(0.92f)),
+                                    .background(if (locked) Color(0xFFFF8A00) else QimmaPrimary),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
                                     contentDescription = if (locked) "للمشتركين" else "تشغيل الفيديو",
-                                    tint = if (locked) NavyDeep else Color.White,
+                                    tint = Color.White,
                                     modifier = Modifier.size(30.dp),
                                 )
                             }
+                            // White pill duration badge (bottom-start) matching Screenshot #4
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color.Black.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(100.dp),
+                                color = Color.White,
+                                shadowElevation = 2.dp,
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(10.dp),
                             ) {
                                 Text(
-                                    text = "${lesson.durationMinutes} د",
+                                    text = "${lesson.durationMinutes} دقيقة",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NavyDeep,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
+                            // Green Crown "مجاني" / Orange Lock "مدفوع" pill (top-end) matching Screenshot #4
                             Surface(
                                 shape = RoundedCornerShape(100.dp),
-                                color = if (locked) QimmaGold else StatusSuccessDark,
+                                color = if (locked) Color(0xFFFF8A00) else Color(0xFF16A34A),
+                                shadowElevation = 2.dp,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(10.dp),
                             ) {
-                                Text(
-                                    text = if (locked) "VIP" else "مجاني",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (locked) NavyDeep else Color.White,
+                                Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.WorkspacePremium,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = if (locked) "مدفوع" else "مجاني",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                    )
+                                }
                             }
                         }
 

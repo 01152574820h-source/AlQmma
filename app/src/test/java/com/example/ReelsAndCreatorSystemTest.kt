@@ -168,9 +168,7 @@ class ReelsAndCreatorSystemTest {
     @Test
     fun curriculumSeed_expandedLibraryAndVipReels() {
         val library = com.example.data.CurriculumSeed.localBundledLibrary()
-        assertTrue("Expected at least 9 bundled PDF booklets", library.size >= 9)
-        assertTrue(library.all { it.teacherName.isNotBlank() })
-        assertTrue(library.any { it.accessEnum == com.example.data.AccessLevel.PRO })
+        assertTrue("Bundled fake PDFs must be removed; Admin adds real PDFs", library.isEmpty())
 
         val shorts = com.example.data.CurriculumSeed.localBundledShorts()
         assertTrue(shorts.any { it.accessEnum == com.example.data.AccessLevel.PRO })

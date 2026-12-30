@@ -72,17 +72,19 @@ object MediaUrlHelper {
         loop: Boolean = false,
         mute: Boolean = false,
         lowData: Boolean = true,
+        useNoCookie: Boolean = false,
     ): String? {
         val id = extractYouTubeVideoId(rawUrl) ?: return null
+        val host = if (useNoCookie) "https://www.youtube-nocookie.com" else "https://www.youtube.com"
         val params = buildList {
             add("rel=0")
             add("playsinline=1")
             add("modestbranding=1")
             add("iv_load_policy=3")
             add("fs=1")
+            add("hl=ar")
             add("enablejsapi=1")
-            add("origin=https://www.youtube.com")
-            if (lowData) add("vq=medium")
+            add("origin=$YOUTUBE_EMBED_ORIGIN")
             if (autoplay) add("autoplay=1")
             if (mute) add("mute=1")
             if (loop) {
@@ -90,14 +92,95 @@ object MediaUrlHelper {
                 add("playlist=$id")
             }
         }.joinToString("&")
-        return "https://www.youtube.com/embed/$id?$params"
+        return "$host/embed/$id?$params"
+    }
+
+    const val YOUTUBE_EMBED_ORIGIN = "https://gen-lang-client-0886719948.firebaseapp.com"
+
+    /**
+     * Wraps YouTube's official IFrame Player API with a real authorized Firebase Hosting origin
+     * and console.log state signaling (`ALQIMMA_YT:READY|PLAYING|ERR:<code>`).
+     */
+    fun buildYouTubeIframeHtml(
+        rawUrl: String,
+        autoplay: Boolean = false,
+        loop: Boolean = false,
+        mute: Boolean = false,
+        lowData: Boolean = true,
+    ): String? {
+        val id = extractYouTubeVideoId(rawUrl) ?: return null
+        val autoplayFlag = if (autoplay) 1 else 0
+        val loopFlag = if (loop) 1 else 0
+        val muteFlag = if (mute) 1 else 0
+        val playlistLine = if (loop) "playlist: '$id'," else ""
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="utf-8"/>
+              <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+              <meta name="referrer" content="strict-origin-when-cross-origin"/>
+              <style>
+                html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+                #player, iframe { border: 0; width: 100%; height: 100%; display: block; }
+              </style>
+            </head>
+            <body>
+              <div id="player"></div>
+              <script src="https://www.youtube.com/iframe_api"></script>
+              <script>
+                var player;
+                var signaledReady = false;
+                function signal(msg) { try { console.log('ALQIMMA_YT:' + msg); } catch (_) {} }
+                function onYouTubeIframeAPIReady() {
+                  try {
+                    player = new YT.Player('player', {
+                      videoId: '$id',
+                      host: 'https://www.youtube-nocookie.com',
+                      playerVars: {
+                        playsinline: 1,
+                        rel: 0,
+                        modestbranding: 1,
+                        iv_load_policy: 3,
+                        fs: 1,
+                        hl: 'ar',
+                        autoplay: $autoplayFlag,
+                        mute: $muteFlag,
+                        loop: $loopFlag,
+                        $playlistLine
+                        origin: '$YOUTUBE_EMBED_ORIGIN'
+                      },
+                      events: {
+                        onReady: function(e) {
+                          signaledReady = true;
+                          signal('READY');
+                          if ($autoplayFlag === 1) {
+                            try { e.target.playVideo(); } catch (_) {}
+                          }
+                        },
+                        onStateChange: function(e) {
+                          if (e && e.data === 1) signal('PLAYING');
+                        },
+                        onError: function(e) {
+                          signal('ERR:' + (e && e.data ? e.data : 'UNKNOWN'));
+                        }
+                      }
+                    });
+                  } catch (err) {
+                    signal('ERR:INIT');
+                  }
+                }
+                setTimeout(function() { if (!signaledReady) signal('TIMEOUT'); }, 6500);
+              </script>
+            </body>
+            </html>
+        """.trimIndent()
     }
 
     /**
-     * Wraps the embedded player inside a clean responsive HTML page loaded with baseURL
-     * `https://www.youtube.com` so Android WebView sends a valid Referer/Origin header.
+     * Direct `youtube-nocookie.com` iframe fallback when the JS IFrame API is blocked or fails.
      */
-    fun buildYouTubeIframeHtml(
+    fun buildYouTubeDirectEmbedHtml(
         rawUrl: String,
         autoplay: Boolean = false,
         loop: Boolean = false,
@@ -110,6 +193,7 @@ object MediaUrlHelper {
             loop = loop,
             mute = mute,
             lowData = lowData,
+            useNoCookie = true,
         ) ?: return null
         return """
             <!DOCTYPE html>
@@ -148,6 +232,7 @@ object MediaUrlHelper {
         val id = extractTikTokVideoId(rawUrl) ?: return null
         val params = buildList {
             add("lang=ar")
+            add("playsinline=1")
             if (autoplay) add("autoplay=1")
             if (loop) add("loop=1")
         }.joinToString("&")
@@ -186,11 +271,8 @@ object MediaUrlHelper {
     fun isDirectPdfUrl(rawUrl: String): Boolean =
         OfflineMediaManager.resolveDirectPdfDownloadUrl(rawUrl) != null
 
-    fun buildGooglePdfViewerUrl(rawUrl: String): String? {
-        val trimmed = OfflineMediaManager.resolveDirectPdfDownloadUrl(rawUrl) ?: return null
-        val encoded = runCatching { URLEncoder.encode(trimmed, "UTF-8") }.getOrNull() ?: return null
-        return "https://docs.google.com/gview?embedded=true&url=$encoded"
-    }
+    fun buildGooglePdfViewerUrl(rawUrl: String): String? =
+        OfflineMediaManager.resolvePdfEmbedPreviewUrl(rawUrl)
 
     fun isSafeHttpsUrl(rawUrl: String): Boolean {
         val trimmed = rawUrl.trim().lowercase()

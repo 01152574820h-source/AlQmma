@@ -1047,6 +1047,9 @@ object LocalSocialStore {
                             authorName = o.optString("authorName"),
                             authorRole = o.optString("authorRole", UserRole.STUDENT.name),
                             body = o.optString("body"),
+                            replyToMessageId = o.optString("replyToMessageId"),
+                            replyToAuthorName = o.optString("replyToAuthorName"),
+                            replyToSnippet = o.optString("replyToSnippet"),
                         )
                     )
                 }
@@ -1069,6 +1072,9 @@ object LocalSocialStore {
                     put("authorName", m.authorName)
                     put("authorRole", m.authorRole)
                     put("body", m.body)
+                    put("replyToMessageId", m.replyToMessageId)
+                    put("replyToAuthorName", m.replyToAuthorName)
+                    put("replyToSnippet", m.replyToSnippet)
                 }
             )
         }
@@ -1092,6 +1098,9 @@ object LocalSocialStore {
                     put("authorName", m.authorName)
                     put("authorRole", m.authorRole)
                     put("body", m.body)
+                    put("replyToMessageId", m.replyToMessageId)
+                    put("replyToAuthorName", m.replyToAuthorName)
+                    put("replyToSnippet", m.replyToSnippet)
                 }
             )
         }

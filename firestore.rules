@@ -208,6 +208,9 @@ service cloud.firestore {
              data.authorRole in ['STUDENT', 'TEACHER', 'ADMIN'] &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
              isValidOptionalString(data, 'attachmentLabel', 140) &&
+             isValidOptionalString(data, 'replyToMessageId', 128) &&
+             isValidOptionalString(data, 'replyToAuthorName', 80) &&
+             isValidOptionalString(data, 'replyToSnippet', 180) &&
              isValidPastOrNowTimestamp(data.createdAt);
     }
 
@@ -255,6 +258,7 @@ service cloud.firestore {
              data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
              data.pagesCount is int && data.pagesCount >= 1 && data.pagesCount <= 2000 &&
              isValidOptionalString(data, 'pdfUrl', 500) &&
+             isValidOptionalString(data, 'coverImageUrl', 500) &&
              data.accessLevel in ['FREE', 'PRO'] &&
              data.visibility in ['PUBLISHED', 'DRAFT'] &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
@@ -584,7 +588,7 @@ service cloud.firestore {
                          incoming().communityId == communityId &&
                          incoming().authorUid == request.auth.uid &&
                          incoming().keys().hasAll(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'createdAt']) &&
-                         incoming().keys().hasOnly(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'attachmentLabel', 'createdAt']) &&
+                         incoming().keys().hasOnly(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'attachmentLabel', 'replyToMessageId', 'replyToAuthorName', 'replyToSnippet', 'createdAt']) &&
                          exists(/databases/$(database)/documents/communities/$(communityId)) &&
                          get(/databases/$(database)/documents/communities/$(communityId)).data.visibility == incoming().communityVisibility &&
                          get(/databases/$(database)/documents/communities/$(communityId)).data.communityType == incoming().communityType &&
@@ -634,11 +638,11 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(itemId) && isValidLibraryItem(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
                        incoming().keys().hasAll(['title', 'subject', 'grade', 'teacherName', 'description', 'pagesCount', 'accessLevel', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'description', 'pagesCount', 'pdfUrl', 'accessLevel', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'description', 'pagesCount', 'pdfUrl', 'coverImageUrl', 'accessLevel', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']);
       allow update: if isAdmin() && isValidId(itemId) && isValidLibraryItem(incoming()) &&
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'description', 'pagesCount', 'pdfUrl', 'accessLevel', 'visibility', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'description', 'pagesCount', 'pdfUrl', 'coverImageUrl', 'accessLevel', 'visibility', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(itemId);
     }
 

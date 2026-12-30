@@ -368,6 +368,9 @@ data class CommunityMessage(
     val authorRole: String = UserRole.STUDENT.name,
     val body: String = "",
     val attachmentLabel: String = "",
+    val replyToMessageId: String = "",
+    val replyToAuthorName: String = "",
+    val replyToSnippet: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
 
@@ -436,6 +439,7 @@ data class LibraryItem(
     val description: String = "",
     val pagesCount: Long = 1L,
     val pdfUrl: String = "",
+    val coverImageUrl: String = "",
     val accessLevel: String = AccessLevel.FREE.name,
     val visibility: String = "PUBLISHED",
     val createdByUid: String = "",

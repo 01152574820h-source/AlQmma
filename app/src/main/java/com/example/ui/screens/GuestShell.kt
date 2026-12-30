@@ -389,7 +389,7 @@ fun GuestModeContent(
                 )
             },
             onDeleteCompetition = { id -> localCompetitions.removeAll { it.id == id } },
-            onCreateLibrary = { title, subj, scope, teacher, desc, pages, url, access ->
+            onCreateLibrary = { title, subj, scope, teacher, desc, pages, url, access, coverUrl ->
                 localLibrary.add(
                     0,
                     LibraryItem(
@@ -401,9 +401,26 @@ fun GuestModeContent(
                         description = desc,
                         pagesCount = pages.toLong(),
                         pdfUrl = url,
+                        coverImageUrl = coverUrl,
                         accessLevel = access.name,
                     ),
                 )
+            },
+            onUpdateLibrary = { id, title, subj, scope, teacher, desc, pages, url, access, coverUrl ->
+                val idx = localLibrary.indexOfFirst { it.id == id }
+                if (idx >= 0) {
+                    localLibrary[idx] = localLibrary[idx].copy(
+                        title = title,
+                        subject = subj,
+                        grade = scope.name,
+                        teacherName = teacher,
+                        description = desc,
+                        pagesCount = pages.toLong(),
+                        pdfUrl = url,
+                        coverImageUrl = coverUrl,
+                        accessLevel = access.name,
+                    )
+                }
             },
             onDeleteLibrary = { id -> localLibrary.removeAll { it.id == id } },
             onCreateShort = { title, subj, scope, teacher, secs, takeaway, url ->
@@ -797,7 +814,7 @@ fun GuestModeContent(
                                         onNotify("تمت المغادرة من المجموعة")
                                     }
                                 },
-                                onSendMessage = { comm, body ->
+                                onSendMessage = { comm, body, replyTo ->
                                     if (comm.id == "ch_alqimma_official" && !isLocalOwner) {
                                         onNotify("قناة القمة الرسمية للقراءة فقط — النشر للمالك @Hamo.")
                                     } else {
@@ -807,6 +824,9 @@ fun GuestModeContent(
                                             authorName = "${guestProfile.displayName} (@${guestProfile.username})",
                                             authorRole = if (isLocalOwner) UserRole.ADMIN.name else UserRole.STUDENT.name,
                                             body = body.trim(),
+                                            replyToMessageId = replyTo?.id.orEmpty(),
+                                            replyToAuthorName = replyTo?.authorName.orEmpty(),
+                                            replyToSnippet = replyTo?.body?.trim()?.take(180).orEmpty(),
                                         )
                                         chatMessages = LocalSocialStore.appendLocalCommunityMessage(context, comm.id, msg)
                                         onNotify("تم إرسال رسالتك وحفظها في المجموعة!")

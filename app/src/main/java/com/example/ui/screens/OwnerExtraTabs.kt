@@ -61,6 +61,18 @@ import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.example.data.OfflineMediaManager
+import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
 import com.example.ui.theme.StatusWarningDark
@@ -228,7 +240,7 @@ fun OwnerCompetitionsTab(
 fun OwnerLibraryAndShortsTab(
     libraryState: UiState<List<LibraryItem>>,
     shortsState: UiState<List<StudyShort>>,
-    onCreateLibrary: (String, String, GradeScope, String, String, Int, String, AccessLevel) -> Unit,
+    onCreateLibrary: (String, String, GradeScope, String, String, Int, String, AccessLevel, String) -> Unit,
     onDeleteLibrary: (String) -> Unit,
     onCreateShort: (String, String, GradeScope, String, Int, String, String) -> Unit,
     onDeleteShort: (String) -> Unit,
@@ -236,9 +248,11 @@ fun OwnerLibraryAndShortsTab(
     onReviewCloudSubmission: (com.example.data.CloudShortSubmission, Boolean, Boolean, String) -> Unit = { _, _, _, _ -> },
     onToggleShortVip: (String, Boolean) -> Unit = { _, _ -> },
     onCreateShortWithAccess: ((String, String, GradeScope, String, Int, String, String, AccessLevel) -> Unit)? = null,
+    onUpdateLibrary: ((String, String, String, GradeScope, String, String, Int, String, AccessLevel, String) -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showAddLib by remember { mutableStateOf(false) }
+    var editingLib by remember { mutableStateOf<LibraryItem?>(null) }
     var showAddShort by remember { mutableStateOf(false) }
     var submissionRefresh by remember { mutableStateOf(0) }
     var rejectingId by remember { mutableStateOf<String?>(null) }
@@ -476,14 +490,79 @@ fun OwnerLibraryAndShortsTab(
         }
 
         item { Text("مكتبة المذكرات (${libList.size})", style = MaterialTheme.typography.titleMedium) }
-        items(libList, key = { it.id }) { item ->
-            AlQimmaCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall)
-                        Text("${item.subject} • ${item.pagesCount} صفحة • ${item.accessEnum.labelAr}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (libList.isEmpty()) {
+            item {
+                AlQimmaCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "المكتبة فارغة حالياً — لا توجد أي ملفات مضافة مسبقاً.",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "اضغط «إضافة مذكرة PDF» بالأعلى لإضافة ملف حقيقي (Google Drive أو Dropbox أو رابط .pdf) مع صورة غلاف واضحة للطلاب.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    IconButton(onClick = { onDeleteLibrary(item.id) }) { Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark) }
+                }
+            }
+        }
+        items(libList, key = { it.id }) { item ->
+            val resolvedCover = remember(item.coverImageUrl) {
+                OfflineMediaManager.resolveCoverImageUrl(item.coverImageUrl)
+            }
+            AlQimmaCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .height(60.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(QimmaPrimary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (resolvedCover != null) {
+                            AsyncImage(
+                                model = resolvedCover,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().height(60.dp),
+                            )
+                        } else {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = QimmaGold)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${item.subject} • ${item.gradeScopeEnum.labelAr} • ${item.pagesCount} صفحة • ${item.accessEnum.labelAr}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (resolvedCover == null) {
+                            Text(
+                                "بدون صورة غلاف — اضغط تعديل لإضافة غلاف",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StatusWarningDark,
+                            )
+                        }
+                    }
+                    if (onUpdateLibrary != null) {
+                        IconButton(
+                            onClick = { editingLib = item },
+                            modifier = Modifier.testTag("owner_edit_lib_${item.id}"),
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "تعديل المذكرة", tint = QimmaElectric)
+                        }
+                    }
+                    IconButton(onClick = { onDeleteLibrary(item.id) }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)
+                    }
                 }
             }
         }
@@ -570,42 +649,23 @@ fun OwnerLibraryAndShortsTab(
         )
     }
 
-    if (showAddLib) {
-        var title by remember { mutableStateOf("") }
-        var subj by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
-        var teacher by remember { mutableStateOf("فريق القمة") }
-        var desc by remember { mutableStateOf("") }
-        var pages by remember { mutableStateOf("24") }
-        var url by remember { mutableStateOf("") }
-        var access by remember { mutableStateOf(AccessLevel.FREE) }
-
-        AlertDialog(
-            onDismissRequest = { showAddLib = false },
-            title = { Text("إضافة مذكرة PDF") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان المذكرة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subj == s, onClick = { subj = s }, label = { Text(s) }) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("المدرس") }, modifier = Modifier.weight(1f), singleLine = true)
-                        OutlinedTextField(value = pages, onValueChange = { pages = it.filter(Char::isDigit).take(4) }, label = { Text("الصفحات") }, modifier = Modifier.weight(0.6f), singleLine = true)
-                    }
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط PDF (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("ملخص المذكرة") }, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AccessLevel.entries.forEach { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }) }
-                    }
+    if (showAddLib || editingLib != null) {
+        val current = editingLib
+        AddEditLibraryPdfDialog(
+            initial = current,
+            onDismiss = {
+                showAddLib = false
+                editingLib = null
+            },
+            onSave = { title, subj, gradeScope, teacher, desc, pages, url, access, coverUrl ->
+                if (current == null) {
+                    onCreateLibrary(title, subj, gradeScope, teacher, desc, pages, url, access, coverUrl)
+                } else {
+                    onUpdateLibrary?.invoke(current.id, title, subj, gradeScope, teacher, desc, pages, url, access, coverUrl)
                 }
+                showAddLib = false
+                editingLib = null
             },
-            confirmButton = {
-                TextButton(enabled = title.isNotBlank(), onClick = {
-                    onCreateLibrary(title, subj, GradeScope.THIRD, teacher, desc, pages.toIntOrNull() ?: 20, url, access)
-                    showAddLib = false
-                }) { Text("نشر") }
-            },
-            dismissButton = { TextButton(onClick = { showAddLib = false }) { Text("إلغاء") } },
         )
     }
 
@@ -751,4 +811,204 @@ fun OwnerSupportTab(
             dismissButton = { TextButton(onClick = { replyingTicket = null }) { Text("إلغاء") } },
         )
     }
+}
+
+@Composable
+private fun AddEditLibraryPdfDialog(
+    initial: LibraryItem?,
+    onDismiss: () -> Unit,
+    onSave: (
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        teacherName: String,
+        description: String,
+        pagesCount: Int,
+        pdfUrl: String,
+        accessLevel: AccessLevel,
+        coverImageUrl: String,
+    ) -> Unit,
+) {
+    var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
+    var subj by remember(initial) { mutableStateOf(initial?.subject?.ifBlank { EGYPTIAN_SUBJECTS.first() } ?: EGYPTIAN_SUBJECTS.first()) }
+    var gradeScope by remember(initial) { mutableStateOf(initial?.gradeScopeEnum ?: GradeScope.THIRD) }
+    var teacher by remember(initial) { mutableStateOf(initial?.teacherName?.ifBlank { "فريق القمة" } ?: "فريق القمة") }
+    var desc by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
+    var pages by remember(initial) { mutableStateOf(initial?.pagesCount?.toString() ?: "24") }
+    var pdfUrl by remember(initial) { mutableStateOf(initial?.pdfUrl.orEmpty()) }
+    var coverUrl by remember(initial) { mutableStateOf(initial?.coverImageUrl.orEmpty()) }
+    var access by remember(initial) { mutableStateOf(initial?.accessEnum ?: AccessLevel.FREE) }
+
+    val (pdfValid, pdfStatusLabel) = remember(pdfUrl) {
+        OfflineMediaManager.describePdfLinkStatus(pdfUrl)
+    }
+    val resolvedCover = remember(coverUrl) {
+        OfflineMediaManager.resolveCoverImageUrl(coverUrl)
+    }
+    val canSave = title.trim().length >= 2 && (pdfUrl.isBlank() || pdfValid)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initial == null) "إضافة مذكرة PDF مع غلاف" else "تعديل بيانات المذكرة والغلاف",
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("عنوان المذكرة") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("admin_pdf_title_input"),
+                )
+                Text("المادة الدراسية", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(EGYPTIAN_SUBJECTS) { s ->
+                        FilterChip(
+                            selected = subj == s,
+                            onClick = { subj = s },
+                            label = { Text(s) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+                Text("الصف الدراسي المستهدف", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(GradeScope.entries) { g ->
+                        FilterChip(
+                            selected = gradeScope == g,
+                            onClick = { gradeScope = g },
+                            label = { Text(g.labelAr) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = teacher,
+                        onValueChange = { teacher = it },
+                        label = { Text("المدرس") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = pages,
+                        onValueChange = { pages = it.filter(Char::isDigit).take(4) },
+                        label = { Text("الصفحات") },
+                        modifier = Modifier.weight(0.65f),
+                        singleLine = true,
+                    )
+                }
+                OutlinedTextField(
+                    value = pdfUrl,
+                    onValueChange = { pdfUrl = it },
+                    label = { Text("رابط ملف PDF (Drive / Dropbox / .pdf)") },
+                    singleLine = true,
+                    isError = pdfUrl.isNotBlank() && !pdfValid,
+                    supportingText = {
+                        Text(
+                            text = pdfStatusLabel,
+                            color = if (pdfValid) StatusSuccessDark else if (pdfUrl.isNotBlank()) StatusDangerDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("admin_pdf_url_input"),
+                )
+                OutlinedTextField(
+                    value = coverUrl,
+                    onValueChange = { coverUrl = it },
+                    label = { Text("رابط صورة الغلاف (HTTPS أو Drive)") },
+                    singleLine = true,
+                    supportingText = {
+                        Text("أضف رابط صورة الغلاف حتى يعرف الطالب شكل المذكرة قبل فتحها.")
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("admin_pdf_cover_input"),
+                )
+                if (resolvedCover != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(86.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(QimmaPrimary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AsyncImage(
+                                model = resolvedCover,
+                                contentDescription = "معاينة غلاف المذكرة",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().height(86.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("معاينة الغلاف", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = StatusSuccessDark)
+                            Text(
+                                "إذا لم تظهر الصورة، تأكد أن رابط Drive متاح للعرض «أي شخص لديه الرابط».",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(18.dp))
+                        Text(
+                            "اختياري لكن مُستحسن: صورة الغلاف تجعل المكتبة واضحة واحترافية.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it },
+                    label = { Text("ملخص المذكرة (يُعرض أيضاً أوفلاين)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccessLevel.entries.forEach { a ->
+                        FilterChip(
+                            selected = access == a,
+                            onClick = { access = a },
+                            label = { Text(a.labelAr) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    onSave(
+                        title.trim(),
+                        subj,
+                        gradeScope,
+                        teacher.trim().ifBlank { "فريق القمة" },
+                        desc.trim(),
+                        pages.toIntOrNull()?.coerceIn(1, 2000) ?: 20,
+                        pdfUrl.trim(),
+                        access,
+                        coverUrl.trim(),
+                    )
+                },
+                modifier = Modifier.testTag("admin_pdf_save_button"),
+            ) { Text(if (initial == null) "نشر المذكرة" else "حفظ التعديلات") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+    )
 }

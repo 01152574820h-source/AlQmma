@@ -576,6 +576,9 @@ class AlQimmaRepository(
         authorRole: UserRole,
         body: String,
         attachmentLabel: String = "",
+        replyToMessageId: String = "",
+        replyToAuthorName: String = "",
+        replyToSnippet: String = "",
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("communities").document(community.id).collection("messages").document()
@@ -592,6 +595,9 @@ class AlQimmaRepository(
                 "authorRole" to authorRole.name,
                 "body" to cleanBody,
                 "attachmentLabel" to attachmentLabel.trim().take(140).ifBlank { null },
+                "replyToMessageId" to replyToMessageId.trim().take(128).ifBlank { null },
+                "replyToAuthorName" to replyToAuthorName.trim().take(80).ifBlank { null },
+                "replyToSnippet" to replyToSnippet.trim().take(180).ifBlank { null },
                 "createdAt" to FieldValue.serverTimestamp(),
             ).filterValues { it != null }
             ref.set(payload).await()
@@ -1241,6 +1247,7 @@ class AlQimmaRepository(
         pagesCount: Int,
         pdfUrl: String,
         accessLevel: AccessLevel,
+        coverImageUrl: String = "",
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("library_items").document()
@@ -1253,6 +1260,7 @@ class AlQimmaRepository(
                 "description" to description.trim().take(2000).ifBlank { "ملخص منظم للمراجعة" },
                 "pagesCount" to pagesCount.coerceIn(1, 2000).toLong(),
                 "pdfUrl" to pdfUrl.trim().take(500).ifBlank { null },
+                "coverImageUrl" to coverImageUrl.trim().take(500).ifBlank { null },
                 "accessLevel" to accessLevel.name,
                 "visibility" to "PUBLISHED",
                 "createdByUid" to uid,
@@ -1265,6 +1273,43 @@ class AlQimmaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateLibraryItem(
+        id: String,
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        teacherName: String,
+        description: String,
+        pagesCount: Int,
+        pdfUrl: String,
+        accessLevel: AccessLevel,
+        coverImageUrl: String = "",
+    ): Result<Unit> {
+        val ref = db.collection("library_items").document(id)
+        return try {
+            requireUserId()
+            val payload = mutableMapOf<String, Any?>(
+                "title" to title.trim().take(140),
+                "subject" to subject.trim().take(80),
+                "grade" to grade.name,
+                "teacherName" to teacherName.trim().take(80).ifBlank { "فريق القمة" },
+                "description" to description.trim().take(2000).ifBlank { "ملخص منظم للمراجعة" },
+                "pagesCount" to pagesCount.coerceIn(1, 2000).toLong(),
+                "pdfUrl" to pdfUrl.trim().take(500).ifBlank { FieldValue.delete() },
+                "coverImageUrl" to coverImageUrl.trim().take(500).ifBlank { FieldValue.delete() },
+                "accessLevel" to accessLevel.name,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            ref.update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
             Result.failure(e)
         }
     }
