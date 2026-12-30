@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
@@ -78,6 +79,7 @@ import com.example.data.Community
 import com.example.data.CommunityMessage
 import com.example.data.CommunityType
 import com.example.data.EgyptLocations
+import com.example.data.OWNER_USERNAME
 import com.example.data.StudentLocation
 import com.example.data.UserProfile
 import com.example.data.UserRole
@@ -335,8 +337,8 @@ fun CommunitiesScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(50.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .size(52.dp)
+                                            .clip(CircleShape)
                                             .background(accent.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -412,12 +414,32 @@ fun CommunitiesScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            "$memberLabel • ${comm.gradeScopeEnum.labelAr}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (comm.memberCount > 0L) AccentEmerald else accentTextColor(),
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                "$memberLabel • ${comm.gradeScopeEnum.labelAr}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (comm.memberCount > 0L) AccentEmerald else accentTextColor(),
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            if (isOfficial || isSchoolGroup || isDistrictOrGov) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.WorkspacePremium,
+                                                    contentDescription = "مالك المنصة",
+                                                    tint = QimmaGold,
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                                Text(
+                                                    text = "@$OWNER_USERNAME",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = QimmaGold,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -582,6 +604,21 @@ private fun CommunityChatScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                 }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background((if (isChannel) QimmaGold else AccentCyan).copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
+                        contentDescription = null,
+                        tint = if (isChannel) QimmaGold else AccentCyan,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -599,11 +636,30 @@ private fun CommunityChatScreen(
                             TelegramVerifiedCircle(size = 17.dp)
                         }
                     }
-                    Text(
-                        "${community.typeEnum.labelAr} • ${EgyptLocations.formatArabicMembers(community.memberCount)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (community.memberCount > 0L) AccentEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            "${community.typeEnum.labelAr} • ${EgyptLocations.formatArabicMembers(community.memberCount)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (community.memberCount > 0L) AccentEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.WorkspacePremium,
+                            contentDescription = "المالك",
+                            tint = QimmaGold,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = "@$OWNER_USERNAME",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QimmaGold,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 if (isMember) {
                     OutlinedButton(
@@ -617,13 +673,13 @@ private fun CommunityChatScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "منضم للمجموعة",
+                            contentDescription = "مشترك",
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("منضم", fontWeight = FontWeight.Bold)
+                        Text(if (isChannel) "مشترك" else "منضم", fontWeight = FontWeight.Bold)
                     }
-                } else {
+                } else if (!isChannel) {
                     AlQimmaGradientButton(
                         text = "انضمام",
                         onClick = onJoin,
@@ -1073,31 +1129,42 @@ private fun CommunityChatScreen(
                     }
                 }
             } else if (isChannel) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+                if (!isMember) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        AlQimmaGradientButton(
+                            text = "انضمام للقناة",
+                            icon = Icons.Rounded.Campaign,
+                            goldAccent = true,
+                            onClick = onJoin,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("community_join_button"),
+                        )
+                    }
+                } else {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TelegramVerifiedCircle(size = 18.dp)
+                        TelegramVerifiedCircle(size = 16.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "قناة بث رسمية موثّقة — النشر للمالك فقط",
-                            style = MaterialTheme.typography.labelMedium,
+                            "مشترك • النشر للمالك (@$OWNER_USERNAME) فقط، تفاعل أسفل أي منشور",
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        "اضغط أيقونة التفاعل أسفل أي منشور لإضافة رأيك فوراً.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             } else {
                 Row(

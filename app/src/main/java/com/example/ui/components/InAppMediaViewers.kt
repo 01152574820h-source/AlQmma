@@ -120,6 +120,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import com.example.data.DownloadProgress
 import com.example.data.Lesson
 import com.example.data.LibraryItem
 import com.example.data.LocalSocialStore
@@ -269,7 +270,7 @@ fun InAppYouTubeWebView(
     // Safety timeout so loading spinner can never stay stuck forever on slow mobile networks
     LaunchedEffect(iframeHtml, reloadNonce, userTappedPlay, isLoading) {
         if (userTappedPlay && isLoading && iframeHtml != null && !hasError) {
-            delay(7_500L)
+            delay(4_500L)
             if (isLoading) isLoading = false
         }
     }
@@ -683,7 +684,7 @@ fun InAppTikTokWebView(
 
     LaunchedEffect(iframeHtml, reloadNonce, userTappedPlay, isLoading) {
         if (userTappedPlay && isLoading && iframeHtml != null && !hasError) {
-            delay(7_500L)
+            delay(4_500L)
             if (isLoading) isLoading = false
         }
     }
@@ -1221,8 +1222,10 @@ fun InAppVideoPlayerScreen(
 
     var dataSaverEnabled by remember { mutableStateOf(OfflineMediaManager.isDataSaverEnabled(context)) }
     var hasOfflineVideo by remember(lesson.id) { mutableStateOf(OfflineMediaManager.hasCachedVideo(context, lesson.id)) }
+    var cachedVideoSize by remember(lesson.id) { mutableLongStateOf(OfflineMediaManager.cachedVideoSizeBytes(context, lesson.id)) }
     var isSavedOfflinePack by remember(lesson.id) { mutableStateOf(OfflineMediaManager.isLessonSavedOffline(context, lesson.id)) }
     var downloadProgress by remember(lesson.id) { mutableFloatStateOf(-1f) }
+    var videoDlDetail by remember(lesson.id) { mutableStateOf<DownloadProgress?>(null) }
     var offlineStatusMsg by remember(lesson.id) { mutableStateOf<String?>(null) }
 
     var sessionWatchedSec by remember(lesson.id) {
@@ -1391,9 +1394,14 @@ fun InAppVideoPlayerScreen(
                                 color = if (isWatched) StatusSuccessDark else MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "المشاهدة: $formattedTime • ${if (dataSaverEnabled) "توفير نت مفعّل" else "جودة عادية"}",
+                                text = when {
+                                    videoDlDetail != null -> OfflineMediaManager.formatDownloadStatus(videoDlDetail!!)
+                                    hasOfflineVideo && cachedVideoSize > 0L -> "محمّل أوفلاين (${OfflineMediaManager.formatBytes(cachedVideoSize)}) • مشاهدة: $formattedTime"
+                                    else -> "المشاهدة: $formattedTime • ${if (dataSaverEnabled) "توفير نت مفعّل" else "جودة عادية"}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (videoDlDetail != null) QimmaGold else if (hasOfflineVideo) StatusSuccessDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (videoDlDetail != null || hasOfflineVideo) FontWeight.Bold else FontWeight.Normal,
                             )
                         }
                     }
@@ -1402,20 +1410,27 @@ fun InAppVideoPlayerScreen(
                         IconButton(
                             onClick = {
                                 if (OfflineMediaManager.isDirectVideoUrl(lesson.videoUrl)) {
-                                    downloadProgress = 0.05f
-                                    offlineStatusMsg = "جاري تنزيل الفيديو داخل التطبيق..."
+                                    downloadProgress = 0.04f
+                                    videoDlDetail = DownloadProgress(progress = 0.04f)
+                                    offlineStatusMsg = "جاري تنزيل الفيديو داخل التطبيق للعمل أوفلاين..."
                                     scope.launch {
                                         OfflineMediaManager.downloadDirectVideoToApp(
                                             context = context,
                                             lesson = lesson,
-                                            onProgress = { p -> downloadProgress = p },
-                                        ).onSuccess {
+                                            onProgressDetail = { dp ->
+                                                downloadProgress = dp.progress
+                                                videoDlDetail = dp
+                                            },
+                                        ).onSuccess { file ->
                                             hasOfflineVideo = true
+                                            cachedVideoSize = file.length()
                                             isSavedOfflinePack = true
                                             downloadProgress = -1f
-                                            offlineStatusMsg = "تم تنزيل الفيديو جوه التطبيق! يشتغل أوفلاين الآن ✓"
+                                            videoDlDetail = null
+                                            offlineStatusMsg = "تم تنزيل الفيديو (${OfflineMediaManager.formatBytes(file.length())}) • متاح أوفلاين بدون نت ✓"
                                         }.onFailure { err ->
                                             downloadProgress = -1f
+                                            videoDlDetail = null
                                             offlineStatusMsg = err.message ?: "تعذّر التنزيل"
                                         }
                                     }
@@ -1883,6 +1898,7 @@ fun InAppPdfViewerScreen(
     }
     var pdfDownloading by remember(item.id) { mutableStateOf(false) }
     var pdfProgress by remember(item.id) { mutableFloatStateOf(0f) }
+    var pdfDlDetail by remember(item.id) { mutableStateOf<DownloadProgress?>(null) }
     var pdfError by remember(item.id) { mutableStateOf<String?>(null) }
     // 0 = Real PDF (Native if cached, else WebView Embed), 1 = Structured Digital Booklet
     var viewMode by remember(item.id) { mutableIntStateOf(0) }
@@ -1899,17 +1915,23 @@ fun InAppPdfViewerScreen(
         if (canDownloadRealPdf && cachedPdfFile == null && !pdfDownloading) {
             pdfDownloading = true
             pdfError = null
+            pdfDlDetail = DownloadProgress(progress = 0.04f)
             OfflineMediaManager.downloadPdfToAppCache(
                 context = context,
                 itemId = item.id,
                 rawUrl = item.pdfUrl,
-                onProgress = { pdfProgress = it },
+                onProgressDetail = { dp ->
+                    pdfProgress = dp.progress
+                    pdfDlDetail = dp
+                },
             ).onSuccess { file ->
                 cachedPdfFile = file
                 savedOffline = true
                 pdfDownloading = false
+                pdfDlDetail = null
             }.onFailure { err ->
                 pdfDownloading = false
+                pdfDlDetail = null
                 pdfError = err.message ?: "تعذّر التحميل المباشر — يمكنك المعاينة الفورية بالداخل"
             }
         }
@@ -1942,8 +1964,8 @@ fun InAppPdfViewerScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // Top Viewer Bar
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+        // Sleek NavyDeep Top Viewer Bar
+        Surface(color = NavyDeep, tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1951,16 +1973,32 @@ fun InAppPdfViewerScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("pdf_viewer_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع للمكتبة")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع للمكتبة", tint = Color.White)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            item.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Icon(Icons.Rounded.Security, contentDescription = null, tint = StatusSuccessDark, modifier = Modifier.size(12.dp))
+                            Icon(
+                                Icons.Rounded.Security,
+                                contentDescription = null,
+                                tint = if (cachedPdfFile != null) AccentEmerald else QimmaGold,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            val cachedSizeLabel = cachedPdfFile?.let { OfflineMediaManager.formatBytes(it.length()) }
                             Text(
-                                text = "${item.subject} • ${if (cachedPdfFile != null) "PDF محفوظ أوفلاين" else "${item.pagesCount} صفحة"} • محمي",
+                                text = when {
+                                    cachedSizeLabel != null -> "${item.subject} • $cachedSizeLabel • أوفلاين ✓"
+                                    else -> "${item.subject} • ${item.pagesCount} صفحة • محمي"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (cachedSizeLabel != null) AccentEmerald else Color.White.copy(alpha = 0.78f),
                                 maxLines = 1,
                             )
                         }
@@ -1969,17 +2007,17 @@ fun InAppPdfViewerScreen(
 
                 if (cachedPdfFile != null && viewMode == 0) {
                     IconButton(onClick = { pdfZoom = (pdfZoom - 0.1f).coerceAtLeast(0.85f) }) {
-                        Icon(Icons.Rounded.ZoomOut, contentDescription = "تصغير")
+                        Icon(Icons.Rounded.ZoomOut, contentDescription = "تصغير", tint = Color.White)
                     }
                     IconButton(onClick = { pdfZoom = (pdfZoom + 0.1f).coerceAtMost(1.45f) }) {
-                        Icon(Icons.Rounded.ZoomIn, contentDescription = "تكبير")
+                        Icon(Icons.Rounded.ZoomIn, contentDescription = "تكبير", tint = Color.White)
                     }
                 } else {
                     IconButton(onClick = { fontSizeSp = (fontSizeSp - 2).coerceAtLeast(13) }, modifier = Modifier.testTag("pdf_font_decrease")) {
-                        Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير الخط")
+                        Icon(Icons.Rounded.TextDecrease, contentDescription = "تصغير الخط", tint = Color.White)
                     }
                     IconButton(onClick = { fontSizeSp = (fontSizeSp + 2).coerceAtMost(24) }, modifier = Modifier.testTag("pdf_font_increase")) {
-                        Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير الخط")
+                        Icon(Icons.Rounded.TextIncrease, contentDescription = "تكبير الخط", tint = Color.White)
                     }
                 }
             }
@@ -2030,15 +2068,41 @@ fun InAppPdfViewerScreen(
             )
         } else if (viewMode == 0 && pdfDownloading) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
-                    CircularProgressIndicator(color = QimmaGold)
-                    Text("جاري تحميل ملف PDF داخل التطبيق...", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    LinearProgressIndicator(
-                        progress = { pdfProgress.coerceIn(0.05f, 1f) },
-                        color = QimmaGold,
-                        modifier = Modifier.fillMaxWidth(0.7f).height(6.dp).clip(RoundedCornerShape(100.dp)),
-                    )
-                    Text("${(pdfProgress * 100).toInt()}% • يُفتح بعد ذلك أوفلاين فوراً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.4f)),
+                    modifier = Modifier.padding(24.dp).fillMaxWidth(0.88f),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        CircularProgressIndicator(color = QimmaGold, strokeWidth = 3.dp)
+                        Text("جاري تنزيل ملف PDF للعمل أوفلاين...", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                        LinearProgressIndicator(
+                            progress = { (pdfDlDetail?.progress ?: pdfProgress).coerceIn(0.05f, 1f) },
+                            color = QimmaGold,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(100.dp)),
+                        )
+                        val detailText = pdfDlDetail?.let { OfflineMediaManager.formatDownloadStatus(it) }
+                            ?: "${(pdfProgress * 100).toInt()}%"
+                        Text(
+                            text = detailText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = QimmaGold,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = "بعد انتهاء التحميل سيُفتح فوراً بدون إنترنت في أي وقت ✓",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         } else if (viewMode == 0 && embedPreviewUrl != null) {
@@ -2173,26 +2237,42 @@ fun InAppPdfViewerScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AlQimmaGradientButton(
-                    text = if (savedOffline) "محفوظة داخل التطبيق ✓" else "حفظ أوفلاين داخل التطبيق",
-                    icon = if (savedOffline) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                    goldAccent = !savedOffline,
+                    text = when {
+                        pdfDownloading -> pdfDlDetail?.let { "جاري التنزيل ${OfflineMediaManager.formatDownloadStatus(it)}" } ?: "جاري التنزيل..."
+                        cachedPdfFile != null -> "متاح أوفلاين (${OfflineMediaManager.formatBytes(cachedPdfFile!!.length())}) ✓"
+                        savedOffline -> "محفوظة داخل التطبيق ✓"
+                        else -> "تنزيل وحفظ أوفلاين"
+                    },
+                    icon = if (cachedPdfFile != null || savedOffline) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                    goldAccent = cachedPdfFile == null && !savedOffline,
                     onClick = {
+                        if (pdfDownloading) return@AlQimmaGradientButton
                         if (canDownloadRealPdf && cachedPdfFile == null) {
                             pdfDownloading = true
+                            pdfDlDetail = DownloadProgress(progress = 0.04f)
                             scope.launch {
-                                OfflineMediaManager.downloadPdfToAppCache(context, item.id, item.pdfUrl, onProgress = { pdfProgress = it })
-                                    .onSuccess {
-                                        cachedPdfFile = it
-                                        savedOffline = true
-                                        pdfDownloading = false
-                                        onNotify("تم تنزيل ملف PDF وحفظه أوفلاين داخل التطبيق ✓")
-                                    }
-                                    .onFailure {
-                                        pdfDownloading = false
-                                        WatchAndDownloadStore.saveStudySheetOffline(context, item)
-                                        savedOffline = true
-                                        onNotify("تم حفظ الملخص الرقمي داخل التطبيق أوفلاين ✓")
-                                    }
+                                OfflineMediaManager.downloadPdfToAppCache(
+                                    context = context,
+                                    itemId = item.id,
+                                    rawUrl = item.pdfUrl,
+                                    onProgressDetail = { dp ->
+                                        pdfProgress = dp.progress
+                                        pdfDlDetail = dp
+                                    },
+                                ).onSuccess { file ->
+                                    cachedPdfFile = file
+                                    savedOffline = true
+                                    pdfDownloading = false
+                                    pdfDlDetail = null
+                                    WatchAndDownloadStore.saveStudySheetOffline(context, item)
+                                    onNotify("تم تنزيل ملف PDF (${OfflineMediaManager.formatBytes(file.length())}) • متاح أوفلاين ✓")
+                                }.onFailure {
+                                    pdfDownloading = false
+                                    pdfDlDetail = null
+                                    WatchAndDownloadStore.saveStudySheetOffline(context, item)
+                                    savedOffline = true
+                                    onNotify("تم حفظ الملخص الرقمي داخل التطبيق أوفلاين ✓")
+                                }
                             }
                         } else {
                             WatchAndDownloadStore.saveStudySheetOffline(context, item)
@@ -2258,7 +2338,7 @@ private fun InAppPdfEmbedWebView(
 
     LaunchedEffect(previewUrl, reloadNonce, isLoading) {
         if (isLoading && !hasError) {
-            delay(8_500L)
+            delay(5_000L)
             if (isLoading) isLoading = false
         }
     }

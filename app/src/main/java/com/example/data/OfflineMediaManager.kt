@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 data class OfflineLessonEntry(
     val lessonId: String,
@@ -20,6 +21,14 @@ data class OfflineLessonEntry(
     val videoUrl: String,
     val hasLocalVideoFile: Boolean,
     val savedAtMs: Long,
+)
+
+data class DownloadProgress(
+    val bytesRead: Long = 0L,
+    val totalBytes: Long = -1L,
+    val progress: Float = 0f,
+    val speedBytesPerSec: Long = 0L,
+    val etaSeconds: Long? = null,
 )
 
 /**
@@ -170,11 +179,61 @@ object OfflineMediaManager {
         return f.exists() && f.length() > 512L
     }
 
+    fun cachedPdfSizeBytes(context: Context, itemId: String): Long {
+        val f = cachedPdfFile(context, itemId)
+        return if (f.exists() && f.length() > 512L) f.length() else 0L
+    }
+
+    fun formatBytes(bytes: Long): String {
+        if (bytes <= 0L) return "0 KB"
+        val kb = bytes / 1024.0
+        return when {
+            kb < 1024.0 -> "${kb.toInt().coerceAtLeast(1)} KB"
+            kb < 1024.0 * 1024.0 -> String.format(Locale.US, "%.1f MB", kb / 1024.0)
+            else -> String.format(Locale.US, "%.2f GB", kb / (1024.0 * 1024.0))
+        }
+    }
+
+    fun formatEtaArabic(etaSeconds: Long?): String {
+        val sec = etaSeconds ?: return ""
+        if (sec <= 0L) return ""
+        return when {
+            sec < 60L -> "متبقي ~$sec ث"
+            sec < 3600L -> {
+                val mins = sec / 60L
+                val rem = sec % 60L
+                if (rem == 0L) "متبقي ~$mins د" else "متبقي ~$mins د و $rem ث"
+            }
+            else -> {
+                val hrs = sec / 3600L
+                val mins = (sec % 3600L) / 60L
+                "متبقي ~$hrs س و $mins د"
+            }
+        }
+    }
+
+    fun formatDownloadStatus(dp: DownloadProgress): String {
+        val pct = (dp.progress * 100f).toInt().coerceIn(0, 100)
+        val sizePart = if (dp.totalBytes > 0L) {
+            "${formatBytes(dp.bytesRead)} / ${formatBytes(dp.totalBytes)}"
+        } else {
+            formatBytes(dp.bytesRead)
+        }
+        val etaPart = formatEtaArabic(dp.etaSeconds)
+        val parts = mutableListOf<String>()
+        if (dp.totalBytes > 0L) parts += "$pct%"
+        parts += sizePart
+        if (dp.speedBytesPerSec > 0L) parts += "${formatBytes(dp.speedBytesPerSec)}/ث"
+        if (etaPart.isNotBlank()) parts += etaPart
+        return parts.joinToString(" • ")
+    }
+
     suspend fun downloadPdfToAppCache(
         context: Context,
         itemId: String,
         rawUrl: String,
         onProgress: (Float) -> Unit = {},
+        onProgressDetail: (DownloadProgress) -> Unit = {},
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val downloadUrl = resolveDirectPdfDownloadUrl(rawUrl)
@@ -185,7 +244,7 @@ object OfflineMediaManager {
             val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
-                readTimeout = 25_000
+                readTimeout = 30_000
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AlQimmaApp/1.0")
                 setRequestProperty("Accept", "application/pdf,application/octet-stream,*/*")
             }
@@ -197,6 +256,8 @@ object OfflineMediaManager {
                 }
                 val contentType = conn.contentType.orEmpty().lowercase()
                 val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: -1L
+                val startMs = System.currentTimeMillis()
+                var lastEmitMs = 0L
                 var readTotal = 0L
                 conn.inputStream.use { input ->
                     tmp.outputStream().use { out ->
@@ -205,8 +266,17 @@ object OfflineMediaManager {
                         while (input.read(buf).also { n = it } != -1) {
                             out.write(buf, 0, n)
                             readTotal += n
-                            if (totalBytes > 0L) {
-                                onProgress((readTotal.toFloat() / totalBytes).coerceIn(0f, 1f))
+                            val nowMs = System.currentTimeMillis()
+                            if (nowMs - lastEmitMs >= 160L) {
+                                lastEmitMs = nowMs
+                                val elapsedSec = ((nowMs - startMs).coerceAtLeast(1L)) / 1000.0
+                                val speed = (readTotal / elapsedSec).toLong().coerceAtLeast(0L)
+                                val frac = if (totalBytes > 0L) (readTotal.toFloat() / totalBytes).coerceIn(0f, 0.99f) else 0f
+                                val eta = if (totalBytes > 0L && speed > 0L) {
+                                    ((totalBytes - readTotal).coerceAtLeast(0L) / speed)
+                                } else null
+                                if (totalBytes > 0L) onProgress(frac)
+                                onProgressDetail(DownloadProgress(readTotal, totalBytes, frac, speed, eta))
                             }
                         }
                     }
@@ -225,6 +295,7 @@ object OfflineMediaManager {
                 if (target.exists()) target.delete()
                 tmp.renameTo(target)
                 onProgress(1f)
+                onProgressDetail(DownloadProgress(target.length(), target.length(), 1f, 0L, 0L))
                 target
             } finally {
                 conn.disconnect()
@@ -244,10 +315,16 @@ object OfflineMediaManager {
         return f.exists() && f.length() > 1024L
     }
 
+    fun cachedVideoSizeBytes(context: Context, lessonId: String): Long {
+        val f = cachedVideoFile(context, lessonId)
+        return if (f.exists() && f.length() > 1024L) f.length() else 0L
+    }
+
     suspend fun downloadDirectVideoToApp(
         context: Context,
         lesson: Lesson,
         onProgress: (Float) -> Unit = {},
+        onProgressDetail: (DownloadProgress) -> Unit = {},
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             if (!isDirectVideoUrl(lesson.videoUrl)) {
@@ -268,6 +345,8 @@ object OfflineMediaManager {
                     throw IllegalStateException("تعذّر تنزيل الفيديو (HTTP $code)")
                 }
                 val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: -1L
+                val startMs = System.currentTimeMillis()
+                var lastEmitMs = 0L
                 var readTotal = 0L
                 conn.inputStream.use { input ->
                     tmp.outputStream().use { out ->
@@ -276,8 +355,17 @@ object OfflineMediaManager {
                         while (input.read(buf).also { n = it } != -1) {
                             out.write(buf, 0, n)
                             readTotal += n
-                            if (totalBytes > 0L) {
-                                onProgress((readTotal.toFloat() / totalBytes).coerceIn(0f, 1f))
+                            val nowMs = System.currentTimeMillis()
+                            if (nowMs - lastEmitMs >= 160L) {
+                                lastEmitMs = nowMs
+                                val elapsedSec = ((nowMs - startMs).coerceAtLeast(1L)) / 1000.0
+                                val speed = (readTotal / elapsedSec).toLong().coerceAtLeast(0L)
+                                val frac = if (totalBytes > 0L) (readTotal.toFloat() / totalBytes).coerceIn(0f, 0.99f) else 0f
+                                val eta = if (totalBytes > 0L && speed > 0L) {
+                                    ((totalBytes - readTotal).coerceAtLeast(0L) / speed)
+                                } else null
+                                if (totalBytes > 0L) onProgress(frac)
+                                onProgressDetail(DownloadProgress(readTotal, totalBytes, frac, speed, eta))
                             }
                         }
                     }
@@ -286,6 +374,7 @@ object OfflineMediaManager {
                 tmp.renameTo(target)
                 saveOfflineLessonPack(context, lesson, hasLocalVideo = true)
                 onProgress(1f)
+                onProgressDetail(DownloadProgress(target.length(), target.length(), 1f, 0L, 0L))
                 target
             } finally {
                 conn.disconnect()

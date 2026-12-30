@@ -13,12 +13,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +69,8 @@ import com.example.data.SubscriptionCode
 import com.example.data.SupportTicket
 import com.example.data.TaskPriority
 import com.example.data.TeacherQuestion
+import com.example.data.TicketCategory
+import com.example.data.TicketStatus
 import com.example.data.UserProfile
 import com.example.data.UserRole
 import com.example.data.VerificationStatus
@@ -118,6 +127,7 @@ fun GuestModeContent(
     val localUsers = remember(guestProfile) { mutableStateListOf(guestProfile.toUserProfile()) }
     val localTeacherQuestions = remember { mutableStateListOf<TeacherQuestion>() }
     val localSupportTickets = remember { mutableStateListOf<SupportTicket>() }
+    var showSupportDialog by remember { mutableStateOf(false) }
     var lastGeneratedCodes by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val localTasks = remember(accountId) {
@@ -577,50 +587,52 @@ fun GuestModeContent(
         )
     } else {
         Column(modifier = Modifier.fillMaxSize()) {
-            Surface(
-                color = (if (isLocalOwner) QimmaGold else AccentEmerald).copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, (if (isLocalOwner) QimmaGold else AccentEmerald).copy(alpha = 0.4f)),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            if (selectedTab != 5) {
+                Surface(
+                    color = (if (isLocalOwner) QimmaGold else AccentEmerald).copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, (if (isLocalOwner) QimmaGold else AccentEmerald).copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                 ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(
-                            imageVector = if (isLocalOwner) Icons.Rounded.WorkspacePremium else Icons.Rounded.VerifiedUser,
-                            contentDescription = null,
-                            tint = if (isLocalOwner) QimmaGold else AccentEmerald,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "@${guestProfile.username} • ${if (isLocalOwner) "استوديو المالك المحلي" else guestProfile.gradeTitleAr}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    TextButton(
-                        onClick = if (isLocalOwner) { { onSetOwnerDashboard(true) } } else onExitToLogin,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("guest_banner_action_button"),
-                    ) {
-                        Text(
-                            text = if (isLocalOwner) "لوحة المالك" else "تبديل / Google",
-                            color = QimmaGold,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = if (isLocalOwner) Icons.Rounded.WorkspacePremium else Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = if (isLocalOwner) QimmaGold else AccentEmerald,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "@${guestProfile.username} • ${if (isLocalOwner) "استوديو المالك المحلي" else guestProfile.gradeTitleAr}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            onClick = if (isLocalOwner) { { onSetOwnerDashboard(true) } } else onExitToLogin,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("guest_banner_action_button"),
+                        ) {
+                            Text(
+                                text = if (isLocalOwner) "لوحة المالك" else "تبديل / Google",
+                                color = QimmaGold,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
                     }
                 }
             }
@@ -652,12 +664,7 @@ fun GuestModeContent(
                             onOpenOwnerDashboard = { if (isLocalOwner) onSetOwnerDashboard(true) },
                             onOpenCompetitions = { onSetCompetitions(true) },
                             onOpenTools = { onSetToolsTab(it) },
-                            onOpenSupport = {
-                                openTelegramSupport(
-                                    context,
-                                    "السلام عليكم، أحتاج مساعدة في منصة القمة.\nالاسم: ${guestProfile.displayName}\nاليوزر: @${guestProfile.username}",
-                                )
-                            },
+                            onOpenSupport = { showSupportDialog = true },
                             onOpenParentMode = { onSetParentMode(true) },
                             onOpenAchievements = { onSelectTab(4) },
                             onOpenPlans = { onSetPlansSheet(true) },
@@ -802,9 +809,6 @@ fun GuestModeContent(
                                     if (newlyJoined) {
                                         localJoinedIds = LocalSocialStore.getJoinedCommunityIds(context, accountId)
                                         localMembershipVersion += 1
-                                        onNotify("تم الانضمام إلى «${comm.name}» بنجاح ✓")
-                                    } else {
-                                        onNotify("أنت منضم بالفعل!")
                                     }
                                 },
                                 onLeaveCommunity = { commId ->
@@ -895,12 +899,7 @@ fun GuestModeContent(
                             onOpenRedeemCode = { onSetPlansSheet(true) },
                             onOpenOwnerDashboard = { if (isLocalOwner) onSetOwnerDashboard(true) },
                             onOpenParentMode = { onSetParentMode(true) },
-                            onOpenSupport = {
-                                openTelegramSupport(
-                                    context,
-                                    "السلام عليكم، أحتاج مساعدة.\nالاسم: ${guestProfile.displayName}\nاليوزر: @${guestProfile.username}",
-                                )
-                            },
+                            onOpenSupport = { showSupportDialog = true },
                             onAddTask = { title, subj, due, priority ->
                                 localTasks.add(
                                     0,
@@ -985,6 +984,95 @@ fun GuestModeContent(
         }
     }
 
+    if (showSupportDialog) {
+        var ticketCategory by remember { mutableStateOf(TicketCategory.TECHNICAL) }
+        var ticketSubject by remember { mutableStateOf("") }
+        var ticketMessage by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSupportDialog = false },
+            title = { Text("الدعم الفني داخل القمة", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "أرسل سؤالك أو مشكلتك مباشرة من داخل التطبيق. لمزامنة التذكرة سحابياً مع المالك عبر جميع الأجهزة يمكنك ربط حسابك بـ Google.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(TicketCategory.entries) { cat ->
+                            FilterChip(
+                                selected = ticketCategory == cat,
+                                onClick = { ticketCategory = cat },
+                                label = { Text(cat.labelAr) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = ticketSubject,
+                        onValueChange = { ticketSubject = it },
+                        label = { Text("عنوان الرسالة") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("guest_support_subject_input"),
+                    )
+                    OutlinedTextField(
+                        value = ticketMessage,
+                        onValueChange = { ticketMessage = it },
+                        label = { Text("اشرح التفاصيل") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("guest_support_message_input"),
+                    )
+                    if (!isLocalOwner) {
+                        TextButton(
+                            onClick = {
+                                showSupportDialog = false
+                                onExitToLogin()
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("تسجيل الدخول بـ Google للمزامنة السحابية", color = QimmaGold, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = ticketSubject.isNotBlank() && ticketMessage.isNotBlank(),
+                    onClick = {
+                        localSupportTickets.add(
+                            0,
+                            SupportTicket(
+                                id = UUID.randomUUID().toString(),
+                                userId = accountId,
+                                studentName = "${guestProfile.displayName} (@${guestProfile.username})",
+                                category = ticketCategory.name,
+                                subject = ticketSubject.trim(),
+                                message = ticketMessage.trim(),
+                                status = TicketStatus.OPEN.name,
+                            ),
+                        )
+                        showSupportDialog = false
+                        onNotify("تم حفظ تذكرة الدعم بنجاح داخل التطبيق ✓")
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("guest_support_send_button"),
+                ) {
+                    Text("إرسال التذكرة", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSupportDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+
     if (showPlansSheet) {
         SubscriptionPlansSheet(
             currentPlan = if (isLocalOwner) PlanTier.YEARLY else PlanTier.FREE,
@@ -993,7 +1081,7 @@ fun GuestModeContent(
             gradeLabel = guestProfile.gradeTitleAr,
             onOpenRedeemCode = {
                 onSetPlansSheet(false)
-                onNotify("لتفعيل كود اشتراك سحابي على حسابك، اربط حسابك بـ Google أو تواصل عبر تليجرام.")
+                onNotify("لتفعيل كود اشتراك سحابي على حسابك، اربط حسابك بـ Google من شاشة الدخول.")
             },
             onDismiss = { onSetPlansSheet(false) },
         )

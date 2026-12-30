@@ -338,13 +338,6 @@ class MainViewModel(
             _isBusy.value = true
             try {
                 repository.joinCommunity(community, displayName)
-                    .onSuccess { newlyJoined ->
-                        _toastMessage.value = if (newlyJoined) {
-                            "تم الانضمام بنجاح إلى «${community.name}» ✓"
-                        } else {
-                            "أنت منضم بالفعل!"
-                        }
-                    }
                     .onFailure { _toastMessage.value = it.friendlyArabicMessage() }
             } finally {
                 _isBusy.value = false

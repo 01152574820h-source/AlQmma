@@ -1022,13 +1022,13 @@ private fun AuthenticatedShell(
                         }
 
                         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            // Top Floating Pill Bar
-                            if (!hideChromeForFullScreenMedia) {
+                            // Top Floating Pill Bar (hidden on full-screen video lesson and Shorts reels)
+                            if (!hideChromeForFullScreenMedia && selectedTab != TAB_SHORTS) {
                                 FloatingTopPillBar(
                                     isAccountSelected = selectedTab == TAB_ACCOUNT,
                                     isAdmin = isAdmin && !previewAsStudent,
                                     hasPro = profile?.hasProAccess == true && !(isAdmin && previewAsStudent),
-                                    onOpenSupport = { supportInitialTab = 1 },
+                                    onOpenSupport = { supportInitialTab = 0 },
                                     onOpenPlans = { showPlansSheet = true },
                                     onOpenLibrary = { toolsInitialTab = 0 },
                                     onOpenTimer = { toolsInitialTab = 2 },

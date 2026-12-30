@@ -58,6 +58,7 @@ import com.example.data.TicketStatus
 import com.example.data.Track
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
+import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
@@ -680,25 +681,70 @@ fun OwnerLibraryAndShortsTab(
 
         AlertDialog(
             onDismissRequest = { showAddShort = false },
-            title = { Text("إضافة مقطع ريلز القمة") },
+            title = { Text("إضافة ريل / نصيحة سريعة") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الفكرة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("عنوان التركة أو النصيحة") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subj == s, onClick = { subj = s }, label = { Text(s) }) }
+                        items(EGYPTIAN_SUBJECTS.take(8)) { s ->
+                            FilterChip(
+                                selected = subj == s,
+                                onClick = { subj = s },
+                                label = { Text(s) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(GradeScope.entries) { g -> FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) }) }
+                        items(GradeScope.entries) { g ->
+                            FilterChip(
+                                selected = grade == g,
+                                onClick = { grade = g },
+                                label = { Text(g.labelAr) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
                     }
-                    OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("صانع المحتوى / المدرس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = takeaway, onValueChange = { takeaway = it }, label = { Text("الخلاصة في 60 ثانية") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط الفيديو (HTTPS اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = teacher,
+                        onValueChange = { teacher = it },
+                        label = { Text("صانع المحتوى / المدرس") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = takeaway,
+                        onValueChange = { takeaway = it },
+                        label = { Text("الزتونة / النصيحة (تظهر للطالب)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                    )
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("رابط فيديو قصير (اختياري)") },
+                        supportingText = {
+                            Text("اتركه فارغاً لنشر بطاقة نصيحة تفاعلية على ستايل تيك توك، أو ضع رابط فيديو قصير أقل من 5 دقائق (YouTube Short / TikTok / MP4).")
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AccessLevel.entries.forEach { a ->
                             FilterChip(
                                 selected = access == a,
                                 onClick = { access = a },
                                 label = { Text(if (a == AccessLevel.PRO) "حصري VIP" else "مجاني للكل") },
+                                modifier = Modifier.heightIn(min = 48.dp),
                             )
                         }
                     }
@@ -707,9 +753,9 @@ fun OwnerLibraryAndShortsTab(
             confirmButton = {
                 TextButton(enabled = title.isNotBlank() && takeaway.isNotBlank(), onClick = {
                     if (onCreateShortWithAccess != null) {
-                        onCreateShortWithAccess(title, subj, grade, teacher, 60, takeaway, url, access)
+                        onCreateShortWithAccess(title, subj, grade, teacher, 45, takeaway, url.trim(), access)
                     } else {
-                        onCreateShort(title, subj, grade, teacher, 60, takeaway, url)
+                        onCreateShort(title, subj, grade, teacher, 45, takeaway, url.trim())
                     }
                     showAddShort = false
                 }) { Text("نشر") }
@@ -732,37 +778,78 @@ fun OwnerSupportTab(
     var replyingTicket by remember { mutableStateOf<SupportTicket?>(null) }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("أسئلة الطلاب للمعلمين (${questions.size})", style = MaterialTheme.typography.titleMedium) }
+        item { Text("أسئلة الطلاب للمعلمين (${questions.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (questions.isEmpty()) {
+            item {
+                AlQimmaEmptyState(
+                    title = "لا توجد أسئلة جديدة",
+                    message = "عندما يرسل الطلاب أسئلة للمعلمين ستظهر هنا للرد عليها.",
+                    icon = Icons.Rounded.Reply,
+                )
+            }
+        }
         items(questions, key = { it.id }) { q ->
             val answered = q.statusEnum == QuestionStatus.ANSWERED
             AlQimmaCard(borderColor = (if (answered) StatusSuccessDark else StatusWarningDark).copy(0.4f)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AlQimmaBadge(text = q.subject)
-                            AlQimmaBadge(text = q.statusEnum.labelAr, containerColor = (if (answered) StatusSuccessDark else StatusWarningDark).copy(0.18f), contentColor = if (answered) StatusSuccessDark else StatusWarningDark)
+                            AlQimmaBadge(
+                                text = if (answered) "تم الرد ✓" else "قيد الانتظار",
+                                containerColor = (if (answered) StatusSuccessDark else StatusWarningDark).copy(0.18f),
+                                contentColor = if (answered) StatusSuccessDark else StatusWarningDark,
+                            )
                         }
-                        Spacer(Modifier.height(4.dp))
                         Text("${q.studentName}: ${q.questionText}", style = MaterialTheme.typography.bodyMedium)
+                        if (q.answerText.isNotBlank()) {
+                            Text(
+                                text = "رد الإدارة: ${q.answerText}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StatusSuccessDark,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                     IconButton(onClick = { replyingQuestion = q }) { Icon(Icons.Rounded.Reply, contentDescription = "الرد", tint = QimmaGold) }
                 }
             }
         }
 
-        item { Text("تذاكر الدعم الفني (${tickets.size})", style = MaterialTheme.typography.titleMedium) }
+        item { Text("تذاكر الدعم الفني (${tickets.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (tickets.isEmpty()) {
+            item {
+                AlQimmaEmptyState(
+                    title = "لا توجد تذاكر دعم حالياً",
+                    message = "كل التذاكر المرسلة من داخل التطبيق ستصل هنا مباشرة.",
+                    icon = Icons.Rounded.Reply,
+                )
+            }
+        }
         items(tickets, key = { it.id }) { t ->
             val resolved = t.statusEnum == TicketStatus.RESOLVED
-            AlQimmaCard {
+            val statusColor = if (resolved) StatusSuccessDark else StatusWarningDark
+            AlQimmaCard(borderColor = statusColor.copy(0.4f)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AlQimmaBadge(text = t.categoryEnum.labelAr)
-                            AlQimmaBadge(text = t.statusEnum.labelAr)
+                            AlQimmaBadge(
+                                text = if (resolved) "تم الرد ✓" else "قيد الانتظار",
+                                containerColor = statusColor.copy(0.18f),
+                                contentColor = statusColor,
+                            )
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text("${t.studentName} — ${t.subject}", style = MaterialTheme.typography.titleSmall)
+                        Text("${t.studentName} — ${t.subject}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(t.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (t.adminReply.isNotBlank()) {
+                            Text(
+                                text = "رد الإدارة: ${t.adminReply}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StatusSuccessDark,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                     IconButton(onClick = { replyingTicket = t }) { Icon(Icons.Rounded.Reply, contentDescription = "رد وإغلاق", tint = if (resolved) StatusSuccessDark else QimmaElectric) }
                 }

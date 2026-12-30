@@ -97,4 +97,44 @@ class MediaAndPdfHelperTest {
         assertTrue(directHtml!!.contains("youtube-nocookie.com/embed/l6K3A0ieuWY"))
         assertTrue(directHtml.contains(MediaUrlHelper.YOUTUBE_EMBED_ORIGIN))
     }
+
+    @Test
+    fun downloadProgressHelpers_formatBytesSpeedAndEta() {
+        assertEquals("0 KB", OfflineMediaManager.formatBytes(0L))
+        assertEquals("512 KB", OfflineMediaManager.formatBytes(512L * 1024L))
+        assertEquals("2.5 MB", OfflineMediaManager.formatBytes((2.5 * 1024 * 1024).toLong()))
+
+        assertEquals("متبقي ~15 ث", OfflineMediaManager.formatEtaArabic(15L))
+        assertEquals("متبقي ~2 د", OfflineMediaManager.formatEtaArabic(120L))
+        assertEquals("متبقي ~1 د و 30 ث", OfflineMediaManager.formatEtaArabic(90L))
+        assertEquals("", OfflineMediaManager.formatEtaArabic(null))
+
+        val status = OfflineMediaManager.formatDownloadStatus(
+            com.example.data.DownloadProgress(
+                bytesRead = 2L * 1024L * 1024L,
+                totalBytes = 4L * 1024L * 1024L,
+                progress = 0.5f,
+                speedBytesPerSec = 512L * 1024L,
+                etaSeconds = 4L,
+            )
+        )
+        assertTrue(status.contains("50%"))
+        assertTrue(status.contains("2.0 MB / 4.0 MB"))
+        assertTrue(status.contains("512 KB/ث"))
+        assertTrue(status.contains("متبقي ~4 ث"))
+    }
+
+    @Test
+    fun seededShortsAndCompetitions_haveZeroFakeCounts() {
+        val shorts = CurriculumSeed.localBundledShorts()
+        assertTrue("Expected seeded tip shorts", shorts.isNotEmpty())
+        shorts.forEach { s ->
+            assertEquals("Short ${s.id} should start with 0 real likes", 0L, s.likesCount)
+            assertTrue("Short ${s.id} duration (${s.durationSec}s) must be <= 60s", s.durationSec in 15L..60L)
+            assertTrue("Short ${s.id} must not bundle a long YouTube lecture URL", s.youtubeUrl.isBlank())
+        }
+        CurriculumSeed.localBundledCompetitions().forEach { c ->
+            assertEquals("Competition ${c.id} should start with 0 real participants", 0L, c.participantCount)
+        }
+    }
 }

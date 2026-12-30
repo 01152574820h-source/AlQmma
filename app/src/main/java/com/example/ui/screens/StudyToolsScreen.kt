@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -68,6 +69,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -83,6 +85,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +107,7 @@ import com.example.data.AccessLevel
 import com.example.data.BaccalaureateTrack
 import com.example.data.CreatorShortsStore
 import com.example.data.CurriculumFilter
+import com.example.data.DownloadProgress
 import com.example.data.EducationSystem
 import com.example.data.Grade
 import com.example.data.LibraryItem
@@ -126,6 +130,7 @@ import com.example.ui.components.CommentsBottomSheet
 import com.example.ui.components.CreatorSubmissionSheet
 import com.example.ui.components.InAppPdfViewerScreen
 import com.example.ui.components.InAppYouTubeWebView
+import com.example.ui.components.TikTokTipReelCard
 import com.example.ui.components.UnifiedShortPlayer
 import com.example.ui.components.YouTubeThumbnailImage
 import com.example.ui.components.accentTextColor
@@ -138,6 +143,7 @@ import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -295,11 +301,14 @@ private fun LibraryTab(
     selectedBacElective: String = "",
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedSubject by remember { mutableStateOf("الكل") }
     var searchQuery by remember { mutableStateOf("") }
     var filterMyGrade by remember { mutableStateOf(true) }
     var showOfflineOnly by remember { mutableStateOf(false) }
     val savedFlags = remember { mutableStateMapOf<String, Boolean>() }
+    val activeDownloads = remember { mutableStateMapOf<String, DownloadProgress>() }
+    val cachedSizes = remember { mutableStateMapOf<String, Long>() }
 
     when (libraryState) {
         is UiState.Loading -> AlQimmaLoadingBox("جاري تحميل المذكرات...")
@@ -383,118 +392,190 @@ private fun LibraryTab(
                     ) {
                         items(filtered, key = { it.id }) { item ->
                             val locked = item.accessEnum == AccessLevel.PRO && !hasPro
-                            val isSaved = savedFlags[item.id]
-                                ?: remember(item.id) { WatchAndDownloadStore.isLibrarySavedOffline(context, item.id) }
+                            val cachedSize = cachedSizes[item.id]
+                                ?: remember(item.id) { OfflineMediaManager.cachedPdfSizeBytes(context, item.id) }
+                            val isRealPdfCached = cachedSize > 0L
+                            val isSaved = isRealPdfCached || (savedFlags[item.id]
+                                ?: remember(item.id) { WatchAndDownloadStore.isLibrarySavedOffline(context, item.id) })
+                            val activeDl = activeDownloads[item.id]
+                            val canRealDownload = remember(item.pdfUrl) {
+                                OfflineMediaManager.resolveDirectPdfDownloadUrl(item.pdfUrl) != null
+                            }
                             val coverUrl = remember(item.coverImageUrl) {
                                 OfflineMediaManager.resolveCoverImageUrl(item.coverImageUrl)
                             }
                             AlQimmaCard(
                                 onClick = { if (locked) onOpenRedeemCode() else onOpenNote(item) },
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(68.dp)
-                                            .height(92.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    if (locked) listOf(QimmaGold.copy(0.28f), NavyDeep)
-                                                    else listOf(QimmaPrimary.copy(0.55f), NavyDeep)
-                                                )
-                                            ),
-                                        contentAlignment = Alignment.Center,
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        if (coverUrl != null) {
-                                            AsyncImage(
-                                                model = coverUrl,
-                                                contentDescription = item.title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        } else {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier.padding(6.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.PictureAsPdf,
-                                                    contentDescription = null,
-                                                    tint = if (locked) QimmaGold else Color.White,
-                                                    modifier = Modifier.size(26.dp),
-                                                )
-                                                Text(
-                                                    text = "PDF",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = QimmaGold,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                )
-                                            }
-                                        }
-                                        if (locked && coverUrl != null) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(NavyDeep.copy(alpha = 0.52f)),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(Icons.Rounded.Lock, contentDescription = "محتوى مشتركين", tint = QimmaGold, modifier = Modifier.size(26.dp))
-                                            }
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            AlQimmaBadge(text = item.subject)
-                                            AlQimmaBadge(
-                                                text = if (locked) "مشتركين" else "مجاني",
-                                                containerColor = if (locked) QimmaGold.copy(0.2f) else StatusSuccessDark.copy(0.18f),
-                                                contentColor = if (locked) QimmaGold else StatusSuccessDark,
-                                            )
-                                            if (isSaved) {
-                                                AlQimmaBadge(
-                                                    text = "محفوظ ✓",
-                                                    containerColor = StatusSuccessDark.copy(0.16f),
-                                                    contentColor = StatusSuccessDark,
-                                                    icon = Icons.Rounded.BookmarkAdded,
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(
-                                            item.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            "${item.teacherName} • ${item.pagesCount} صفحة • معاينة وتنزيل داخل التطبيق",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    if (!locked) {
-                                        IconButton(
-                                            onClick = {
-                                                WatchAndDownloadStore.downloadLibraryItem(context, item)
-                                                    .onSuccess { msg ->
-                                                        savedFlags[item.id] = true
-                                                        onNotify(msg)
-                                                    }
-                                                    .onFailure {
-                                                        onNotify("تعذّر التنزيل حالياً")
-                                                    }
-                                            },
-                                            modifier = Modifier.testTag("library_download_${item.id}"),
+                                        Box(
+                                            modifier = Modifier
+                                                .width(68.dp)
+                                                .height(92.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        if (locked) listOf(QimmaGold.copy(0.28f), NavyDeep)
+                                                        else listOf(QimmaPrimary.copy(0.55f), NavyDeep)
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            Icon(
-                                                imageVector = if (isSaved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                                                contentDescription = if (isSaved) "محفوظة" else "تنزيل المذكرة",
-                                                tint = if (isSaved) StatusSuccessDark else QimmaGold,
+                                            if (coverUrl != null) {
+                                                AsyncImage(
+                                                    model = coverUrl,
+                                                    contentDescription = item.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            } else {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                    modifier = Modifier.padding(6.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.PictureAsPdf,
+                                                        contentDescription = null,
+                                                        tint = if (locked) QimmaGold else Color.White,
+                                                        modifier = Modifier.size(26.dp),
+                                                    )
+                                                    Text(
+                                                        text = "PDF",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = QimmaGold,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                    )
+                                                }
+                                            }
+                                            if (locked && coverUrl != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(NavyDeep.copy(alpha = 0.52f)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(Icons.Rounded.Lock, contentDescription = "محتوى مشتركين", tint = QimmaGold, modifier = Modifier.size(26.dp))
+                                                }
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                AlQimmaBadge(text = item.subject)
+                                                AlQimmaBadge(
+                                                    text = if (locked) "مشتركين" else "مجاني",
+                                                    containerColor = if (locked) QimmaGold.copy(0.2f) else StatusSuccessDark.copy(0.18f),
+                                                    contentColor = if (locked) QimmaGold else StatusSuccessDark,
+                                                )
+                                                if (isSaved) {
+                                                    AlQimmaBadge(
+                                                        text = if (isRealPdfCached) OfflineMediaManager.formatBytes(cachedSize) else "محفوظ ✓",
+                                                        containerColor = StatusSuccessDark.copy(0.16f),
+                                                        contentColor = StatusSuccessDark,
+                                                        icon = Icons.Rounded.BookmarkAdded,
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                item.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = if (isRealPdfCached) {
+                                                    "${item.teacherName} • ${item.pagesCount} صفحة • متاح أوفلاين بدون نت ✓"
+                                                } else {
+                                                    "${item.teacherName} • ${item.pagesCount} صفحة • عرض وتنزيل أوفلاين"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (isRealPdfCached) StatusSuccessDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (!locked) {
+                                            if (activeDl != null) {
+                                                Box(
+                                                    modifier = Modifier.size(48.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        progress = { activeDl.progress.coerceIn(0.08f, 1f) },
+                                                        color = QimmaGold,
+                                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        strokeWidth = 3.dp,
+                                                        modifier = Modifier.size(28.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (canRealDownload && !isRealPdfCached) {
+                                                            activeDownloads[item.id] = DownloadProgress(progress = 0.04f)
+                                                            scope.launch {
+                                                                OfflineMediaManager.downloadPdfToAppCache(
+                                                                    context = context,
+                                                                    itemId = item.id,
+                                                                    rawUrl = item.pdfUrl,
+                                                                    onProgressDetail = { dp ->
+                                                                        activeDownloads[item.id] = dp
+                                                                    },
+                                                                ).onSuccess { file ->
+                                                                    activeDownloads.remove(item.id)
+                                                                    cachedSizes[item.id] = file.length()
+                                                                    savedFlags[item.id] = true
+                                                                    WatchAndDownloadStore.saveStudySheetOffline(context, item)
+                                                                    onNotify("تم تنزيل «${item.title}» (${OfflineMediaManager.formatBytes(file.length())}) • متاح أوفلاين ✓")
+                                                                }.onFailure { err ->
+                                                                    activeDownloads.remove(item.id)
+                                                                    WatchAndDownloadStore.saveStudySheetOffline(context, item)
+                                                                    savedFlags[item.id] = true
+                                                                    onNotify(err.message ?: "تعذّر تنزيل الملف مباشرة — تم حفظ الملخص أوفلاين")
+                                                                }
+                                                            }
+                                                        } else {
+                                                            WatchAndDownloadStore.downloadLibraryItem(context, item)
+                                                                .onSuccess { msg ->
+                                                                    savedFlags[item.id] = true
+                                                                    onNotify(msg)
+                                                                }
+                                                                .onFailure {
+                                                                    onNotify("تعذّر التنزيل حالياً")
+                                                                }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.testTag("library_download_${item.id}"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isRealPdfCached || isSaved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                                        contentDescription = if (isRealPdfCached || isSaved) "محفوظة أوفلاين" else "تنزيل المذكرة أوفلاين",
+                                                        tint = if (isRealPdfCached || isSaved) StatusSuccessDark else QimmaGold,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (activeDl != null) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            LinearProgressIndicator(
+                                                progress = { activeDl.progress.coerceIn(0.05f, 1f) },
+                                                color = QimmaGold,
+                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(100.dp)),
+                                            )
+                                            Text(
+                                                text = "جاري التنزيل: ${OfflineMediaManager.formatDownloadStatus(activeDl)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = QimmaGold,
+                                                fontWeight = FontWeight.Bold,
                                             )
                                         }
                                     }
@@ -672,23 +753,40 @@ fun ShortsFeedContent(
                         .fillMaxSize()
                         .background(NavyDeep),
                 ) {
-                    Box(modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 12.dp),
+                    ) {
                         filterBar()
                     }
-                    Box(modifier = Modifier.align(Alignment.Center).padding(24.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         AlQimmaEmptyState(
                             title = if (activeFilter == 3) "لا توجد ريلز محفوظة بعد" else "لا توجد ريلز في هذا القسم",
                             message = if (activeFilter == 3) {
                                 "اضغط على أيقونة الحفظ بجانب أي ريل لتجده هنا للمراجعة السريعة."
                             } else {
-                                "جرّب التبديل إلى «الكل» أو أرسل أول ريل لك من زر +!"
+                                "جرّب التبديل إلى «الكل» أو شارك أول نصيحة / تركة!"
                             },
                             icon = Icons.Rounded.VideoLibrary,
                         )
+                        AlQimmaGradientButton(
+                            text = "ارفع أول ريل",
+                            icon = Icons.Rounded.Add,
+                            goldAccent = true,
+                            onClick = { showCreatorSheet = true },
+                            modifier = Modifier.testTag("reels_empty_submit_button"),
+                        )
                     }
                 }
-                return
-            }
+            } else {
 
             var dataSaverEnabled by remember { mutableStateOf(OfflineMediaManager.isDataSaverEnabled(context)) }
             val endlessCount = remember(shorts.size) { if (shorts.size <= 1) shorts.size else Int.MAX_VALUE }
@@ -715,6 +813,7 @@ fun ShortsFeedContent(
             ) {
                 VerticalPager(
                     state = pagerState,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     val realIndex = page % shorts.size
@@ -743,14 +842,7 @@ fun ShortsFeedContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(
-                                start = 8.dp,
-                                end = 8.dp,
-                                top = 6.dp,
-                                bottom = (bottomInsetPadding + 8).dp,
-                            )
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(NavyDeep)
+                            .background(Color.Black)
                             .pointerInput(short.id, isLocked, accountKey) {
                                 detectTapGestures(
                                     onDoubleTap = {
@@ -820,7 +912,16 @@ fun ShortsFeedContent(
                                     )
                                 }
                             }
-                        } else if (isSettled && sourceType != ReelSourceType.UNSUPPORTED) {
+                        } else if (sourceType == ReelSourceType.UNSUPPORTED) {
+                            TikTokTipReelCard(
+                                short = short,
+                                isSettled = isSettled,
+                                bottomInsetPadding = bottomInsetPadding,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("tip_reel_card_${short.id}"),
+                            )
+                        } else if (isSettled) {
                             UnifiedShortPlayer(
                                 rawUrl = short.youtubeUrl,
                                 subject = short.subject,
@@ -830,15 +931,10 @@ fun ShortsFeedContent(
                                 requireTapToStream = dataSaverEnabled,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(bottom = 178.dp)
                                     .testTag("short_player_${short.id}"),
                             )
                         } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = 178.dp),
-                            ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
                                 YouTubeThumbnailImage(
                                     videoUrl = short.youtubeUrl,
                                     subject = short.subject,
@@ -849,17 +945,17 @@ fun ShortsFeedContent(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(NavyDeep.copy(alpha = 0.44f)),
+                                        .background(Color.Black.copy(alpha = 0.34f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = QimmaPrimary.copy(alpha = 0.9f),
-                                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.8f)),
+                                        color = Color.Black.copy(alpha = 0.56f),
+                                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.65f)),
                                         modifier = Modifier.size(64.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل المقطع", tint = Color.White, modifier = Modifier.size(34.dp))
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل المقطع", tint = Color.White, modifier = Modifier.size(36.dp))
                                         }
                                     }
                                 }
@@ -881,29 +977,29 @@ fun ShortsFeedContent(
                             )
                         }
 
-                        // Subtle dark cinema bottom vignette so text is always crisp
+                        // Subtle TikTok bottom gradient vignette so captions remain ultra-crisp
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(250.dp)
+                                .height((210 + bottomInsetPadding).dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, NavyDeep.copy(alpha = 0.92f), NavyDeep)
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.92f))
                                     )
                                 ),
                         )
 
-                        // Floating Side Action Rail (48.dp touch targets, luxury glass pills)
+                        // Floating TikTok Side Action Rail (48.dp touch targets)
                         val targetId = "short_${short.id}"
                         val count = commentCounts[targetId]
                             ?: remember(targetId) { LocalSocialStore.commentCount(context, targetId) }
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 10.dp, bottom = 24.dp),
+                                .padding(end = 10.dp, bottom = (bottomInsetPadding + 18).dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             // Creator Avatar (opens Creator Profile sheet)
                             Box(contentAlignment = Alignment.BottomCenter) {
@@ -1011,44 +1107,14 @@ fun ShortsFeedContent(
                             )
                         }
 
-                        // Bottom Caption Overlay (leaves room for side rail)
+                        // TikTok-style Bottom-Left Caption Overlay
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 78.dp, bottom = 22.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(start = 14.dp, end = 74.dp, bottom = (bottomInsetPadding + 16).dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AlQimmaBadge(
-                                    text = short.subject,
-                                    containerColor = QimmaPrimary.copy(0.28f),
-                                    contentColor = QimmaElectric,
-                                )
-                                AlQimmaBadge(
-                                    text = "${short.durationSec} ث",
-                                    containerColor = Color.White.copy(0.14f),
-                                    contentColor = Color.White,
-                                )
-                                if (vipReel) {
-                                    AlQimmaBadge(
-                                        text = "VIP",
-                                        containerColor = QimmaGold.copy(0.26f),
-                                        contentColor = QimmaGold,
-                                        icon = Icons.Rounded.WorkspacePremium,
-                                    )
-                                }
-                                if (isWatched) {
-                                    AlQimmaBadge(
-                                        text = "تمت ✓",
-                                        containerColor = StatusSuccessDark.copy(0.28f),
-                                        contentColor = StatusSuccessDark,
-                                    )
-                                }
-                            }
                             Surface(
                                 onClick = { activeCreatorName = short.teacherName },
                                 color = Color.Transparent,
@@ -1056,18 +1122,25 @@ fun ShortsFeedContent(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = short.teacherName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = QimmaGold,
+                                        text = "@${short.teacherName.replace("أ. ", "").replace("د. ", "").trim()}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
                                         fontWeight = FontWeight.ExtraBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     if (isCreatorVerified) {
-                                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Rounded.Verified, contentDescription = "موثّق", tint = QimmaGold, modifier = Modifier.size(16.dp))
+                                    }
+                                    if (vipReel) {
+                                        AlQimmaBadge(
+                                            text = "VIP",
+                                            containerColor = QimmaGold.copy(0.28f),
+                                            contentColor = QimmaGold,
+                                        )
                                     }
                                 }
                             }
@@ -1075,30 +1148,40 @@ fun ShortsFeedContent(
                                 text = short.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(0.09f),
-                                border = BorderStroke(1.dp, Color.White.copy(0.16f)),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = short.keyTakeaway,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                                )
-                            }
                             Text(
-                                text = "ريلز القمة • اسحب للأعلى للتالي ↑ (${realIndex + 1}/∞)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.56f),
+                                text = short.keyTakeaway,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.86f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 2.dp),
+                            ) {
+                                AlQimmaBadge(
+                                    text = "#${short.subject}",
+                                    containerColor = Color.White.copy(0.16f),
+                                    contentColor = Color.White,
+                                )
+                                AlQimmaBadge(
+                                    text = "${short.durationSec} ث",
+                                    containerColor = Color.Black.copy(0.42f),
+                                    contentColor = Color.White.copy(alpha = 0.9f),
+                                )
+                                if (isWatched) {
+                                    AlQimmaBadge(
+                                        text = "تمت ✓",
+                                        containerColor = StatusSuccessDark.copy(0.32f),
+                                        contentColor = StatusSuccessDark,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1111,6 +1194,7 @@ fun ShortsFeedContent(
                         .background(
                             Brush.verticalGradient(listOf(NavyDeep.copy(alpha = 0.85f), Color.Transparent))
                         )
+                        .statusBarsPadding()
                         .padding(top = 12.dp, bottom = 10.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1153,6 +1237,7 @@ fun ShortsFeedContent(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -1403,23 +1488,23 @@ private fun ReelRailAction(
     contentDescription: String,
     tag: String,
     onClick: () -> Unit,
-    containerColor: Color = NavyDeep.copy(alpha = 0.68f),
+    containerColor: Color = Color.Black.copy(alpha = 0.44f),
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onClick,
             shape = CircleShape,
             color = containerColor,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
             modifier = Modifier
                 .size(48.dp)
                 .testTag(tag),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(23.dp))
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
