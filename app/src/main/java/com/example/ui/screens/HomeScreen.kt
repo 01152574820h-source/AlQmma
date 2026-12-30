@@ -38,12 +38,15 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -137,6 +140,11 @@ fun HomeScreen(
     shortsState: UiState<List<com.example.data.StudyShort>> = UiState.Success(emptyList()),
     selectedBacElective: String = "",
     onDailyCheckIn: (streakDays: Long, xpBonus: Long) -> Unit = { _, _ -> },
+    onOpenSearch: () -> Unit = {},
+    libraryState: UiState<List<com.example.data.LibraryItem>> = UiState.Success(emptyList()),
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenTeachers: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val showOwnerEntry = isAdmin && !previewAsStudent
@@ -207,6 +215,17 @@ fun HomeScreen(
             allExams.filter { CurriculumFilter.matchesExam(it, system, grade, track, bacTrack, selectedBacElective) }
         }
     }
+    val allLibrary = (libraryState as? UiState.Success)?.data.orEmpty()
+    val myLibrary = remember(allLibrary, system, grade, track, bacTrack, selectedBacElective) {
+        if (grade == null || track == null) allLibrary
+        else allLibrary.filter { CurriculumFilter.matchesLibraryItem(it, system, grade, track, bacTrack, selectedBacElective) }
+    }
+    val completedInScope = remember(myLessons, watchedIds) {
+        myLessons.count { it.id in watchedIds }
+    }
+    val scopeProgress = remember(myLessons, completedInScope) {
+        if (myLessons.isEmpty()) 0f else (completedInScope.toFloat() / myLessons.size.toFloat()).coerceIn(0f, 1f)
+    }
     val mySubjects = remember(myLessons) {
         myLessons.map { it.subject }.distinct().sorted()
     }
@@ -272,23 +291,56 @@ fun HomeScreen(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            if (hasPro) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                if (hasPro) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        AlQimmaBadge(
+                                            text = "عضو القمة VIP الذهبي",
+                                            containerColor = QimmaGold,
+                                            contentColor = NavyDeep,
+                                            icon = Icons.Rounded.WorkspacePremium,
+                                        )
+                                        Text(
+                                            text = "كل المزايا مفتوحة",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = QimmaGold.copy(alpha = 0.9f),
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                IconButton(
+                                    onClick = onOpenNotifications,
+                                    modifier = Modifier.testTag("home_notifications_button"),
                                 ) {
-                                    AlQimmaBadge(
-                                        text = "عضو القمة VIP الذهبي",
-                                        containerColor = QimmaGold,
-                                        contentColor = NavyDeep,
-                                        icon = Icons.Rounded.WorkspacePremium,
-                                    )
-                                    Text(
-                                        text = "كل المزايا مفتوحة بلا إعلانات",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = QimmaGold.copy(alpha = 0.9f),
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                                    Box {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Notifications,
+                                            contentDescription = "الإشعارات",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                        if (unreadNotificationsCount > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(QimmaGold),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             Row(
@@ -397,6 +449,37 @@ fun HomeScreen(
                                     accent = QimmaGold,
                                     modifier = Modifier.weight(1f),
                                 )
+                            }
+                            if (myLessons.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "تقدمك في منهج صفك",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.82f),
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = "$completedInScope / ${myLessons.size} (${(scopeProgress * 100).toInt()}%)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = QimmaGold,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { scopeProgress },
+                                        color = QimmaGold,
+                                        trackColor = Color.White.copy(alpha = 0.16f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(100.dp)),
+                                    )
+                                }
                             }
                         }
                     }
@@ -632,6 +715,41 @@ fun HomeScreen(
                 }
             }
 
+            // 1.5 Unified Search Pill
+            item {
+                Surface(
+                    onClick = onOpenSearch,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .testTag("home_unified_search_button"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "بحث موحد",
+                            tint = QimmaElectric,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "ابحث في الدروس، الامتحانات، المذكرات، الريلز، المدرسين...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
             // 2. Owner Shortcut (admin only)
             if (showOwnerEntry) {
                 item {
@@ -672,8 +790,14 @@ fun HomeScreen(
                 item {
                     val isWatched = continueLesson.id in watchedIds
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "CONTINUE LEARNING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QimmaGold,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
                         SectionHeaderRow(
-                            title = if (lastLessonId != null && continueLesson.id == lastLessonId) "كمّل مذاكرتك من حيث وقفت" else "ابدأ بهذا الدرس المقترح",
+                            title = if (lastLessonId != null && continueLesson.id == lastLessonId) "استكمال الدراسة من حيث توقفت" else "ابدأ بهذا الدرس المقترح",
                             actionLabel = "كل الدروس",
                             onAction = onOpenLearn,
                         )
@@ -739,8 +863,18 @@ fun HomeScreen(
                                     }
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    val resumeSec = remember(continueLesson.id, accountKey) {
+                                        WatchAndDownloadStore.getLessonPlaybackPosition(context, continueLesson.id, accountKey)
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         AlQimmaBadge(text = continueLesson.subject)
+                                        if (resumeSec >= 5L) {
+                                            AlQimmaBadge(
+                                                text = "استكمل ${WatchAndDownloadStore.formatDurationMMSS(resumeSec)}",
+                                                containerColor = QimmaGold.copy(0.2f),
+                                                contentColor = QimmaGold,
+                                            )
+                                        }
                                         if (isWatched) {
                                             AlQimmaBadge(
                                                 text = "تمت ✓",
@@ -757,7 +891,11 @@ fun HomeScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "${continueLesson.teacherName} • تشغيل داخل التطبيق",
+                                        text = if (resumeSec >= 5L) {
+                                            "${continueLesson.teacherName} • توقفت عند ${WatchAndDownloadStore.formatDurationMMSS(resumeSec)}"
+                                        } else {
+                                            "${continueLesson.teacherName} • تشغيل داخل التطبيق"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -1053,8 +1191,14 @@ fun HomeScreen(
             if (myLessons.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "RECOMMENDED FOR YOU",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QimmaElectric,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
                         SectionHeaderRow(
-                            title = "دروس مقترحة لك",
+                            title = "مقترح لك حسب صفك ومسارك",
                             actionLabel = "عرض الكل",
                             onAction = onOpenLearn,
                         )
@@ -1150,6 +1294,81 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // 7.5 Latest PDF Notes & Teachers Directory Quick Strip (Real Firestore data only)
+            if (myLibrary.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeaderRow(
+                            title = "أحدث الملفات والمذكرات",
+                            actionLabel = "المكتبة",
+                            onAction = { onOpenTools(0) },
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(myLibrary.take(6), key = { "hpdf_${it.id}" }) { pdf ->
+                                Surface(
+                                    onClick = { onOpenTools(0) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, QimmaGold.copy(0.32f)),
+                                    modifier = Modifier.width(210.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(QimmaGold.copy(0.16f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(22.dp))
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(pdf.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${pdf.subject} • ${pdf.pagesCount} ص", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    onClick = onOpenTeachers,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, QimmaElectric.copy(alpha = 0.36f)),
+                    modifier = Modifier.fillMaxWidth().testTag("home_teachers_card"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(QimmaPrimary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.School, contentDescription = null, tint = QimmaElectric)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("دليل المدرسين والمتابعة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                            Text("تصفّح مدرّسي صفك ومحاضراتهم ومذكراتهم ومقاطعهم", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        AlQimmaBadge(text = "تصفّح", containerColor = QimmaPrimary.copy(0.18f), contentColor = QimmaElectric)
                     }
                 }
             }

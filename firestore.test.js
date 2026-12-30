@@ -792,4 +792,132 @@ test("Real community membership (0->1->0), Egypt loc_* school groups & message r
   await assertSucceeds(msgRef.delete());
 });
 
+test("Upgraded Shorts fields, short_reports, and approved_sources rules", async () => {
+  const admin = ownerDb();
+  const sDb = studentDb(STUDENT_UID);
+  const oDb = studentDb(OTHER_UID);
+  const now = pastDate(5000);
+
+  // Admin creates short with new optional fields (track, bacTrack, lessonId, sourceType, orderIndex)
+  await assertSucceeds(
+    admin.collection("shorts").doc("sh_upgraded").set({
+      title: "مشتقة الدالة المركبة",
+      subject: "الرياضيات",
+      grade: "THIRD",
+      teacherName: "أ. كريم",
+      durationSec: 55,
+      keyTakeaway: "مشتقة الخارج في مشتقة الداخل",
+      youtubeUrl: "https://www.youtube.com/shorts/abcDEF12345",
+      description: "تطبيق سريع على قاعدة السلسلة",
+      track: "SCIENCE_MATH",
+      bacTrack: "ENGINEERING_CS",
+      lessonId: "les_1",
+      sourceType: "YOUTUBE",
+      orderIndex: 1,
+      sourceChannel: "قناة القمة",
+      likesCount: 0,
+      accessLevel: "FREE",
+      visibility: "PUBLISHED",
+      createdByUid: OWNER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student submits report for short
+  await assertSucceeds(
+    sDb.collection("short_reports").doc("rep_1").set({
+      shortId: "sh_upgraded",
+      shortTitle: "مشتقة الدالة المركبة",
+      reporterUid: STUDENT_UID,
+      reporterName: "أحمد",
+      reason: "WRONG_SUBJECT",
+      details: "المقطع مخصص لثانية ثانوي وليس ثالثة",
+      status: "OPEN",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Other student cannot read or modify another student's report
+  await assertFails(oDb.collection("short_reports").doc("rep_1").get());
+  await assertFails(sDb.collection("short_reports").doc("rep_1").update({ status: "REVIEWED", updatedAt: pastDate(500) }));
+
+  // Admin CAN review report
+  await assertSucceeds(
+    admin.collection("short_reports").doc("rep_1").update({
+      status: "REVIEWED",
+      adminNote: "تمت المراجعة والتعديل",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Student CANNOT create approved source; Admin CAN
+  await assertFails(
+    sDb.collection("approved_sources").doc("src_1").set({
+      name: "قناة مخترقة",
+      platform: "YOUTUBE",
+      channelUrl: "https://www.youtube.com/@hack",
+      subject: "الفيزياء",
+      grade: "THIRD",
+      enabled: true,
+      createdByUid: STUDENT_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    admin.collection("approved_sources").doc("src_1").set({
+      name: "قناة الفيزياء المعتمدة",
+      platform: "YOUTUBE",
+      channelUrl: "https://www.youtube.com/@alqimmaphysics",
+      subject: "الفيزياء",
+      grade: "THIRD",
+      enabled: true,
+      createdByUid: OWNER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  // Signed-in student can read enabled approved source
+  await assertSucceeds(sDb.collection("approved_sources").doc("src_1").get());
+});
+
+test("Admin audit logs are admin-only and strictly immutable", async () => {
+  const admin = ownerDb();
+  const sDb = studentDb(STUDENT_UID);
+  const now = pastDate(5000);
+
+  await assertFails(
+    sDb.collection("admin_audit_logs").doc("log_1").set({
+      actorUid: STUDENT_UID,
+      actorName: "طالب",
+      action: "CREATE_LESSON",
+      targetType: "LESSON",
+      targetId: "l1",
+      summary: "محاولة تزوير سجل إداري",
+      createdAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    admin.collection("admin_audit_logs").doc("log_1").set({
+      actorUid: OWNER_UID,
+      actorName: "المالك",
+      action: "CREATE_LESSON",
+      targetType: "LESSON",
+      targetId: "l1",
+      summary: "إضافة درس فيزياء للصف الثالث",
+      createdAt: now,
+    })
+  );
+
+  await assertFails(sDb.collection("admin_audit_logs").doc("log_1").get());
+  await assertSucceeds(admin.collection("admin_audit_logs").doc("log_1").get());
+  await assertFails(admin.collection("admin_audit_logs").doc("log_1").update({ summary: "تعديل مرفوض" }));
+  await assertFails(admin.collection("admin_audit_logs").doc("log_1").delete());
+});
+
+
+
 

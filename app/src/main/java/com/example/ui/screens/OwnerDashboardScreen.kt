@@ -70,7 +70,9 @@ import com.example.data.Grade
 import com.example.data.GradeScope
 import com.example.data.Lesson
 import com.example.data.LibraryItem
+import com.example.data.ApprovedSource
 import com.example.data.PlanTier
+import com.example.data.ShortReport
 import com.example.data.StudyShort
 import com.example.data.SubscriptionCode
 import com.example.data.SupportTicket
@@ -139,6 +141,15 @@ fun OwnerDashboardScreen(
     onUpdateSmartExam: ((String, SmartExamDraft) -> Unit)? = null,
     essaySubmissionsState: UiState<List<EssaySubmission>> = UiState.Success(emptyList()),
     onGradeEssaySubmission: (String, Int, Int, String) -> Unit = { _, _, _, _ -> },
+    shortReportsState: UiState<List<ShortReport>> = UiState.Success(emptyList()),
+    approvedSourcesState: UiState<List<ApprovedSource>> = UiState.Success(emptyList()),
+    onSaveShortAdvanced: ((ShortEditorInput) -> Unit)? = null,
+    onToggleShortVisibility: (String, Boolean) -> Unit = { _, _ -> },
+    onReorderShort: (String, Long) -> Unit = { _, _ -> },
+    onReviewShortReport: (String, String, String) -> Unit = { _, _, _ -> },
+    onUpsertApprovedSource: (String?, String, String, String, String, GradeScope, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteApprovedSource: (String) -> Unit = {},
+    adminAuditLogsState: UiState<List<com.example.data.AdminAuditLog>> = UiState.Success(emptyList()),
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -188,6 +199,10 @@ fun OwnerDashboardScreen(
                 exams = (examsState as? UiState.Success)?.data.orEmpty(),
                 communities = (communitiesState as? UiState.Success)?.data.orEmpty(),
                 announcements = (announcementsState as? UiState.Success)?.data.orEmpty(),
+                libraryCount = (libraryState as? UiState.Success)?.data?.size ?: 0,
+                shortsCount = (shortsState as? UiState.Success)?.data?.size ?: 0,
+                openReportsCount = (shortReportsState as? UiState.Success)?.data?.count { it.status == "OPEN" } ?: 0,
+                openTicketsCount = (supportTicketsState as? UiState.Success)?.data?.count { it.status == "OPEN" } ?: 0,
                 isBusy = isBusy,
                 onSeedCurriculum = onSeedCurriculum,
                 onOpenCodeGenerator = { selectedTab = 2 },
@@ -199,6 +214,7 @@ fun OwnerDashboardScreen(
                 users = (usersState as? UiState.Success)?.data.orEmpty(),
                 codes = (codesState as? UiState.Success)?.data.orEmpty(),
                 lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+                auditLogs = (adminAuditLogsState as? UiState.Success)?.data.orEmpty(),
                 onPublishTrendingLesson = onCreateLesson,
                 onNotify = onNotify,
             )
@@ -251,6 +267,15 @@ fun OwnerDashboardScreen(
                 onReviewCloudSubmission = onReviewCloudSubmission,
                 onToggleShortVip = onToggleShortVip,
                 onCreateShortWithAccess = onCreateShortWithAccess,
+                lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+                shortReportsState = shortReportsState,
+                approvedSourcesState = approvedSourcesState,
+                onSaveShortAdvanced = onSaveShortAdvanced,
+                onToggleShortVisibility = onToggleShortVisibility,
+                onReorderShort = onReorderShort,
+                onReviewShortReport = onReviewShortReport,
+                onUpsertApprovedSource = onUpsertApprovedSource,
+                onDeleteApprovedSource = onDeleteApprovedSource,
             )
 
             7 -> OwnerSupportTab(
@@ -282,6 +307,10 @@ private fun OwnerOverviewTab(
     exams: List<Exam>,
     communities: List<Community>,
     announcements: List<Announcement>,
+    libraryCount: Int = 0,
+    shortsCount: Int = 0,
+    openReportsCount: Int = 0,
+    openTicketsCount: Int = 0,
     isBusy: Boolean,
     onSeedCurriculum: () -> Unit,
     onOpenCodeGenerator: () -> Unit,
@@ -343,6 +372,18 @@ private fun OwnerOverviewTab(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AlQimmaStatTile("الامتحانات", "${exams.size}", Icons.Rounded.Quiz, QimmaElectric, Modifier.weight(1f))
                 AlQimmaStatTile("المجموعات والقنوات", "${communities.size}", Icons.Rounded.Groups, QimmaGold, Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AlQimmaStatTile("ملفات PDF", "$libraryCount", Icons.AutoMirrored.Rounded.MenuBook, AccentCyan, Modifier.weight(1f))
+                AlQimmaStatTile("الريلز", "$shortsCount", Icons.Rounded.AutoAwesome, QimmaElectric, Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AlQimmaStatTile("بلاغات مفتوحة", "$openReportsCount", Icons.Rounded.Campaign, StatusDangerDark, Modifier.weight(1f))
+                AlQimmaStatTile("تذاكر دعم مفتوحة", "$openTicketsCount", Icons.Rounded.People, QimmaGold, Modifier.weight(1f))
             }
         }
 

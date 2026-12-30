@@ -274,9 +274,41 @@ service cloud.firestore {
              data.durationSec is int && data.durationSec >= 5 && data.durationSec <= 600 &&
              data.keyTakeaway is string && data.keyTakeaway.size() >= 2 && data.keyTakeaway.size() <= 1500 &&
              isValidOptionalString(data, 'youtubeUrl', 500) &&
+             isValidOptionalString(data, 'description', 1000) &&
+             (!('track' in data) || data.track == null || isValidTrack(data.track)) &&
+             isValidOptionalString(data, 'bacTrack', 80) &&
+             isValidOptionalString(data, 'lessonId', 128) &&
+             isValidOptionalString(data, 'sourceType', 40) &&
+             (!('orderIndex' in data) || data.orderIndex == null || (data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 100000)) &&
+             isValidOptionalString(data, 'sourceChannel', 120) &&
              data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 10000000 &&
              (!('accessLevel' in data) || data.accessLevel == null || data.accessLevel in ['FREE', 'PRO']) &&
              data.visibility in ['PUBLISHED', 'DRAFT'] &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidShortReport(data) {
+      return data.shortId is string && data.shortId.size() >= 1 && data.shortId.size() <= 128 &&
+             data.shortTitle is string && data.shortTitle.size() >= 1 && data.shortTitle.size() <= 140 &&
+             data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+             data.reason in ['INAPPROPRIATE', 'BROKEN_LINK', 'WRONG_GRADE', 'WRONG_SUBJECT', 'COPYRIGHT', 'OTHER'] &&
+             isValidOptionalString(data, 'details', 800) &&
+             data.status in ['OPEN', 'REVIEWED', 'DISMISSED'] &&
+             isValidOptionalString(data, 'adminNote', 500) &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidApprovedSource(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.platform in ['YOUTUBE', 'TIKTOK'] &&
+             data.channelUrl is string && data.channelUrl.size() >= 8 && data.channelUrl.size() <= 500 &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80 &&
+             isValidGradeScope(data.grade) &&
+             data.enabled is bool &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
              isValidPastOrNowTimestamp(data.createdAt) &&
              isValidPastOrNowTimestamp(data.updatedAt);
@@ -653,11 +685,11 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(shortId) && isValidStudyShort(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
                        incoming().keys().hasAll(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'likesCount', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'likesCount', 'accessLevel', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'description', 'track', 'bacTrack', 'lessonId', 'sourceType', 'orderIndex', 'sourceChannel', 'likesCount', 'accessLevel', 'visibility', 'createdByUid', 'createdAt', 'updatedAt']);
       allow update: if isSignedIn() && isValidId(shortId) && isValidStudyShort(incoming()) &&
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().createdAt == existing().createdAt && (
-                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'likesCount', 'accessLevel', 'visibility', 'updatedAt'])) ||
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'grade', 'teacherName', 'durationSec', 'keyTakeaway', 'youtubeUrl', 'description', 'track', 'bacTrack', 'lessonId', 'sourceType', 'orderIndex', 'sourceChannel', 'likesCount', 'accessLevel', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'PUBLISHED' && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']))
                        );
       allow delete: if isAdmin() && isValidId(shortId);
@@ -759,6 +791,60 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['adminReply', 'status', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // --- 14. SHORT VIDEO REPORTS ---
+    match /short_reports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (isSignedIn() && existing().reporterUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.reporterUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(reportId) && isValidShortReport(incoming()) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['shortId', 'shortTitle', 'reporterUid', 'reporterName', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['shortId', 'shortTitle', 'reporterUid', 'reporterName', 'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(reportId) && isValidShortReport(incoming()) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().shortId == existing().shortId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // --- 15. APPROVED VIDEO SOURCES (YOUTUBE / TIKTOK) ---
+    match /approved_sources/{sourceId} {
+      allow get: if isSignedIn() && isValidId(sourceId) && (existing().enabled == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.enabled == true || isAdmin());
+      allow create: if isAdmin() && isValidId(sourceId) && isValidApprovedSource(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'platform', 'channelUrl', 'subject', 'grade', 'enabled', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'platform', 'channelUrl', 'subject', 'grade', 'enabled', 'createdByUid', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(sourceId) && isValidApprovedSource(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'platform', 'channelUrl', 'subject', 'grade', 'enabled', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(sourceId);
+    }
+
+    // --- 16. ADMIN AUDIT LOGS (IMMUTABLE) ---
+    function isValidAdminAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 64 &&
+             data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 64 &&
+             isValidOptionalString(data, 'targetId', 128) &&
+             data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300 &&
+             isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAdminAuditLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['actorUid', 'actorName', 'action', 'targetType', 'summary', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorName', 'action', 'targetType', 'targetId', 'summary', 'createdAt']);
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

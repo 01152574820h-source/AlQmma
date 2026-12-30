@@ -1336,7 +1336,25 @@ class AlQimmaRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(StudyShort::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.likesCount }
+                        .sortedWith(
+                            compareBy<StudyShort> { if (it.orderIndex > 0L) it.orderIndex else Long.MAX_VALUE }
+                                .thenByDescending { it.createdAt?.seconds ?: 0L }
+                        )
+                }
+                .logAndRethrow(OperationType.LIST, "shorts", uid)
+        )
+    }
+
+    fun observeAllShortsForAdmin(uid: String): Flow<List<StudyShort>> = flow {
+        emitAll(
+            db.collection("shorts")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(StudyShort::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(
+                            compareBy<StudyShort> { if (it.orderIndex > 0L) it.orderIndex else Long.MAX_VALUE }
+                                .thenByDescending { it.createdAt?.seconds ?: 0L }
+                        )
                 }
                 .logAndRethrow(OperationType.LIST, "shorts", uid)
         )
@@ -1370,9 +1388,22 @@ class AlQimmaRepository(
         keyTakeaway: String,
         youtubeUrl: String,
         accessLevel: AccessLevel = AccessLevel.FREE,
+        description: String = "",
+        track: Track = Track.GENERAL,
+        bacTrack: String = "",
+        lessonId: String = "",
+        orderIndex: Long = 0L,
+        sourceChannel: String = "",
+        published: Boolean = true,
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("shorts").document()
+        val detectedSource = when (MediaUrlHelper.detectReelSource(youtubeUrl)) {
+            ReelSourceType.YOUTUBE -> "YOUTUBE"
+            ReelSourceType.TIKTOK -> "TIKTOK"
+            ReelSourceType.DIRECT_VIDEO -> "DIRECT"
+            ReelSourceType.UNSUPPORTED -> "TIP"
+        }
         return try {
             val payload = mapOf<String, Any?>(
                 "title" to title.trim().take(140),
@@ -1382,9 +1413,16 @@ class AlQimmaRepository(
                 "durationSec" to durationSec.coerceIn(5, 600).toLong(),
                 "keyTakeaway" to keyTakeaway.trim().take(1500),
                 "youtubeUrl" to youtubeUrl.trim().take(500).ifBlank { null },
+                "description" to description.trim().take(1000).ifBlank { null },
+                "track" to track.name,
+                "bacTrack" to bacTrack.trim().take(80).ifBlank { null },
+                "lessonId" to lessonId.trim().take(128).ifBlank { null },
+                "sourceType" to detectedSource,
+                "orderIndex" to orderIndex.coerceIn(0L, 100000L),
+                "sourceChannel" to sourceChannel.trim().take(120).ifBlank { null },
                 "likesCount" to 0L,
                 "accessLevel" to accessLevel.name,
-                "visibility" to "PUBLISHED",
+                "visibility" to if (published) "PUBLISHED" else "DRAFT",
                 "createdByUid" to uid,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
@@ -1395,6 +1433,100 @@ class AlQimmaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateShort(
+        shortId: String,
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        teacherName: String,
+        durationSec: Int,
+        keyTakeaway: String,
+        youtubeUrl: String,
+        accessLevel: AccessLevel = AccessLevel.FREE,
+        description: String = "",
+        track: Track = Track.GENERAL,
+        bacTrack: String = "",
+        lessonId: String = "",
+        orderIndex: Long = 0L,
+        sourceChannel: String = "",
+        published: Boolean = true,
+    ): Result<Unit> {
+        val ref = db.collection("shorts").document(shortId)
+        val detectedSource = when (MediaUrlHelper.detectReelSource(youtubeUrl)) {
+            ReelSourceType.YOUTUBE -> "YOUTUBE"
+            ReelSourceType.TIKTOK -> "TIKTOK"
+            ReelSourceType.DIRECT_VIDEO -> "DIRECT"
+            ReelSourceType.UNSUPPORTED -> "TIP"
+        }
+        return try {
+            requireUserId()
+            val payload = mapOf<String, Any?>(
+                "title" to title.trim().take(140),
+                "subject" to subject.trim().take(80),
+                "grade" to grade.name,
+                "teacherName" to teacherName.trim().take(80).ifBlank { "فريق القمة" },
+                "durationSec" to durationSec.coerceIn(5, 600).toLong(),
+                "keyTakeaway" to keyTakeaway.trim().take(1500),
+                "youtubeUrl" to youtubeUrl.trim().take(500).ifBlank { FieldValue.delete() },
+                "description" to description.trim().take(1000).ifBlank { FieldValue.delete() },
+                "track" to track.name,
+                "bacTrack" to bacTrack.trim().take(80).ifBlank { FieldValue.delete() },
+                "lessonId" to lessonId.trim().take(128).ifBlank { FieldValue.delete() },
+                "sourceType" to detectedSource,
+                "orderIndex" to orderIndex.coerceIn(0L, 100000L),
+                "sourceChannel" to sourceChannel.trim().take(120).ifBlank { FieldValue.delete() },
+                "accessLevel" to accessLevel.name,
+                "visibility" to if (published) "PUBLISHED" else "DRAFT",
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            ref.update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setShortVisibility(shortId: String, published: Boolean): Result<Unit> {
+        val ref = db.collection("shorts").document(shortId)
+        return try {
+            requireUserId()
+            ref.update(
+                mapOf(
+                    "visibility" to if (published) "PUBLISHED" else "DRAFT",
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateShortOrder(shortId: String, orderIndex: Long): Result<Unit> {
+        val ref = db.collection("shorts").document(shortId)
+        return try {
+            requireUserId()
+            ref.update(
+                mapOf(
+                    "orderIndex" to orderIndex.coerceIn(0L, 100000L),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
             Result.failure(e)
         }
     }
@@ -1420,6 +1552,167 @@ class AlQimmaRepository(
 
     suspend fun deleteShort(id: String): Result<Unit> {
         val ref = db.collection("shorts").document(id)
+        return try {
+            requireUserId()
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    // --- SHORT VIDEO REPORTS ---
+    fun observeShortReports(uid: String): Flow<List<ShortReport>> = flow {
+        emitAll(
+            db.collection("short_reports")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(ShortReport::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "short_reports", uid)
+        )
+    }
+
+    suspend fun submitShortReport(
+        shortId: String,
+        shortTitle: String,
+        reporterName: String,
+        reason: String,
+        details: String,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val ref = db.collection("short_reports").document()
+        val safeReason = reason.takeIf {
+            it in setOf("INAPPROPRIATE", "BROKEN_LINK", "WRONG_GRADE", "WRONG_SUBJECT", "COPYRIGHT", "OTHER")
+        } ?: "OTHER"
+        return try {
+            val payload = mapOf<String, Any?>(
+                "shortId" to shortId.trim().take(128),
+                "shortTitle" to shortTitle.trim().take(140).ifBlank { "مقطع تعليمي" },
+                "reporterUid" to uid,
+                "reporterName" to reporterName.trim().take(80).ifBlank { "طالب القمة" },
+                "reason" to safeReason,
+                "details" to details.trim().take(800).ifBlank { null },
+                "status" to "OPEN",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateShortReportStatus(
+        reportId: String,
+        status: String,
+        adminNote: String = "",
+    ): Result<Unit> {
+        val ref = db.collection("short_reports").document(reportId)
+        val safeStatus = status.takeIf { it in setOf("OPEN", "REVIEWED", "DISMISSED") } ?: "REVIEWED"
+        return try {
+            requireUserId()
+            val payload = mutableMapOf<String, Any?>(
+                "status" to safeStatus,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            if (adminNote.isNotBlank()) payload["adminNote"] = adminNote.trim().take(500)
+            ref.update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    // --- APPROVED VIDEO SOURCES (YOUTUBE / TIKTOK) ---
+    fun observeApprovedSources(uid: String): Flow<List<ApprovedSource>> = flow {
+        emitAll(
+            db.collection("approved_sources")
+                .whereEqualTo("enabled", true)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(ApprovedSource::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.name }
+                }
+                .logAndRethrow(OperationType.LIST, "approved_sources", uid)
+        )
+    }
+
+    fun observeAllApprovedSourcesForAdmin(uid: String): Flow<List<ApprovedSource>> = flow {
+        emitAll(
+            db.collection("approved_sources")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(ApprovedSource::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "approved_sources", uid)
+        )
+    }
+
+    suspend fun upsertApprovedSource(
+        id: String? = null,
+        name: String,
+        platform: String,
+        channelUrl: String,
+        subject: String,
+        grade: GradeScope,
+        enabled: Boolean = true,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val ref = if (id.isNullOrBlank()) db.collection("approved_sources").document()
+        else db.collection("approved_sources").document(id)
+        val safePlatform = if (platform.equals("TIKTOK", ignoreCase = true)) "TIKTOK" else "YOUTUBE"
+        return try {
+            if (id.isNullOrBlank()) {
+                ref.set(
+                    mapOf(
+                        "name" to name.trim().take(100),
+                        "platform" to safePlatform,
+                        "channelUrl" to channelUrl.trim().take(500),
+                        "subject" to subject.trim().take(80),
+                        "grade" to grade.name,
+                        "enabled" to enabled,
+                        "createdByUid" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            } else {
+                ref.update(
+                    mapOf(
+                        "name" to name.trim().take(100),
+                        "platform" to safePlatform,
+                        "channelUrl" to channelUrl.trim().take(500),
+                        "subject" to subject.trim().take(80),
+                        "grade" to grade.name,
+                        "enabled" to enabled,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (id.isNullOrBlank()) OperationType.CREATE else OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteApprovedSource(id: String): Result<Unit> {
+        val ref = db.collection("approved_sources").document(id)
         return try {
             requireUserId()
             ref.delete().await()
@@ -2156,6 +2449,49 @@ class AlQimmaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
+    // --- IMMUTABLE ADMIN AUDIT LOGS ---
+    fun observeAdminAuditLogs(uid: String): Flow<List<AdminAuditLog>> = flow {
+        emitAll(
+            db.collection("admin_audit_logs")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AdminAuditLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                        .take(100)
+                }
+                .logAndRethrow(OperationType.LIST, "admin_audit_logs", uid)
+        )
+    }
+
+    suspend fun logAdminAction(
+        actorName: String,
+        action: String,
+        targetType: String,
+        targetId: String = "",
+        summary: String,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val ref = db.collection("admin_audit_logs").document()
+        return try {
+            val payload = mutableMapOf<String, Any?>(
+                "actorUid" to uid,
+                "actorName" to actorName.trim().take(80).ifBlank { "المالك" },
+                "action" to action.trim().take(64).ifBlank { "ACTION" },
+                "targetType" to targetType.trim().take(64).ifBlank { "SYSTEM" },
+                "summary" to summary.trim().take(300).ifBlank { "عملية إدارية" },
+                "createdAt" to FieldValue.serverTimestamp(),
+            )
+            if (targetId.isNotBlank()) payload["targetId"] = targetId.trim().take(128)
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
             Result.failure(e)
         }
     }

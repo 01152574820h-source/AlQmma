@@ -222,6 +222,8 @@ fun InAppYouTubeWebView(
     mute: Boolean = false,
     lowData: Boolean = true,
     requireTapToStream: Boolean = false,
+    startSeconds: Int = 0,
+    isPlaying: Boolean = true,
     onFallbackOpenExternal: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -238,7 +240,7 @@ fun InAppYouTubeWebView(
     var playerMode by remember(rawUrl) { mutableIntStateOf(0) }
     var triedAutoFallback by remember(rawUrl) { mutableStateOf(false) }
 
-    val iframeHtml = remember(rawUrl, autoplay, loop, mute, lowData, playerMode, requireTapToStream) {
+    val iframeHtml = remember(rawUrl, autoplay, loop, lowData, playerMode, requireTapToStream, startSeconds) {
         val wantAutoplay = autoplay || requireTapToStream
         if (playerMode == 0) {
             MediaUrlHelper.buildYouTubeIframeHtml(
@@ -247,6 +249,7 @@ fun InAppYouTubeWebView(
                 loop = loop,
                 mute = mute,
                 lowData = lowData,
+                startSeconds = startSeconds,
             )
         } else {
             MediaUrlHelper.buildYouTubeDirectEmbedHtml(
@@ -255,6 +258,7 @@ fun InAppYouTubeWebView(
                 loop = loop,
                 mute = mute,
                 lowData = lowData,
+                startSeconds = startSeconds,
             )
         }
     }
@@ -602,6 +606,15 @@ fun InAppYouTubeWebView(
                         hasError = true
                         isLoading = false
                         View(ctx)
+                    }
+                },
+                update = { view ->
+                    val wv = view as? WebView ?: return@AndroidView
+                    if (playerMode == 0 && !isLoading && !hasError) {
+                        runCatching {
+                            wv.evaluateJavascript("if (window.alqimmaSetMuted) window.alqimmaSetMuted(${if (mute) "true" else "false"});", null)
+                            wv.evaluateJavascript("if (window.alqimmaSetPlaying) window.alqimmaSetPlaying(${if (isPlaying) "true" else "false"});", null)
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -977,6 +990,8 @@ fun UnifiedShortPlayer(
     loop: Boolean = true,
     lowData: Boolean = true,
     requireTapToStream: Boolean = false,
+    isPlaying: Boolean = true,
+    isMuted: Boolean = false,
 ) {
     val source = remember(rawUrl) { MediaUrlHelper.detectReelSource(rawUrl) }
     when (source) {
@@ -1070,7 +1085,9 @@ fun UnifiedShortPlayer(
                                 setOnPreparedListener { mp ->
                                     isBuffering = false
                                     mp.isLooping = loop
-                                    start()
+                                    val vol = if (isMuted) 0f else 1f
+                                    mp.setVolume(vol, vol)
+                                    if (isPlaying) start() else pause()
                                 }
                                 setOnErrorListener { _, _, _ ->
                                     isBuffering = false
@@ -1078,6 +1095,12 @@ fun UnifiedShortPlayer(
                                     true
                                 }
                                 videoViewRef = this
+                            }
+                        },
+                        update = { vv ->
+                            runCatching {
+                                if (isPlaying && !vv.isPlaying) vv.start()
+                                else if (!isPlaying && vv.isPlaying) vv.pause()
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -1104,6 +1127,8 @@ fun UnifiedShortPlayer(
                 subject = subject,
                 autoplay = autoplay,
                 loop = loop,
+                mute = isMuted,
+                isPlaying = isPlaying,
                 lowData = lowData,
                 requireTapToStream = requireTapToStream,
                 modifier = modifier,
@@ -1228,6 +1253,9 @@ fun InAppVideoPlayerScreen(
     var videoDlDetail by remember(lesson.id) { mutableStateOf<DownloadProgress?>(null) }
     var offlineStatusMsg by remember(lesson.id) { mutableStateOf<String?>(null) }
 
+    val savedResumeSec = remember(lesson.id, accountKey) {
+        WatchAndDownloadStore.getLessonPlaybackPosition(context, lesson.id, accountKey)
+    }
     var sessionWatchedSec by remember(lesson.id) {
         mutableLongStateOf(WatchAndDownloadStore.getLessonWatchedSeconds(context, lesson.id, accountKey))
     }
@@ -1250,8 +1278,10 @@ fun InAppVideoPlayerScreen(
     }
 
     LaunchedEffect(lesson.id, accountKey) {
+        var tickCounter = 0L
         while (true) {
             delay(1000L)
+            tickCounter += 1L
             val newlyCompleted = WatchAndDownloadStore.recordWatchTick(
                 context = context,
                 lessonId = lesson.id,
@@ -1259,11 +1289,30 @@ fun InAppVideoPlayerScreen(
                 accountKey = accountKey,
             )
             sessionWatchedSec += 1L
+            if (tickCounter % 3L == 0L) {
+                WatchAndDownloadStore.saveLessonPlaybackPosition(
+                    context = context,
+                    lessonId = lesson.id,
+                    positionSec = sessionWatchedSec,
+                    accountKey = accountKey,
+                )
+            }
             if (newlyCompleted) {
                 isWatched = true
                 showAutoAwardBanner = true
                 onMarkLessonDone(lesson)
             }
+        }
+    }
+
+    DisposableEffect(lesson.id, accountKey) {
+        onDispose {
+            WatchAndDownloadStore.saveLessonPlaybackPosition(
+                context = context,
+                lessonId = lesson.id,
+                positionSec = sessionWatchedSec,
+                accountKey = accountKey,
+            )
         }
     }
 
@@ -1349,6 +1398,7 @@ fun InAppVideoPlayerScreen(
                 autoplay = false,
                 lowData = dataSaverEnabled,
                 requireTapToStream = dataSaverEnabled,
+                startSeconds = if (savedResumeSec >= 5L) savedResumeSec.toInt() else 0,
                 onFallbackOpenExternal = {
                     if (MediaUrlHelper.isSafeHttpsUrl(lesson.videoUrl)) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lesson.videoUrl))) }

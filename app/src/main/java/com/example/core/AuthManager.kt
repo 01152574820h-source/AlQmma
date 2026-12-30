@@ -151,6 +151,7 @@ internal fun shouldJumpStraightToWebOAuth(err: Throwable): Boolean {
 internal fun buildAuthDiagnosticSuffix(
     packageName: String,
     signingSha1: String,
+    signingSha256: String = "",
     expectedSha1: String = EXPECTED_DEBUG_SHA1,
 ): String = buildString {
     if (packageName.isNotBlank()) {
@@ -167,17 +168,25 @@ internal fun buildAuthDiagnosticSuffix(
             append(" (مطابقة)")
         }
     }
+    if (signingSha256.isNotBlank()) {
+        append("\nSHA-256 للنسخة المثبّتة: ")
+        append(signingSha256)
+    }
 }
 
 internal fun toArabicAuthError(
     detail: String,
     packageName: String = "",
     signingSha1: String = "",
+    signingSha256: String = "",
 ): String {
     val shaMismatch = signingSha1.isNotBlank() &&
         !signingSha1.equals(EXPECTED_DEBUG_SHA1, ignoreCase = true)
-    val suffix = buildAuthDiagnosticSuffix(packageName, signingSha1)
+    val suffix = buildAuthDiagnosticSuffix(packageName, signingSha1, signingSha256)
     val base = when {
+        detail.contains("ERROR_INVALID_CERT_HASH", ignoreCase = true) ||
+            detail.contains("package certificate hash", ignoreCase = true) ->
+            "بصمة شهادة التطبيق (SHA-1/SHA-256) للنسخة المثبّتة غير مسجّلة في Firebase Console [$detail]. أضف البصمتين الظاهرتين بالأسفل في إعدادات تطبيق Android على Firebase، أو ثبّت النسخة الموقّعة ببصمة المشروع الرسمية (debug.keystore.base64). ويمكنك مؤقتاً الدخول عبر متصفح Google بالأسفل."
         detail.contains("ERROR_OPERATION_NOT_ALLOWED", ignoreCase = true) ->
             "مزوّد تسجيل الدخول بـ Google غير مفعّل في إعدادات Firebase Authentication [$detail]."
         detail.contains("ERROR_UNAUTHORIZED_DOMAIN", ignoreCase = true) ->
@@ -191,7 +200,7 @@ internal fun toArabicAuthError(
         detail.contains("ActivityNotFoundException", ignoreCase = true) ->
             "لم يُعثر على متصفح لإكمال تسجيل Google. ثبّت Google Chrome أو حدّثه ثم حاول مرة أخرى."
         shaMismatch ->
-            "النسخة المثبّتة على الجهاز موقّعة ببصمة SHA-1 مختلفة عن المسجّلة في Firebase، لذلك رفضت خدمات Google إصدار رمز الدخول [$detail]. اضغط زر «الدخول عبر متصفح Google» بالأسفل لتجاوز المشكلة فوراً."
+            "النسخة المثبّتة على الجهاز موقّعة ببصمة SHA-1 مختلفة عن المسجّلة في Firebase، لذلك رفضت خدمات Google إصدار رمز الدخول [$detail]. أضف البصمة الظاهرة بالأسفل إلى Firebase Console أو أعد بناء APK باستخدام debug.keystore.base64 الرسمي، أو اضغط زر «الدخول عبر متصفح Google»."
         detail.contains("28444") ||
             detail.contains("DEVELOPER_ERROR", ignoreCase = true) ||
             detail.contains("10:", ignoreCase = true) ||
@@ -296,6 +305,7 @@ fun checkPendingGoogleOAuthResult(
     val activity = context.findActivity()
     val pkg = context.packageName
     val sha1 = getAppSigningSha1(context)
+    val sha256 = getAppSigningSha256(context)
     val runScope = (activity as? ComponentActivity)?.lifecycleScope ?: scope
     runScope.launch {
         try {
@@ -310,7 +320,7 @@ fun checkPendingGoogleOAuthResult(
                 if (isWebContextCancelled(e)) {
                     onAuthCancelled()
                 } else {
-                    onAuthError(toArabicAuthError(detail, pkg, sha1))
+                    onAuthError(toArabicAuthError(detail, pkg, sha1, sha256))
                 }
             }
         } finally {
@@ -332,9 +342,10 @@ private suspend fun executeGoogleWebOAuth(
 ) {
     val pkg = activity.packageName
     val sha1 = getAppSigningSha1(activity)
+    val sha256 = getAppSigningSha256(activity)
     if (activity.isFinishing || activity.isDestroyed) {
         withContext(Dispatchers.Main.immediate) {
-            onAuthError(toArabicAuthError("Activity unavailable", pkg, sha1))
+            onAuthError(toArabicAuthError("Activity unavailable", pkg, sha1, sha256))
         }
         return
     }
@@ -360,7 +371,7 @@ private suspend fun executeGoogleWebOAuth(
             if (isWebContextCancelled(e)) {
                 onAuthCancelled()
             } else {
-                onAuthError(toArabicAuthError(detail, pkg, sha1))
+                onAuthError(toArabicAuthError(detail, pkg, sha1, sha256))
             }
         }
     }
@@ -484,6 +495,7 @@ fun onGoogleSignInClicked(
     }
     val pkg = activity.packageName
     val sha1 = getAppSigningSha1(activity)
+    val sha256 = getAppSigningSha256(activity)
     // If CredentialManager is unavailable on this ROM, go straight to Firebase's real Web OAuth flow.
     if (credentialManager == null) {
         onGoogleWebOAuthClicked(context, onAuthSuccess, onAuthError, scope, onAuthCancelled, onStatusUpdate)
@@ -567,7 +579,7 @@ fun onGoogleSignInClicked(
                     Log.e(AUTH_TAG, "Secondary GetGoogleIdOption failed [$secondDetail]", secondErr)
                     if (secondErr is GetCredentialCancellationException && isPlainUserDismiss(secondErr)) {
                         withContext(Dispatchers.Main.immediate) {
-                            onAuthError(toArabicAuthError(firstDetail, pkg, sha1))
+                            onAuthError(toArabicAuthError(firstDetail, pkg, sha1, sha256))
                         }
                         return@launch
                     }
@@ -592,7 +604,7 @@ fun onGoogleSignInClicked(
                 finishFirebaseGoogleSignIn(
                     idToken = token,
                     onAuthSuccess = onAuthSuccess,
-                    onAuthError = { msg -> onAuthError(msg + buildAuthDiagnosticSuffix(pkg, sha1)) },
+                    onAuthError = { msg -> onAuthError(msg + buildAuthDiagnosticSuffix(pkg, sha1, sha256)) },
                 )
             } else {
                 Log.e(AUTH_TAG, "Unexpected credential type: ${cred.type}")
@@ -607,7 +619,7 @@ fun onGoogleSignInClicked(
                 if (isPlainUserDismiss(e)) {
                     onAuthCancelled()
                 } else {
-                    onAuthError(toArabicAuthError(detail, pkg, sha1))
+                    onAuthError(toArabicAuthError(detail, pkg, sha1, sha256))
                 }
             }
         } catch (e: CancellationException) {
@@ -616,7 +628,7 @@ fun onGoogleSignInClicked(
             val detail = buildErrorDetail(e)
             Log.e(AUTH_TAG, "Google Sign-In failed: $detail", e)
             withContext(Dispatchers.Main.immediate) {
-                onAuthError(toArabicAuthError(detail, pkg, sha1))
+                onAuthError(toArabicAuthError(detail, pkg, sha1, sha256))
             }
         } finally {
             authInFlight.set(false)

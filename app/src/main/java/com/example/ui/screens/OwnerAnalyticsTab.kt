@@ -82,6 +82,7 @@ fun OwnerAnalyticsTab(
     users: List<UserProfile>,
     codes: List<SubscriptionCode>,
     lessons: List<Lesson>,
+    auditLogs: List<com.example.data.AdminAuditLog> = emptyList(),
     onPublishTrendingLesson: (
         title: String,
         subject: String,
@@ -254,6 +255,46 @@ fun OwnerAnalyticsTab(
                                     Text("${s.gradeEnum.labelAr} • ${league.labelAr}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 AlQimmaBadge(text = "${s.xp} XP", containerColor = QimmaGold.copy(0.18f), contentColor = QimmaGold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Real Immutable Admin Audit Log
+        item {
+            val fmt = remember { java.text.SimpleDateFormat("dd MMM • HH:mm", java.util.Locale.forLanguageTag("ar")) }
+            AlQimmaCard(borderColor = AccentCyan.copy(0.38f)) {
+                Text("سجل العمليات الإدارية (غير قابل للتعديل)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                if (auditLogs.isEmpty()) {
+                    Text(
+                        "لم تُسجَّل عمليات إدارية بعد — سيتم توثيق كل إضافة أو تعديل أو حذف هنا تلقائياً بوقت الخادم.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        auditLogs.take(20).forEach { log ->
+                            val dateStr = log.createdAt?.toDate()?.let { fmt.format(it) } ?: "الآن"
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AlQimmaBadge(text = log.action, containerColor = AccentCyan.copy(0.18f), contentColor = AccentCyan)
+                                        Text(dateStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(log.summary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                    Text("بواسطة: ${log.actorName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }

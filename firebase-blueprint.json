@@ -381,6 +381,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "studentName", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable admin operation audit trail record.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "action", "targetType", "summary", "createdAt"]
     }
   },
   "firestore": {
@@ -467,6 +482,18 @@
     "/support_tickets/{ticketId}": {
       "schema": { "$ref": "SupportTicket" },
       "description": "Technical and subscription support tickets."
+    },
+    "/short_reports/{reportId}": {
+      "schema": { "$ref": "ShortReport" },
+      "description": "Student reports against Shorts videos reviewed by admins."
+    },
+    "/approved_sources/{sourceId}": {
+      "schema": { "$ref": "ApprovedSource" },
+      "description": "Approved YouTube and TikTok educational channels managed by admins."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "AdminAuditLog" },
+      "description": "Immutable admin operation audit logs."
     }
   }
 }

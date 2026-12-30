@@ -105,6 +105,8 @@ import com.example.core.attemptAutoSignIn
 import com.example.core.configureAppCheck
 import com.example.core.hasPendingGoogleOAuthResult
 import com.example.core.signOutUser
+import com.example.core.ConnectivityHelper
+import com.example.core.rememberNetworkStatus
 import com.example.core.suppressAutoSignInThisSession
 import com.example.data.AlQimmaRepository
 import com.example.data.Community
@@ -116,6 +118,8 @@ import com.example.data.GuestProfile
 import com.example.data.Lesson
 import com.example.data.LocalSocialStore
 import com.example.data.NibrasAiViewModel
+import com.example.data.NotificationCenterEngine
+import com.example.data.NotificationCenterStore
 import com.example.data.OWNER_USERNAME
 import com.example.data.PlanTier
 import com.example.data.StudentLocation
@@ -128,6 +132,7 @@ import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaSplashOverlay
 import com.example.ui.components.GuestEntryDialog
 import com.example.ui.components.SubscriptionPlansSheet
+import com.example.ui.components.UnifiedSearchDialog
 import com.example.ui.components.accentTextColor
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AuthScreen
@@ -139,6 +144,7 @@ import com.example.ui.screens.LearnScreen
 import com.example.ui.screens.LiveYouTubeFeedScreen
 import com.example.ui.screens.MistakesBankScreen
 import com.example.ui.screens.NibrasScreen
+import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OfflineDownloadsScreen
 import com.example.ui.screens.OwnerDashboardScreen
 import com.example.ui.screens.ParentModeScreen
@@ -146,6 +152,7 @@ import com.example.ui.screens.RedeemCodeDialog
 import com.example.ui.screens.ShortsFeedContent
 import com.example.ui.screens.StudyToolsScreen
 import com.example.ui.screens.SupportHubScreen
+import com.example.ui.screens.TeachersDirectoryScreen
 import com.example.ui.theme.AlQimmaTheme
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
@@ -707,6 +714,10 @@ private fun AuthenticatedShell(
     val allUsersState by vm.allUsersState.collectAsStateWithLifecycle()
     val libraryState by vm.libraryState.collectAsStateWithLifecycle()
     val shortsState by vm.shortsState.collectAsStateWithLifecycle()
+    val adminShortsState by vm.adminShortsState.collectAsStateWithLifecycle()
+    val shortReportsState by vm.shortReportsState.collectAsStateWithLifecycle()
+    val approvedSourcesState by vm.approvedSourcesState.collectAsStateWithLifecycle()
+    val adminAuditLogsState by vm.adminAuditLogsState.collectAsStateWithLifecycle()
     val shortSubmissionsState by vm.shortSubmissionsState.collectAsStateWithLifecycle()
     val activeReelCommentsState by vm.activeReelCommentsState.collectAsStateWithLifecycle()
     val competitionsState by vm.competitionsState.collectAsStateWithLifecycle()
@@ -722,6 +733,7 @@ private fun AuthenticatedShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val networkStatus by rememberNetworkStatus()
 
     LaunchedEffect(toastMsg) {
         val msg = toastMsg
@@ -740,8 +752,33 @@ private fun AuthenticatedShell(
     var showMistakesBank by rememberSaveable { mutableStateOf(false) }
     var showTrendingFeed by rememberSaveable { mutableStateOf(false) }
     var showOfflineHub by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
+    var showTeachers by rememberSaveable { mutableStateOf(false) }
+    var initialTeacherName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showUnifiedSearch by rememberSaveable { mutableStateOf(false) }
     var showRedeemDialog by remember { mutableStateOf(false) }
     var showPlansSheet by remember { mutableStateOf(false) }
+    var notifRefresh by remember { mutableIntStateOf(0) }
+    val notifPrefs = remember(uid, notifRefresh) { NotificationCenterStore.loadPreferences(context, uid) }
+    val notifReadIds = remember(uid, notifRefresh) { NotificationCenterStore.getReadIds(context, uid) }
+    val notifDismissedIds = remember(uid, notifRefresh) { NotificationCenterStore.getDismissedIds(context, uid) }
+    val realNotifications = remember(
+        announcementsState, lessonsState, libraryState, examsState, myTicketsState, myQuestionsState,
+        notifPrefs, notifReadIds, notifDismissedIds,
+    ) {
+        NotificationCenterEngine.buildNotifications(
+            announcements = (announcementsState as? UiState.Success)?.data.orEmpty(),
+            lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+            library = (libraryState as? UiState.Success)?.data.orEmpty(),
+            exams = (examsState as? UiState.Success)?.data.orEmpty(),
+            tickets = (myTicketsState as? UiState.Success)?.data.orEmpty(),
+            questions = (myQuestionsState as? UiState.Success)?.data.orEmpty(),
+            preferences = notifPrefs,
+            readIds = notifReadIds,
+            dismissedIds = notifDismissedIds,
+        )
+    }
+    val unreadNotificationsCount = remember(realNotifications) { realNotifications.count { !it.isRead } }
     var localMeta by remember(uid, isAdmin) {
         mutableStateOf(LocalSocialStore.loadAccountMeta(context, uid, isAdmin))
     }
@@ -762,7 +799,7 @@ private fun AuthenticatedShell(
     }
 
     val showOwnerOverlay = showOwnerDashboard && isAdmin
-    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode || showMistakesBank || showTrendingFeed || showOfflineHub
+    val hasOverlay = showOwnerOverlay || showCompetitions || toolsInitialTab != null || supportInitialTab != null || showParentMode || showMistakesBank || showTrendingFeed || showOfflineHub || showNotifications || showTeachers
     val hideChromeForFullScreenMedia = activeLesson != null && selectedTab == TAB_VIDEOS
 
     // Return to Home on back press when viewing secondary tabs (Videos handles its own internal stack)
@@ -806,25 +843,40 @@ private fun AuthenticatedShell(
                         announcementsState = announcementsState,
                         competitionsState = competitionsState,
                         libraryState = libraryState,
-                        shortsState = shortsState,
+                        shortsState = adminShortsState,
                         teacherQuestionsState = allQuestionsState,
                         supportTicketsState = allTicketsState,
                         lastGeneratedCodes = lastGeneratedCodes,
                         isBusy = isBusy,
                         onBack = { showOwnerDashboard = false },
                         onSeedCurriculum = { vm.seedCurriculum() },
-                        onGenerateCodes = vm::generateCodes,
+                        onGenerateCodes = { prefix, count, plan, days, grade, subject, batch, note ->
+                            vm.generateCodes(prefix, count, plan, days, grade, subject, batch, note)
+                            vm.logAdminAction(effectiveAuthorName, "GENERATE_CODES", "CODE", batch, "إنشاء $count كود ($plan)")
+                        },
                         onClearLastGeneratedCodes = vm::clearLastGeneratedCodes,
                         onSetCodeStatus = vm::setCodeStatus,
                         onDeleteCode = vm::deleteCode,
-                        onCreateLesson = vm::createLesson,
-                        onDeleteLesson = vm::deleteLesson,
+                        onCreateLesson = { title, subject, unit, teacher, grade, track, dur, url, summary, access ->
+                            vm.createLesson(title, subject, unit, teacher, grade, track, dur, url, summary, access)
+                            vm.logAdminAction(effectiveAuthorName, "CREATE_LESSON", "LESSON", "", "إضافة درس: $title ($subject)")
+                        },
+                        onDeleteLesson = { id ->
+                            vm.deleteLesson(id)
+                            vm.logAdminAction(effectiveAuthorName, "DELETE_LESSON", "LESSON", id, "حذف درس")
+                        },
                         onCreateExam = vm::createExam,
                         onUpdateExam = vm::updateExam,
-                        onDeleteExam = vm::deleteExam,
+                        onDeleteExam = { id ->
+                            vm.deleteExam(id)
+                            vm.logAdminAction(effectiveAuthorName, "DELETE_EXAM", "EXAM", id, "حذف امتحان")
+                        },
                         onCreateCommunity = vm::createCommunity,
                         onDeleteCommunity = vm::deleteCommunity,
-                        onCreateAnnouncement = vm::createAnnouncement,
+                        onCreateAnnouncement = { title, body, cat, grade, link ->
+                            vm.createAnnouncement(title, body, cat, grade, link)
+                            vm.logAdminAction(effectiveAuthorName, "CREATE_ANNOUNCEMENT", "ANNOUNCEMENT", "", "نشر إعلان: $title")
+                        },
                         onDeleteAnnouncement = vm::deleteAnnouncement,
                         onCreateCompetition = vm::createCompetition,
                         onDeleteCompetition = vm::deleteCompetition,
@@ -835,7 +887,10 @@ private fun AuthenticatedShell(
                         onDeleteShort = vm::deleteShort,
                         onAnswerQuestion = vm::answerTeacherQuestion,
                         onReplyTicket = vm::replySupportTicket,
-                        onUpdateUser = vm::adminUpdateUser,
+                        onUpdateUser = { targetUid, plan, role, status ->
+                            vm.adminUpdateUser(targetUid, plan, role, status)
+                            vm.logAdminAction(effectiveAuthorName, "UPDATE_USER", "USER", targetUid, "تحديث صلاحية/خطة طالب: $plan • $role • $status")
+                        },
                         onNotify = { m -> scope.launch { snackbarHostState.showSnackbar(m) } },
                         cloudSubmissionsState = shortSubmissionsState,
                         onReviewCloudSubmission = vm::reviewShortSubmission,
@@ -874,6 +929,57 @@ private fun AuthenticatedShell(
                         onGradeEssaySubmission = { subId, score, maxMarks, feedback ->
                             vm.gradeEssaySubmission(subId, score, maxMarks, feedback, effectiveAuthorName)
                         },
+                        shortReportsState = shortReportsState,
+                        approvedSourcesState = approvedSourcesState,
+                        onSaveShortAdvanced = { input ->
+                            if (input.shortId == null) {
+                                vm.createShort(
+                                    title = input.title,
+                                    subject = input.subject,
+                                    grade = input.grade,
+                                    teacherName = input.teacherName,
+                                    durationSec = input.durationSec,
+                                    keyTakeaway = input.keyTakeaway,
+                                    youtubeUrl = input.youtubeUrl,
+                                    accessLevel = input.accessLevel,
+                                    description = input.description,
+                                    track = input.track,
+                                    bacTrack = input.bacTrack,
+                                    lessonId = input.lessonId,
+                                    orderIndex = input.orderIndex,
+                                    sourceChannel = input.sourceChannel,
+                                    published = input.published,
+                                )
+                            } else {
+                                vm.updateShort(
+                                    shortId = input.shortId,
+                                    title = input.title,
+                                    subject = input.subject,
+                                    grade = input.grade,
+                                    teacherName = input.teacherName,
+                                    durationSec = input.durationSec,
+                                    keyTakeaway = input.keyTakeaway,
+                                    youtubeUrl = input.youtubeUrl,
+                                    accessLevel = input.accessLevel,
+                                    description = input.description,
+                                    track = input.track,
+                                    bacTrack = input.bacTrack,
+                                    lessonId = input.lessonId,
+                                    orderIndex = input.orderIndex,
+                                    sourceChannel = input.sourceChannel,
+                                    published = input.published,
+                                )
+                            }
+                        },
+                        onToggleShortVisibility = vm::setShortVisibility,
+                        onReorderShort = vm::updateShortOrder,
+                        onReviewShortReport = { repId, status, note ->
+                            vm.updateShortReportStatus(repId, status, note)
+                            vm.logAdminAction(effectiveAuthorName, "REVIEW_REPORT", "SHORT_REPORT", repId, "تحديث بلاغ ريل إلى: $status")
+                        },
+                        onUpsertApprovedSource = vm::upsertApprovedSource,
+                        onDeleteApprovedSource = vm::deleteApprovedSource,
+                        adminAuditLogsState = adminAuditLogsState,
                     )
                 }
             } else if (showCompetitions) {
@@ -991,6 +1097,83 @@ private fun AuthenticatedShell(
                         },
                     )
                 }
+            } else if (showNotifications) {
+                Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
+                    NotificationsScreen(
+                        items = realNotifications,
+                        preferences = notifPrefs,
+                        onBack = { showNotifications = false },
+                        onMarkRead = { id ->
+                            NotificationCenterStore.markRead(context, uid, id)
+                            notifRefresh += 1
+                        },
+                        onMarkAllRead = {
+                            NotificationCenterStore.markAllRead(context, uid, realNotifications.map { it.id })
+                            notifRefresh += 1
+                        },
+                        onDismiss = { id ->
+                            NotificationCenterStore.dismiss(context, uid, id)
+                            notifRefresh += 1
+                        },
+                        onSavePreferences = { prefs ->
+                            NotificationCenterStore.savePreferences(context, uid, prefs)
+                            notifRefresh += 1
+                            scope.launch { snackbarHostState.showSnackbar("تم حفظ إعدادات الإشعارات ✓") }
+                        },
+                        onOpenLessonId = { lessonId ->
+                            showNotifications = false
+                            val match = (lessonsState as? UiState.Success)?.data?.firstOrNull { it.id == lessonId }
+                            if (match != null) activeLesson = match
+                            selectedTab = TAB_VIDEOS
+                        },
+                        onOpenExamId = { examId ->
+                            showNotifications = false
+                            val match = (examsState as? UiState.Success)?.data?.firstOrNull { it.id == examId }
+                            if (match != null) activeExam = match
+                            selectedTab = TAB_VIDEOS
+                        },
+                        onOpenLibrary = {
+                            showNotifications = false
+                            toolsInitialTab = 0
+                        },
+                    )
+                }
+            } else if (showTeachers) {
+                Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
+                    TeachersDirectoryScreen(
+                        lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+                        library = (libraryState as? UiState.Success)?.data.orEmpty(),
+                        shorts = (shortsState as? UiState.Success)?.data.orEmpty(),
+                        accountKey = uid,
+                        system = localMeta.system,
+                        grade = profile?.gradeEnum,
+                        track = profile?.trackEnum,
+                        bacTrack = localMeta.baccalaureateTrack,
+                        selectedBacElective = localMeta.selectedBacElective,
+                        initialTeacherName = initialTeacherName,
+                        onOpenLesson = { lesson ->
+                            showTeachers = false
+                            initialTeacherName = null
+                            activeLesson = lesson
+                            selectedTab = TAB_VIDEOS
+                        },
+                        onOpenLibrary = {
+                            showTeachers = false
+                            initialTeacherName = null
+                            toolsInitialTab = 0
+                        },
+                        onOpenShorts = {
+                            showTeachers = false
+                            initialTeacherName = null
+                            selectedTab = TAB_SHORTS
+                        },
+                        onBack = {
+                            showTeachers = false
+                            initialTeacherName = null
+                        },
+                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                    )
+                }
             } else if (showParentMode) {
                 Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
                     ParentModeScreen(
@@ -1022,6 +1205,38 @@ private fun AuthenticatedShell(
                         }
 
                         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            // Live Connectivity Banner when offline
+                            if (!networkStatus.isOnline) {
+                                Surface(
+                                    color = com.example.ui.theme.StatusDangerDark.copy(alpha = 0.92f),
+                                    modifier = Modifier.fillMaxWidth().testTag("offline_connectivity_banner"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "لا يوجد اتصال بالإنترنت — وضع التصفح المؤقت",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                val s = ConnectivityHelper.currentStatus(context)
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(s.statusLabelAr)
+                                                }
+                                            },
+                                        ) {
+                                            Text("فحص", color = QimmaGold, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                    }
+                                }
+                            }
+
                             // Top Floating Pill Bar (hidden on full-screen video lesson and Shorts reels)
                             if (!hideChromeForFullScreenMedia && selectedTab != TAB_SHORTS) {
                                 FloatingTopPillBar(
@@ -1096,6 +1311,14 @@ private fun AuthenticatedShell(
                                             onDailyCheckIn = { streak, xpBonus ->
                                                 vm.recordDailyCheckIn(streak, xpBonus)
                                                 scope.launch { snackbarHostState.showSnackbar("مبروك! +$xpBonus XP لحضورك اليومي (سلسلة $streak يوم) 🔥") }
+                                            },
+                                            onOpenSearch = { showUnifiedSearch = true },
+                                            libraryState = libraryState,
+                                            unreadNotificationsCount = unreadNotificationsCount,
+                                            onOpenNotifications = { showNotifications = true },
+                                            onOpenTeachers = {
+                                                initialTeacherName = null
+                                                showTeachers = true
                                             },
                                         )
 
@@ -1270,6 +1493,13 @@ private fun AuthenticatedShell(
                                                 )
                                             },
                                             onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                            lessonsState = lessonsState,
+                                            unreadNotificationsCount = unreadNotificationsCount,
+                                            onOpenNotifications = { showNotifications = true },
+                                            onOpenTeachers = {
+                                                initialTeacherName = null
+                                                showTeachers = true
+                                            },
                                         )
 
                                         TAB_SHORTS -> ShortsFeedContent(
@@ -1320,6 +1550,28 @@ private fun AuthenticatedShell(
                                                 )
                                             },
                                             onDeleteCloudComment = vm::deleteReelComment,
+                                            onReportShort = { shortId, shortTitle, reason, details ->
+                                                vm.submitShortReport(
+                                                    shortId = shortId,
+                                                    shortTitle = shortTitle,
+                                                    reporterName = effectiveAuthorName,
+                                                    reason = reason,
+                                                    details = details,
+                                                )
+                                            },
+                                            onOpenLesson = { lessonId ->
+                                                val match = (lessonsState as? UiState.Success)?.data?.firstOrNull { it.id == lessonId }
+                                                if (match != null) {
+                                                    activeLesson = match
+                                                    selectedTab = TAB_VIDEOS
+                                                } else {
+                                                    selectedTab = TAB_VIDEOS
+                                                }
+                                            },
+                                            onOpenTeacher = { teacherName ->
+                                                initialTeacherName = teacherName
+                                                showTeachers = true
+                                            },
                                         )
                                     }
                                 }
@@ -1351,6 +1603,25 @@ private fun AuthenticatedShell(
             onRedeem = { code ->
                 vm.redeemCode(code, profile?.displayName ?: displayName)
             },
+        )
+    }
+
+    if (showUnifiedSearch) {
+        UnifiedSearchDialog(
+            lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+            exams = (examsState as? UiState.Success)?.data.orEmpty(),
+            library = (libraryState as? UiState.Success)?.data.orEmpty(),
+            shorts = (shortsState as? UiState.Success)?.data.orEmpty(),
+            system = localMeta.system,
+            grade = profile?.gradeEnum ?: Grade.THIRD,
+            track = profile?.trackEnum ?: Track.GENERAL,
+            bacTrack = localMeta.baccalaureateTrack,
+            selectedBacElective = localMeta.selectedBacElective,
+            onDismiss = { showUnifiedSearch = false },
+            onOpenLearnTab = { selectedTab = TAB_VIDEOS },
+            onOpenExamsTab = { selectedTab = TAB_VIDEOS },
+            onOpenLibraryTab = { toolsInitialTab = 0 },
+            onOpenShortsTab = { selectedTab = TAB_SHORTS },
         )
     }
 

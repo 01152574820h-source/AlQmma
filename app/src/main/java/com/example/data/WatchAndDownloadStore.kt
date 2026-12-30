@@ -73,6 +73,7 @@ object MediaUrlHelper {
         mute: Boolean = false,
         lowData: Boolean = true,
         useNoCookie: Boolean = false,
+        startSeconds: Int = 0,
     ): String? {
         val id = extractYouTubeVideoId(rawUrl) ?: return null
         val host = if (useNoCookie) "https://www.youtube-nocookie.com" else "https://www.youtube.com"
@@ -85,6 +86,7 @@ object MediaUrlHelper {
             add("hl=ar")
             add("enablejsapi=1")
             add("origin=$YOUTUBE_EMBED_ORIGIN")
+            if (startSeconds > 0) add("start=$startSeconds")
             if (autoplay) add("autoplay=1")
             if (mute) add("mute=1")
             if (loop) {
@@ -107,11 +109,14 @@ object MediaUrlHelper {
         loop: Boolean = false,
         mute: Boolean = false,
         lowData: Boolean = true,
+        startSeconds: Int = 0,
     ): String? {
         val id = extractYouTubeVideoId(rawUrl) ?: return null
         val autoplayFlag = if (autoplay) 1 else 0
         val loopFlag = if (loop) 1 else 0
         val muteFlag = if (mute) 1 else 0
+        val safeStart = startSeconds.coerceAtLeast(0)
+        val startLine = if (safeStart > 0) "start: $safeStart," else ""
         val playlistLine = if (loop) "playlist: '$id'," else ""
         return """
             <!DOCTYPE html>
@@ -132,6 +137,20 @@ object MediaUrlHelper {
                 var player;
                 var signaledReady = false;
                 function signal(msg) { try { console.log('ALQIMMA_YT:' + msg); } catch (_) {} }
+                function alqimmaSetPlaying(shouldPlay) {
+                  try {
+                    if (!player) return;
+                    if (shouldPlay && player.playVideo) player.playVideo();
+                    else if (!shouldPlay && player.pauseVideo) player.pauseVideo();
+                  } catch (_) {}
+                }
+                function alqimmaSetMuted(shouldMute) {
+                  try {
+                    if (!player) return;
+                    if (shouldMute && player.mute) player.mute();
+                    else if (!shouldMute && player.unMute) player.unMute();
+                  } catch (_) {}
+                }
                 function onYouTubeIframeAPIReady() {
                   try {
                     player = new YT.Player('player', {
@@ -147,6 +166,7 @@ object MediaUrlHelper {
                         autoplay: $autoplayFlag,
                         mute: $muteFlag,
                         loop: $loopFlag,
+                        $startLine
                         $playlistLine
                         origin: '$YOUTUBE_EMBED_ORIGIN'
                       },
@@ -154,6 +174,9 @@ object MediaUrlHelper {
                         onReady: function(e) {
                           signaledReady = true;
                           signal('READY');
+                          if ($muteFlag === 1) {
+                            try { e.target.mute(); } catch (_) {}
+                          }
                           if ($autoplayFlag === 1) {
                             try { e.target.playVideo(); } catch (_) {}
                           }
@@ -186,6 +209,7 @@ object MediaUrlHelper {
         loop: Boolean = false,
         mute: Boolean = false,
         lowData: Boolean = true,
+        startSeconds: Int = 0,
     ): String? {
         val embedUrl = extractYouTubeEmbedUrl(
             rawUrl = rawUrl,
@@ -194,6 +218,7 @@ object MediaUrlHelper {
             mute = mute,
             lowData = lowData,
             useNoCookie = true,
+            startSeconds = startSeconds,
         ) ?: return null
         return """
             <!DOCTYPE html>
@@ -384,6 +409,43 @@ object WatchAndDownloadStore {
 
     fun getLastWatchedLessonId(context: Context, accountKey: String = "default"): String? =
         prefs(context).getString(lastLessonKey(accountKey), null)?.takeIf { it.isNotBlank() }
+
+    private fun playbackPosKey(accountKey: String) = "playback_pos_${safeKey(accountKey)}"
+
+    fun saveLessonPlaybackPosition(
+        context: Context,
+        lessonId: String,
+        positionSec: Long,
+        accountKey: String = "default",
+    ) {
+        if (lessonId.isBlank() || positionSec < 0L) return
+        val p = prefs(context)
+        val rawMap = p.getString(playbackPosKey(accountKey), null)
+        val obj = runCatching { if (rawMap.isNullOrBlank()) JSONObject() else JSONObject(rawMap) }
+            .getOrDefault(JSONObject())
+        obj.put(lessonId, positionSec)
+        p.edit()
+            .putString(playbackPosKey(accountKey), obj.toString())
+            .putString(lastLessonKey(accountKey), lessonId)
+            .apply()
+    }
+
+    fun getLessonPlaybackPosition(
+        context: Context,
+        lessonId: String,
+        accountKey: String = "default",
+    ): Long {
+        if (lessonId.isBlank()) return 0L
+        val rawMap = prefs(context).getString(playbackPosKey(accountKey), null) ?: return 0L
+        return runCatching { JSONObject(rawMap).optLong(lessonId, 0L) }.getOrDefault(0L)
+    }
+
+    fun formatDurationMMSS(totalSeconds: Long): String {
+        val safe = totalSeconds.coerceAtLeast(0L)
+        val mins = safe / 60L
+        val secs = safe % 60L
+        return "%02d:%02d".format(java.util.Locale.US, mins, secs)
+    }
 
     /**
      * Marks a Short video as watched. Returns `true` the first time it's watched.

@@ -41,7 +41,10 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -152,6 +155,10 @@ fun AccountScreen(
     cloudSubmissions: List<com.example.data.CloudShortSubmission> = emptyList(),
     onCloudSubmitReel: ((title: String, subject: String, grade: com.example.data.GradeScope, durationSec: Int, takeaway: String, videoUrl: String, bioNote: String) -> Unit)? = null,
     onNotify: (String) -> Unit = {},
+    lessonsState: UiState<List<com.example.data.Lesson>> = UiState.Success(emptyList()),
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenTeachers: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
@@ -160,8 +167,23 @@ fun AccountScreen(
     var showVerificationDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showCreatorSheet by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     val hasPro = profile?.hasProAccess == true
     val accountIdForCreator = profile?.userId?.ifBlank { localMeta.username } ?: localMeta.username
+    val allLessons = (lessonsState as? UiState.Success)?.data.orEmpty()
+    val watchedIds = remember(accountIdForCreator, allLessons.size) {
+        com.example.data.WatchAndDownloadStore.getWatchedLessonIds(context, accountIdForCreator)
+    }
+    val followedCount = remember(accountIdForCreator) {
+        com.example.data.TeachersStore.getFollowedTeachers(context, accountIdForCreator).size
+    }
+    val dateFmt = remember { java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.forLanguageTag("ar")) }
+    val joinedLabel = remember(profile?.createdAt) {
+        profile?.createdAt?.toDate()?.let { dateFmt.format(it) } ?: "غير مسجل"
+    }
+    val expiryLabel = remember(profile?.subscriptionExpiresAt) {
+        profile?.subscriptionExpiresAt?.toDate()?.let { dateFmt.format(it) }
+    }
 
     val tasks = (tasksState as? UiState.Success)?.data.orEmpty()
     val attempts = (attemptsState as? UiState.Success)?.data.orEmpty()
@@ -360,6 +382,66 @@ fun AccountScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .testTag("account_redeem_button"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Real Student Center Telemetry Card (NO fake progress)
+                    item {
+                        val scopeLessons = remember(allLessons, profile?.grade, profile?.track, localMeta.system, localMeta.baccalaureateTrack, localMeta.selectedBacElective) {
+                            val g = profile?.gradeEnum
+                            val t = profile?.trackEnum
+                            if (g == null || t == null) allLessons
+                            else allLessons.filter {
+                                com.example.data.CurriculumFilter.matchesLesson(it, localMeta.system, g, t, localMeta.baccalaureateTrack, localMeta.selectedBacElective)
+                            }
+                        }
+                        val doneInScope = scopeLessons.count { it.id in watchedIds }
+                        val remaining = (scopeLessons.size - doneInScope).coerceAtLeast(0)
+                        val offlineLabel = remember { OfflineMediaManager.totalOfflineStorageLabel(context) }
+
+                        AlQimmaCard(borderColor = QimmaPrimary.copy(alpha = 0.35f)) {
+                            AlQimmaSectionHeader(
+                                title = "مركز الطالب وإحصائياتي",
+                                subtitle = "تاريخ التسجيل: $joinedLabel" + (if (expiryLabel != null) " • انتهاء الاشتراك: $expiryLabel" else ""),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                ProfileMetricBox("مكتملة", "$doneInScope", AccentEmerald, Modifier.weight(1f))
+                                ProfileMetricBox("متبقية", "$remaining", QimmaElectric, Modifier.weight(1f))
+                                ProfileMetricBox("امتحانات", "${attempts.size}", QimmaGold, Modifier.weight(1f))
+                                ProfileMetricBox("متابَعون", "$followedCount", QimmaPrimary, Modifier.weight(1f))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "مساحة المحفوظات أوفلاين: $offlineLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (attempts.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                Text("آخر الأنشطة التعليمية", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(4.dp))
+                                attempts.take(3).forEach { att ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "اختبار: ${att.examTitle}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = "${att.percent}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (att.passed) AccentEmerald else QimmaGold,
                                         )
                                     }
                                 }
@@ -590,6 +672,38 @@ fun AccountScreen(
                                     title = "وضع ولي الأمر ومشاركة التقرير",
                                     subtitle = "ملخص مستوى الطالب ودرجات الامتحانات والمهام",
                                     onClick = onOpenParentMode,
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.Notifications,
+                                    iconTint = QimmaGold,
+                                    title = "الإشعارات والتنبيهات",
+                                    subtitle = "المحاضرات، الملفات، الامتحانات، وردود الإدارة",
+                                    badge = if (unreadNotificationsCount > 0) "$unreadNotificationsCount جديد" else null,
+                                    badgeColor = QimmaGold,
+                                    onClick = onOpenNotifications,
+                                    testTag = "account_notifications_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.School,
+                                    iconTint = QimmaElectric,
+                                    title = "المدرسون والمتابعة",
+                                    subtitle = "تصفّح مدرّسي صفك (${followedCount} متابَع)",
+                                    onClick = onOpenTeachers,
+                                    testTag = "account_teachers_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.Security,
+                                    iconTint = AccentEmerald,
+                                    title = "الخصوصية والأمان وكلمة المرور",
+                                    subtitle = "إدارة أمان حساب Google وربط الصف والمسار",
+                                    onClick = { showPrivacyDialog = true },
+                                    testTag = "account_privacy_card",
                                 )
                                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
@@ -859,6 +973,55 @@ fun AccountScreen(
             onDismiss = { showCreatorSheet = false },
             onSubmitted = { msg -> onNotify(msg) },
         )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text("الخصوصية والأمان") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "• تسجيل الدخول محمي عبر Google Sign-In، ويمكنك إدارة كلمة المرور أو التحقق بخطوتين مباشرة من إعدادات حساب Google الخاص بك.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "• بياناتك الدراسية ونتائجك ومهامك معزولة بالكامل لحسابك فقط ولا يمكن لأي مستخدم آخر الاطلاع عليها.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "• الصف والمسار يربطان المحتوى والمذكرات والامتحانات بحسابك بدقة لمنع اختلاط المواد.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) { Text("حسناً") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProfileMetricBox(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }
 

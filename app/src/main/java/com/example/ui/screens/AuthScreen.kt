@@ -459,14 +459,26 @@ fun AuthScreen(
                                 }
                                 TextButton(
                                     onClick = {
+                                        val sha1 = com.example.core.getAppSigningSha1(context)
+                                        val sha256 = com.example.core.getAppSigningSha256(context)
+                                        val diag = buildString {
+                                            append(errorMessage.orEmpty())
+                                            if (!errorMessage.orEmpty().contains("SHA-256") && sha256.isNotBlank()) {
+                                                append("\nPackage: ${context.packageName}")
+                                                append("\nSHA-1: $sha1")
+                                                append("\nSHA-256: $sha256")
+                                            }
+                                        }
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("AlQimmaAuthError", errorMessage))
+                                        cm?.setPrimaryClip(ClipData.newPlainText("AlQimmaAuthError", diag))
                                         copiedErr = true
                                     },
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("copy_auth_error_button"),
                                 ) {
                                     Text(
-                                        text = if (copiedErr) "تم نسخ تفاصيل الخطأ والبصمة ✓" else "نسخ تفاصيل الخطأ والبصمة",
+                                        text = if (copiedErr) "تم نسخ تفاصيل الخطأ والبصمتين ✓" else "نسخ تفاصيل الخطأ و SHA-1 / SHA-256",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.Bold,

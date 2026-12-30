@@ -158,16 +158,26 @@ jobs:
             printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded project debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
           elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fallback debug.keystore"
+            echo "::error::Missing debug.keystore.base64 and DEBUG_KEYSTORE_BASE64 secret! Refusing to generate a random keystore because it breaks Firebase Google Sign-In (ERROR_INVALID_CERT_HASH)."
+            exit 1
           fi
-          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey | head -n 10
+          KS_INFO=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey)
+          SHA1=$(echo "$KS_INFO" | grep -m1 "SHA1:" | sed 's/.*SHA1: //')
+          SHA256=$(echo "$KS_INFO" | grep -m1 "SHA256:" | sed 's/.*SHA256: //')
+          EXPECTED_SHA1="A9:64:FE:E5:BF:78:7C:98:30:1D:55:15:24:33:01:94:60:9C:5C:CA"
+          echo "Signing SHA-1:   $SHA1"
+          echo "Signing SHA-256: $SHA256"
+          {
+            echo "### ALQIMMA Signing Certificate"
+            echo "- **SHA-1:** \`$SHA1\`"
+            echo "- **SHA-256:** \`$SHA256\`"
+            echo "- **Expected Firebase SHA-1:** \`$EXPECTED_SHA1\`"
+            if [ "${SHA1^^}" = "$EXPECTED_SHA1" ]; then
+              echo "- **Status:** Matches Firebase config"
+            else
+              echo "- **Status:** WARNING — Differs from \`google-services.json\`! Register both SHA-1 and SHA-256 in Firebase Console."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare Gradle Wrapper
         shell: bash

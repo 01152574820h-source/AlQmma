@@ -1,0 +1,333 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.AppNotificationCategory
+import com.example.data.AppNotificationItem
+import com.example.data.NotificationPreferences
+import com.example.ui.components.AlQimmaBadge
+import com.example.ui.components.AlQimmaEmptyState
+import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentRose
+import com.example.ui.theme.QimmaElectric
+import com.example.ui.theme.QimmaGold
+import com.example.ui.theme.QimmaPrimary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun NotificationsScreen(
+    items: List<AppNotificationItem>,
+    preferences: NotificationPreferences,
+    onBack: () -> Unit,
+    onMarkRead: (String) -> Unit,
+    onMarkAllRead: () -> Unit,
+    onDismiss: (String) -> Unit,
+    onSavePreferences: (NotificationPreferences) -> Unit,
+    onOpenLessonId: (String) -> Unit,
+    onOpenExamId: (String) -> Unit,
+    onOpenLibrary: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    var selectedCategory by remember { mutableStateOf<AppNotificationCategory?>(null) }
+    var showPrefs by remember { mutableStateOf(false) }
+
+    val filtered = remember(items, selectedCategory) {
+        if (selectedCategory == null) items else items.filter { it.category == selectedCategory }
+    }
+    val unreadCount = remember(items) { items.count { !it.isRead } }
+    val dateFmt = remember { SimpleDateFormat("dd MMM • HH:mm", Locale.forLanguageTag("ar")) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("notifications_back_button")) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("الإشعارات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        if (unreadCount > 0) {
+                            AlQimmaBadge(
+                                text = "$unreadCount جديد",
+                                containerColor = QimmaGold,
+                                contentColor = Color(0xFF06142E),
+                            )
+                        }
+                    }
+                    Text(
+                        text = "تنبيهات المحاضرات، الملفات، الامتحانات، وردود الإدارة",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
+                    onClick = onMarkAllRead,
+                    enabled = unreadCount > 0,
+                    modifier = Modifier.testTag("notifications_mark_all_read"),
+                ) {
+                    Icon(Icons.Rounded.DoneAll, contentDescription = "تحديد الكل كمقروء")
+                }
+                IconButton(
+                    onClick = { showPrefs = true },
+                    modifier = Modifier.testTag("notifications_prefs_button"),
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = "إعدادات الإشعارات")
+                }
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                FilterChip(
+                    selected = selectedCategory == null,
+                    onClick = { selectedCategory = null },
+                    label = { Text("الكل (${items.size})") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+            items(AppNotificationCategory.entries) { cat ->
+                val count = items.count { it.category == cat }
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = { selectedCategory = cat },
+                    label = { Text(if (count > 0) "${cat.labelAr} ($count)" else cat.labelAr) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                AlQimmaEmptyState(
+                    title = "لا توجد إشعارات حالياً",
+                    message = "كل تنبيهات المحاضرات والامتحانات والملفات الجديدة ستظهر هنا فور إضافتها.",
+                    icon = Icons.Rounded.NotificationsNone,
+                )
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(filtered, key = { it.id }) { item ->
+                    val (icon, tint) = when (item.category) {
+                        AppNotificationCategory.LECTURE -> Icons.Rounded.PlayCircle to QimmaElectric
+                        AppNotificationCategory.PDF -> Icons.Rounded.PictureAsPdf to QimmaGold
+                        AppNotificationCategory.EXAM -> Icons.Rounded.Quiz to AccentCyan
+                        AppNotificationCategory.ADMIN -> Icons.Rounded.Campaign to AccentRose
+                        AppNotificationCategory.APP_UPDATE -> Icons.Rounded.SystemUpdate to AccentEmerald
+                        AppNotificationCategory.STUDY_REMINDER -> Icons.Rounded.Schedule to QimmaPrimary
+                    }
+
+                    Surface(
+                        onClick = {
+                            onMarkRead(item.id)
+                            when {
+                                item.targetLessonId != null -> onOpenLessonId(item.targetLessonId)
+                                item.targetExamId != null -> onOpenExamId(item.targetExamId)
+                                item.targetLibraryId != null -> onOpenLibrary()
+                            }
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (item.isRead) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            width = if (item.isRead) 1.dp else 1.4.dp,
+                            color = if (item.isRead) MaterialTheme.colorScheme.outlineVariant.copy(0.55f) else tint.copy(0.6f),
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("notification_card_${item.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(tint.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (!item.isRead) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(tint),
+                                        )
+                                    }
+                                    AlQimmaBadge(
+                                        text = item.category.labelAr,
+                                        containerColor = tint.copy(0.16f),
+                                        contentColor = tint,
+                                    )
+                                    if (item.timestampMs > 0L) {
+                                        Text(
+                                            text = dateFmt.format(Date(item.timestampMs)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (item.isRead) FontWeight.SemiBold else FontWeight.ExtraBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = item.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDismiss(item.id) },
+                                modifier = Modifier.testTag("dismiss_notification_${item.id}"),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "حذف الإشعار",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPrefs) {
+        var draft by remember(preferences) { mutableStateOf(preferences) }
+        AlertDialog(
+            onDismissRequest = { showPrefs = false },
+            title = { Text("التحكم في أنواع الإشعارات") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NotificationPrefRow("إشعارات المحاضرات الجديدة", draft.lecturesEnabled) {
+                        draft = draft.copy(lecturesEnabled = it)
+                    }
+                    NotificationPrefRow("إشعارات المذكرات والملفات", draft.pdfsEnabled) {
+                        draft = draft.copy(pdfsEnabled = it)
+                    }
+                    NotificationPrefRow("إشعارات الامتحانات المتاحة", draft.examsEnabled) {
+                        draft = draft.copy(examsEnabled = it)
+                    }
+                    NotificationPrefRow("إعلانات الإدارة وردود الدعم", draft.adminEnabled) {
+                        draft = draft.copy(adminEnabled = it)
+                    }
+                    NotificationPrefRow("تحديثات التطبيق", draft.appUpdatesEnabled) {
+                        draft = draft.copy(appUpdatesEnabled = it)
+                    }
+                    NotificationPrefRow("تذكيرات الدراسة الاختيارية", draft.studyRemindersEnabled) {
+                        draft = draft.copy(studyRemindersEnabled = it)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSavePreferences(draft)
+                        showPrefs = false
+                    },
+                ) { Text("حفظ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPrefs = false }) { Text("إلغاء") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun NotificationPrefRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

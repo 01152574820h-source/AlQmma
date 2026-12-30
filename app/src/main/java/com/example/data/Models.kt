@@ -464,12 +464,53 @@ data class StudyShort(
     val likesCount: Long = 0L,
     val accessLevel: String = AccessLevel.FREE.name,
     val visibility: String = "PUBLISHED",
+    val description: String = "",
+    val track: String = Track.GENERAL.name,
+    val bacTrack: String = "",
+    val lessonId: String = "",
+    val sourceType: String = "",
+    val orderIndex: Long = 0L,
+    val sourceChannel: String = "",
     val createdByUid: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
     val gradeScopeEnum: GradeScope get() = GradeScope.safeParse(grade)
     val accessEnum: AccessLevel get() = AccessLevel.safeParse(accessLevel)
+    val trackEnum: Track get() = Track.safeParse(track)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class ShortReport(
+    @DocumentId val id: String = "",
+    val shortId: String = "",
+    val shortTitle: String = "",
+    val reporterUid: String = "",
+    val reporterName: String = "",
+    val reason: String = "INAPPROPRIATE",
+    val details: String = "",
+    val status: String = "OPEN", // OPEN | REVIEWED | DISMISSED
+    val adminNote: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ApprovedSource(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val platform: String = "YOUTUBE", // YOUTUBE | TIKTOK
+    val channelUrl: String = "",
+    val subject: String = "عام",
+    val grade: String = GradeScope.ALL.name,
+    val enabled: Boolean = true,
+    val createdByUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    val gradeScopeEnum: GradeScope get() = GradeScope.safeParse(grade)
 }
 
 @Keep
@@ -596,6 +637,19 @@ data class StudyPlanSuggestion(
     val subject: String,
     val dueLabel: String,
     val priority: TaskPriority,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AdminAuditLog(
+    @DocumentId val id: String = "",
+    val actorUid: String = "",
+    val actorName: String = "",
+    val action: String = "",
+    val targetType: String = "",
+    val targetId: String = "",
+    val summary: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
 )
 
 const val OWNER_EMAIL = "01152574820h@gmail.com"

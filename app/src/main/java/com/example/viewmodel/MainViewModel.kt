@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.UiState
 import com.example.core.friendlyArabicMessage
 import com.example.data.AccessLevel
+import com.example.data.AdminAuditLog
 import com.example.data.AlQimmaRepository
 import com.example.data.Announcement
 import com.example.data.AnnouncementCategory
+import com.example.data.ApprovedSource
 import com.example.data.CloudShortSubmission
 import com.example.data.CodeStatus
 import com.example.data.Community
@@ -29,6 +31,7 @@ import com.example.data.LibraryItem
 import com.example.data.MessageReaction
 import com.example.data.OWNER_EMAIL
 import com.example.data.PlanTier
+import com.example.data.ShortReport
 import com.example.data.StudyPlanSuggestion
 import com.example.data.StudyShort
 import com.example.data.StudyTask
@@ -163,6 +166,26 @@ class MainViewModel(
         isAdminState.flatMapLatest { admin ->
             if (!admin) flowOf(emptyList()) else repository.observeAllSupportTickets(uid)
         }.toUiState("تعذر تحميل تذاكر الدعم")
+
+    val adminShortsState: StateFlow<UiState<List<StudyShort>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) repository.observeShorts(uid) else repository.observeAllShortsForAdmin(uid)
+        }.toUiState("تعذر تحميل جميع الريلز")
+
+    val shortReportsState: StateFlow<UiState<List<ShortReport>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) flowOf(emptyList()) else repository.observeShortReports(uid)
+        }.toUiState("تعذر تحميل بلاغات الريلز")
+
+    val approvedSourcesState: StateFlow<UiState<List<ApprovedSource>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) repository.observeApprovedSources(uid) else repository.observeAllApprovedSourcesForAdmin(uid)
+        }.toUiState("تعذر تحميل المصادر المعتمدة")
+
+    val adminAuditLogsState: StateFlow<UiState<List<AdminAuditLog>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) flowOf(emptyList()) else repository.observeAdminAuditLogs(uid)
+        }.toUiState("تعذر تحميل سجل العمليات الإدارية")
 
     val allEssaySubmissionsState: StateFlow<UiState<List<EssaySubmission>>> =
         isAdminState.flatMapLatest { admin ->
@@ -633,15 +656,128 @@ class MainViewModel(
         keyTakeaway: String,
         youtubeUrl: String,
         accessLevel: AccessLevel = AccessLevel.FREE,
+        description: String = "",
+        track: Track = Track.GENERAL,
+        bacTrack: String = "",
+        lessonId: String = "",
+        orderIndex: Long = 0L,
+        sourceChannel: String = "",
+        published: Boolean = true,
     ) {
-        runMutation("تم نشر المقطع السريع") {
-            repository.createShort(title, subject, grade, teacherName, durationSec, keyTakeaway, youtubeUrl, accessLevel)
+        runMutation(if (published) "تم نشر المقطع السريع ✓" else "تم حفظ المقطع كمسودة") {
+            repository.createShort(
+                title = title,
+                subject = subject,
+                grade = grade,
+                teacherName = teacherName,
+                durationSec = durationSec,
+                keyTakeaway = keyTakeaway,
+                youtubeUrl = youtubeUrl,
+                accessLevel = accessLevel,
+                description = description,
+                track = track,
+                bacTrack = bacTrack,
+                lessonId = lessonId,
+                orderIndex = orderIndex,
+                sourceChannel = sourceChannel,
+                published = published,
+            )
+        }
+    }
+
+    fun updateShort(
+        shortId: String,
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        teacherName: String,
+        durationSec: Int,
+        keyTakeaway: String,
+        youtubeUrl: String,
+        accessLevel: AccessLevel = AccessLevel.FREE,
+        description: String = "",
+        track: Track = Track.GENERAL,
+        bacTrack: String = "",
+        lessonId: String = "",
+        orderIndex: Long = 0L,
+        sourceChannel: String = "",
+        published: Boolean = true,
+    ) {
+        runMutation("تم تحديث المقطع السريع ✓") {
+            repository.updateShort(
+                shortId = shortId,
+                title = title,
+                subject = subject,
+                grade = grade,
+                teacherName = teacherName,
+                durationSec = durationSec,
+                keyTakeaway = keyTakeaway,
+                youtubeUrl = youtubeUrl,
+                accessLevel = accessLevel,
+                description = description,
+                track = track,
+                bacTrack = bacTrack,
+                lessonId = lessonId,
+                orderIndex = orderIndex,
+                sourceChannel = sourceChannel,
+                published = published,
+            )
+        }
+    }
+
+    fun setShortVisibility(shortId: String, published: Boolean) {
+        runMutation(if (published) "تم إظهار المقطع للطلاب ✓" else "تم إخفاء المقطع مؤقتاً ✓") {
+            repository.setShortVisibility(shortId, published)
+        }
+    }
+
+    fun updateShortOrder(shortId: String, orderIndex: Long) {
+        runMutation(null) {
+            repository.updateShortOrder(shortId, orderIndex)
         }
     }
 
     fun toggleShortAccessLevel(shortId: String, makeVip: Boolean) {
         runMutation(if (makeVip) "تم تحويل الريل إلى VIP ✓" else "تم فتح الريل مجاناً للجميع ✓") {
             repository.updateShortAccessLevel(shortId, if (makeVip) AccessLevel.PRO else AccessLevel.FREE)
+        }
+    }
+
+    fun submitShortReport(
+        shortId: String,
+        shortTitle: String,
+        reporterName: String,
+        reason: String,
+        details: String,
+    ) {
+        runMutation("تم إرسال البلاغ لمراجعة الإدارة ✓") {
+            repository.submitShortReport(shortId, shortTitle, reporterName, reason, details)
+        }
+    }
+
+    fun updateShortReportStatus(reportId: String, status: String, adminNote: String = "") {
+        runMutation("تم تحديث حالة البلاغ ✓") {
+            repository.updateShortReportStatus(reportId, status, adminNote)
+        }
+    }
+
+    fun upsertApprovedSource(
+        id: String? = null,
+        name: String,
+        platform: String,
+        channelUrl: String,
+        subject: String,
+        grade: GradeScope,
+        enabled: Boolean = true,
+    ) {
+        runMutation(if (id == null) "تم إضافة المصدر المعتمد ✓" else "تم تحديث المصدر ✓") {
+            repository.upsertApprovedSource(id, name, platform, channelUrl, subject, grade, enabled)
+        }
+    }
+
+    fun deleteApprovedSource(id: String) {
+        runMutation("تم حذف المصدر") {
+            repository.deleteApprovedSource(id)
         }
     }
 
@@ -823,5 +959,26 @@ class MainViewModel(
 
     fun deleteSupportTicket(id: String) {
         runMutation("تم حذف التذكرة") { repository.deleteSupportTicket(id) }
+    }
+
+    fun logAdminAction(
+        actorName: String,
+        action: String,
+        targetType: String,
+        targetId: String = "",
+        summary: String,
+    ) {
+        viewModelScope.launch {
+            if (!isAdminState.value) return@launch
+            runCatching {
+                repository.logAdminAction(
+                    actorName = actorName,
+                    action = action,
+                    targetType = targetType,
+                    targetId = targetId,
+                    summary = summary,
+                )
+            }
+        }
     }
 }

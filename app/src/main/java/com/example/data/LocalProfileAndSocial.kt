@@ -439,6 +439,21 @@ object CurriculumFilter {
         selectedBacElective: String = "",
     ): Boolean {
         if (!matchesGradeScope(short.grade, grade)) return false
+        if (grade != Grade.FIRST) {
+            if (system == EducationSystem.THANAWEya &&
+                short.track.isNotBlank() &&
+                short.track != Track.GENERAL.name &&
+                short.track != track.name
+            ) {
+                return false
+            }
+            if (system == EducationSystem.BACCALAUREATE &&
+                short.bacTrack.isNotBlank() &&
+                short.bacTrack != bacTrack.name
+            ) {
+                return false
+            }
+        }
         val allowed = allowedSubjects(system, grade, track, bacTrack, selectedBacElective)
         return matchesSubjectStrict(short.subject, allowed, allowGeneral = true)
     }

@@ -16,11 +16,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -44,13 +49,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.UiState
 import com.example.data.AccessLevel
+import com.example.data.ApprovedSource
 import com.example.data.Competition
 import com.example.data.CompetitionStatus
 import com.example.data.EGYPTIAN_SUBJECTS
 import com.example.data.ExamQuestion
 import com.example.data.GradeScope
+import com.example.data.Lesson
 import com.example.data.LibraryItem
+import com.example.data.MediaUrlHelper
 import com.example.data.QuestionStatus
+import com.example.data.ReelSourceType
+import com.example.data.ShortReport
 import com.example.data.StudyShort
 import com.example.data.SupportTicket
 import com.example.data.TeacherQuestion
@@ -250,11 +260,21 @@ fun OwnerLibraryAndShortsTab(
     onToggleShortVip: (String, Boolean) -> Unit = { _, _ -> },
     onCreateShortWithAccess: ((String, String, GradeScope, String, Int, String, String, AccessLevel) -> Unit)? = null,
     onUpdateLibrary: ((String, String, String, GradeScope, String, String, Int, String, AccessLevel, String) -> Unit)? = null,
+    lessons: List<Lesson> = emptyList(),
+    shortReportsState: UiState<List<ShortReport>> = UiState.Success(emptyList()),
+    approvedSourcesState: UiState<List<ApprovedSource>> = UiState.Success(emptyList()),
+    onSaveShortAdvanced: ((ShortEditorInput) -> Unit)? = null,
+    onToggleShortVisibility: (String, Boolean) -> Unit = { _, _ -> },
+    onReorderShort: (String, Long) -> Unit = { _, _ -> },
+    onReviewShortReport: (String, String, String) -> Unit = { _, _, _ -> },
+    onUpsertApprovedSource: (String?, String, String, String, String, GradeScope, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteApprovedSource: (String) -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showAddLib by remember { mutableStateOf(false) }
     var editingLib by remember { mutableStateOf<LibraryItem?>(null) }
     var showAddShort by remember { mutableStateOf(false) }
+    var editingShort by remember { mutableStateOf<StudyShort?>(null) }
     var submissionRefresh by remember { mutableStateOf(0) }
     var rejectingId by remember { mutableStateOf<String?>(null) }
     var rejectingCloudSub by remember { mutableStateOf<com.example.data.CloudShortSubmission?>(null) }
@@ -567,35 +587,114 @@ fun OwnerLibraryAndShortsTab(
                 }
             }
         }
-        item { Text("مقاطع ريلز القمة (${shortsList.size})", style = MaterialTheme.typography.titleMedium) }
+        item { Text("مقاطع ريلز القمة (${shortsList.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) }
         items(shortsList, key = { it.id }) { s ->
             val isVip = s.accessEnum == AccessLevel.PRO || s.id in localVipIds
-            AlQimmaCard(borderColor = if (isVip) QimmaGold.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, style = MaterialTheme.typography.titleSmall)
-                        Text("${s.subject} • ${s.durationSec} ث • ${s.likesCount} إعجاب", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val isPublished = s.visibility == "PUBLISHED"
+            val srcLabel = when (MediaUrlHelper.detectReelSource(s.youtubeUrl)) {
+                ReelSourceType.YOUTUBE -> "YouTube"
+                ReelSourceType.TIKTOK -> "TikTok"
+                ReelSourceType.DIRECT_VIDEO -> "فيديو"
+                ReelSourceType.UNSUPPORTED -> "نصيحة"
+            }
+            AlQimmaCard(
+                borderColor = when {
+                    !isPublished -> StatusWarningDark.copy(alpha = 0.55f)
+                    isVip -> QimmaGold.copy(alpha = 0.45f)
+                    else -> MaterialTheme.colorScheme.outlineVariant
+                },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AlQimmaBadge(text = srcLabel)
+                                if (!isPublished) {
+                                    AlQimmaBadge(text = "مخفي", containerColor = StatusWarningDark.copy(0.2f), contentColor = StatusWarningDark)
+                                }
+                                if (s.orderIndex > 0L) {
+                                    AlQimmaBadge(text = "#${s.orderIndex}")
+                                }
+                            }
+                            Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${s.subject} • ${s.gradeScopeEnum.labelAr} • ${s.durationSec} ث • ${s.likesCount} إعجاب",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onReorderShort(s.id, (s.orderIndex - 1L).coerceAtLeast(1L)) },
+                            modifier = Modifier.testTag("owner_short_up_${s.id}"),
+                        ) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "تقديم الترتيب", tint = QimmaElectric)
+                        }
+                        IconButton(
+                            onClick = { onReorderShort(s.id, s.orderIndex + 1L) },
+                            modifier = Modifier.testTag("owner_short_down_${s.id}"),
+                        ) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "تأخير الترتيب", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    FilterChip(
-                        selected = isVip,
-                        onClick = {
-                            val nextVip = !isVip
-                            com.example.data.CreatorShortsStore.setVipReel(context, s.id, nextVip)
-                            onToggleShortVip(s.id, nextVip)
-                            submissionRefresh += 1
-                        },
-                        label = { Text(if (isVip) "VIP" else "مجاني", fontWeight = FontWeight.Bold) },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("owner_toggle_reel_vip_${s.id}"),
-                    )
-                    IconButton(onClick = { onDeleteShort(s.id) }) { Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = isVip,
+                            onClick = {
+                                val nextVip = !isVip
+                                com.example.data.CreatorShortsStore.setVipReel(context, s.id, nextVip)
+                                onToggleShortVip(s.id, nextVip)
+                                submissionRefresh += 1
+                            },
+                            label = { Text(if (isVip) "VIP" else "مجاني", fontWeight = FontWeight.Bold) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("owner_toggle_reel_vip_${s.id}"),
+                        )
+                        IconButton(
+                            onClick = { onToggleShortVisibility(s.id, !isPublished) },
+                            modifier = Modifier.testTag("owner_toggle_short_vis_${s.id}"),
+                        ) {
+                            Icon(
+                                imageVector = if (isPublished) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                contentDescription = if (isPublished) "إخفاء المقطع" else "إظهار المقطع",
+                                tint = if (isPublished) StatusSuccessDark else StatusWarningDark,
+                            )
+                        }
+                        IconButton(
+                            onClick = { editingShort = s },
+                            modifier = Modifier.testTag("owner_edit_short_${s.id}"),
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "تعديل المقطع", tint = QimmaElectric)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { onDeleteShort(s.id) }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)
+                        }
+                    }
                 }
             }
+        }
+        item {
+            OwnerShortReportsSection(
+                reports = (shortReportsState as? UiState.Success)?.data.orEmpty(),
+                onReviewReport = onReviewShortReport,
+                onHideShort = { shortId -> onToggleShortVisibility(shortId, false) },
+            )
+        }
+        item {
+            OwnerApprovedSourcesSection(
+                sources = (approvedSourcesState as? UiState.Success)?.data.orEmpty(),
+                onUpsertSource = onUpsertApprovedSource,
+                onDeleteSource = onDeleteApprovedSource,
+            )
         }
     }
 
@@ -670,97 +769,34 @@ fun OwnerLibraryAndShortsTab(
         )
     }
 
-    if (showAddShort) {
-        var title by remember { mutableStateOf("") }
-        var subj by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
-        var grade by remember { mutableStateOf(GradeScope.THIRD) }
-        var teacher by remember { mutableStateOf("فريق القمة") }
-        var takeaway by remember { mutableStateOf("") }
-        var url by remember { mutableStateOf("") }
-        var access by remember { mutableStateOf(AccessLevel.FREE) }
-
-        AlertDialog(
-            onDismissRequest = { showAddShort = false },
-            title = { Text("إضافة ريل / نصيحة سريعة") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("عنوان التركة أو النصيحة") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(EGYPTIAN_SUBJECTS.take(8)) { s ->
-                            FilterChip(
-                                selected = subj == s,
-                                onClick = { subj = s },
-                                label = { Text(s) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(GradeScope.entries) { g ->
-                            FilterChip(
-                                selected = grade == g,
-                                onClick = { grade = g },
-                                label = { Text(g.labelAr) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = teacher,
-                        onValueChange = { teacher = it },
-                        label = { Text("صانع المحتوى / المدرس") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = takeaway,
-                        onValueChange = { takeaway = it },
-                        label = { Text("الزتونة / النصيحة (تظهر للطالب)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                    )
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("رابط فيديو قصير (اختياري)") },
-                        supportingText = {
-                            Text("اتركه فارغاً لنشر بطاقة نصيحة تفاعلية على ستايل تيك توك، أو ضع رابط فيديو قصير أقل من 5 دقائق (YouTube Short / TikTok / MP4).")
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AccessLevel.entries.forEach { a ->
-                            FilterChip(
-                                selected = access == a,
-                                onClick = { access = a },
-                                label = { Text(if (a == AccessLevel.PRO) "حصري VIP" else "مجاني للكل") },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            )
-                        }
+    if (showAddShort || editingShort != null) {
+        val current = editingShort
+        AddEditShortDialog(
+            initial = current,
+            lessons = lessons,
+            onDismiss = {
+                showAddShort = false
+                editingShort = null
+            },
+            onSave = { input ->
+                if (onSaveShortAdvanced != null) {
+                    onSaveShortAdvanced(input)
+                } else if (current == null) {
+                    if (onCreateShortWithAccess != null) {
+                        onCreateShortWithAccess(
+                            input.title, input.subject, input.grade, input.teacherName,
+                            input.durationSec, input.keyTakeaway, input.youtubeUrl, input.accessLevel,
+                        )
+                    } else {
+                        onCreateShort(
+                            input.title, input.subject, input.grade, input.teacherName,
+                            input.durationSec, input.keyTakeaway, input.youtubeUrl,
+                        )
                     }
                 }
+                showAddShort = false
+                editingShort = null
             },
-            confirmButton = {
-                TextButton(enabled = title.isNotBlank() && takeaway.isNotBlank(), onClick = {
-                    if (onCreateShortWithAccess != null) {
-                        onCreateShortWithAccess(title, subj, grade, teacher, 45, takeaway, url.trim(), access)
-                    } else {
-                        onCreateShort(title, subj, grade, teacher, 45, takeaway, url.trim())
-                    }
-                    showAddShort = false
-                }) { Text("نشر") }
-            },
-            dismissButton = { TextButton(onClick = { showAddShort = false }) { Text("إلغاء") } },
         )
     }
 }
