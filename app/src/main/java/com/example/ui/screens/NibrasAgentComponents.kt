@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -24,10 +26,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -86,10 +86,10 @@ import com.example.ui.theme.StatusSuccessDark
 
 fun toolIcon(tool: AgentToolType): ImageVector = when (tool) {
     AgentToolType.COURSE_SEARCH -> Icons.Rounded.School
-    AgentToolType.LESSON_SEARCH -> Icons.Rounded.MenuBook
+    AgentToolType.LESSON_SEARCH -> Icons.AutoMirrored.Rounded.MenuBook
     AgentToolType.STUDENT_CONTEXT -> Icons.Rounded.Person
     AgentToolType.QUIZ_GENERATOR -> Icons.Rounded.Quiz
-    AgentToolType.ANSWER_EVALUATOR -> Icons.Rounded.FactCheck
+    AgentToolType.ANSWER_EVALUATOR -> Icons.AutoMirrored.Rounded.FactCheck
     AgentToolType.STUDY_PLANNER -> Icons.Rounded.CalendarMonth
     AgentToolType.PDF_ANALYZER -> Icons.Rounded.Description
     AgentToolType.TEACHER_SEARCH -> Icons.Rounded.Person
@@ -530,7 +530,7 @@ fun AnswerEvaluatorSheet(
                     item {
                         AlQimmaGradientButton(
                             text = "قيّم إجابتي الآن",
-                            icon = Icons.Rounded.FactCheck,
+                            icon = Icons.AutoMirrored.Rounded.FactCheck,
                             goldAccent = true,
                             onClick = { onEvaluate(question, answer, subject, maxMarks) },
                             modifier = Modifier.fillMaxWidth().testTag("agent_evaluate_submit"),

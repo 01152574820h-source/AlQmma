@@ -254,7 +254,7 @@ object ExamJsonParser {
                 if (zeroBased in options.indices) return zeroBased
                 if (zeroBased - 1 in options.indices) return zeroBased - 1
             }
-            val ansText = raw.toString().trim()
+            val ansText = raw?.toString()?.trim().orEmpty()
             if (ansText.isBlank()) continue
 
             // Exact text match (case-insensitive)

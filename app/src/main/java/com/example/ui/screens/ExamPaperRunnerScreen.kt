@@ -25,12 +25,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -753,7 +753,7 @@ fun ExamPaperRunnerScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("send_essay_admin_$qIdx"),
                                         ) {
-                                            Icon(Icons.Rounded.Send, contentDescription = null, tint = QimmaPrimary, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = QimmaPrimary, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("للمعلم", color = QimmaPrimary, style = MaterialTheme.typography.labelMedium)
                                         }

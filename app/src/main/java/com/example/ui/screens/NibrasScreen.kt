@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
@@ -286,7 +286,7 @@ fun NibrasScreen(
                         }
                     }
                     item {
-                        NibrasToolChip("تقييم إجابة", Icons.Rounded.FactCheck, AccentCyan, "nibras_eval_button") {
+                        NibrasToolChip("تقييم إجابة", Icons.AutoMirrored.Rounded.FactCheck, AccentCyan, "nibras_eval_button") {
                             activeToolSheet = "eval"
                         }
                     }

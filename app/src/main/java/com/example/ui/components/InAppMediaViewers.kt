@@ -1443,15 +1443,16 @@ fun InAppVideoPlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = if (isWatched) StatusSuccessDark else MaterialTheme.colorScheme.onSurface,
                             )
+                            val currentVideoDl = videoDlDetail
                             Text(
                                 text = when {
-                                    videoDlDetail != null -> OfflineMediaManager.formatDownloadStatus(videoDlDetail!!)
+                                    currentVideoDl != null -> OfflineMediaManager.formatDownloadStatus(currentVideoDl)
                                     hasOfflineVideo && cachedVideoSize > 0L -> "محمّل أوفلاين (${OfflineMediaManager.formatBytes(cachedVideoSize)}) • مشاهدة: $formattedTime"
                                     else -> "المشاهدة: $formattedTime • ${if (dataSaverEnabled) "توفير نت مفعّل" else "جودة عادية"}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (videoDlDetail != null) QimmaGold else if (hasOfflineVideo) StatusSuccessDark else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (videoDlDetail != null || hasOfflineVideo) FontWeight.Bold else FontWeight.Normal,
+                                color = if (currentVideoDl != null) QimmaGold else if (hasOfflineVideo) StatusSuccessDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (currentVideoDl != null || hasOfflineVideo) FontWeight.Bold else FontWeight.Normal,
                             )
                         }
                     }
@@ -2110,9 +2111,10 @@ fun InAppPdfViewerScreen(
             }
         }
 
-        if (viewMode == 0 && cachedPdfFile != null) {
+        val activeCachedPdf = cachedPdfFile
+        if (viewMode == 0 && activeCachedPdf != null) {
             NativePdfPagesViewer(
-                pdfFile = cachedPdfFile!!,
+                pdfFile = activeCachedPdf,
                 zoomScale = pdfZoom,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
@@ -2286,10 +2288,11 @@ fun InAppPdfViewerScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val footerCachedPdf = cachedPdfFile
                 AlQimmaGradientButton(
                     text = when {
                         pdfDownloading -> pdfDlDetail?.let { "جاري التنزيل ${OfflineMediaManager.formatDownloadStatus(it)}" } ?: "جاري التنزيل..."
-                        cachedPdfFile != null -> "متاح أوفلاين (${OfflineMediaManager.formatBytes(cachedPdfFile!!.length())}) ✓"
+                        footerCachedPdf != null -> "متاح أوفلاين (${OfflineMediaManager.formatBytes(footerCachedPdf.length())}) ✓"
                         savedOffline -> "محفوظة داخل التطبيق ✓"
                         else -> "تنزيل وحفظ أوفلاين"
                     },

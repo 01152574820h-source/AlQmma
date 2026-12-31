@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.People
@@ -1216,7 +1216,7 @@ internal fun MessageAttachmentBubble(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.InsertDriveFile,
+                    imageVector = Icons.AutoMirrored.Rounded.InsertDriveFile,
                     contentDescription = null,
                     tint = if (onDarkSurface) QimmaGold else accentTextColor(),
                     modifier = Modifier.size(20.dp),
@@ -1269,7 +1269,7 @@ internal fun AttachmentComposerDialog(
                     FilterChip(
                         selected = attachType == "FILE",
                         onClick = { attachType = "FILE" },
-                        leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         label = { Text("ملف / PDF") },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )

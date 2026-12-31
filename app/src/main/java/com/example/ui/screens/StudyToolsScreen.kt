@@ -43,6 +43,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -60,13 +63,10 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -1265,7 +1265,7 @@ fun ShortsFeedContent(
                                     onClick = { isVideoPlaying = !isVideoPlaying },
                                 )
                                 ReelRailAction(
-                                    icon = if (isVideoMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                    icon = if (isVideoMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                                     label = if (isVideoMuted) "مكتوم" else "الصوت",
                                     tint = if (isVideoMuted) QimmaGold else Color.White,
                                     contentDescription = if (isVideoMuted) "إلغاء كتم الصوت" else "كتم الصوت",
@@ -1808,7 +1808,7 @@ private fun CloudReelCommentsBottomSheet(
                     },
                     modifier = Modifier.testTag("reel_cloud_comment_send"),
                 ) {
-                    Icon(Icons.Rounded.Send, contentDescription = "إرسال التعليق", tint = if (draft.isNotBlank()) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "إرسال التعليق", tint = if (draft.isNotBlank()) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

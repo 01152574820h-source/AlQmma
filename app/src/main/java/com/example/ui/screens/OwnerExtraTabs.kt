@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -1042,7 +1042,7 @@ fun OwnerSupportTab(
                 AlQimmaEmptyState(
                     title = "لا توجد أسئلة جديدة",
                     message = "عندما يرسل الطلاب أسئلة للمعلمين ستظهر هنا للرد عليها.",
-                    icon = Icons.Rounded.Reply,
+                    icon = Icons.AutoMirrored.Rounded.Reply,
                 )
             }
         }
@@ -1069,7 +1069,7 @@ fun OwnerSupportTab(
                             )
                         }
                     }
-                    IconButton(onClick = { replyingQuestion = q }) { Icon(Icons.Rounded.Reply, contentDescription = "الرد", tint = QimmaGold) }
+                    IconButton(onClick = { replyingQuestion = q }) { Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = "الرد", tint = QimmaGold) }
                 }
             }
         }
@@ -1080,7 +1080,7 @@ fun OwnerSupportTab(
                 AlQimmaEmptyState(
                     title = "لا توجد تذاكر دعم حالياً",
                     message = "كل التذاكر المرسلة من داخل التطبيق ستصل هنا مباشرة.",
-                    icon = Icons.Rounded.Reply,
+                    icon = Icons.AutoMirrored.Rounded.Reply,
                 )
             }
         }
@@ -1109,7 +1109,7 @@ fun OwnerSupportTab(
                             )
                         }
                     }
-                    IconButton(onClick = { replyingTicket = t }) { Icon(Icons.Rounded.Reply, contentDescription = "رد وإغلاق", tint = if (resolved) StatusSuccessDark else QimmaElectric) }
+                    IconButton(onClick = { replyingTicket = t }) { Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = "رد وإغلاق", tint = if (resolved) StatusSuccessDark else QimmaElectric) }
                 }
             }
         }

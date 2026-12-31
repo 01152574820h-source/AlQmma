@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -52,10 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,7 +106,6 @@ fun SmartExamBuilderDialog(
     onSave: (SmartExamDraft) -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
 
     var title by remember { mutableStateOf(initialExam?.title.orEmpty()) }
     var subject by remember { mutableStateOf(initialExam?.subject?.ifBlank { EGYPTIAN_SUBJECTS.first() } ?: EGYPTIAN_SUBJECTS.first()) }
@@ -336,7 +336,8 @@ fun SmartExamBuilderDialog(
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        clipboard.setText(AnnotatedString(ExamJsonParser.SAMPLE_EXAM_JSON_TEMPLATE))
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("alqimma_exam_template", ExamJsonParser.SAMPLE_EXAM_JSON_TEMPLATE))
                                         rawJson = ExamJsonParser.SAMPLE_EXAM_JSON_TEMPLATE
                                         onNotify("تم نسخ وتعبئة قالب JSON الجاهز ✓")
                                     },

@@ -1695,15 +1695,20 @@ private fun SectionHeaderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = actionLabel,
-            style = MaterialTheme.typography.labelLarge,
-            color = accentTextColor(),
-            fontWeight = FontWeight.Bold,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onAction)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-        )
+                .padding(horizontal = 8.dp),
+        ) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = accentTextColor(),
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }

@@ -594,7 +594,7 @@ class AlQimmaRepository(
             val cleanBody = body.trim().take(2000)
             require(cleanBody.isNotEmpty() || attachmentUrl.isNotBlank()) { "اكتب نص الرسالة أو أرفق ملفاً" }
             val safeBody = cleanBody.ifBlank { attachmentLabel.trim().ifBlank { "مرفق" } }
-            val cleanUrl = attachmentUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            val cleanUrl = attachmentUrl.trim().take(500).takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
             val cleanType = when (attachmentType.uppercase()) {
                 "IMAGE" -> "IMAGE"
                 "FILE" -> "FILE"
@@ -1008,7 +1008,7 @@ class AlQimmaRepository(
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("communities").document()
         return try {
-            val cleanCover = coverImageUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            val cleanCover = coverImageUrl.trim().take(500).takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
             val payload = mapOf<String, Any?>(
                 "name" to name.trim().take(100),
                 "description" to description.trim().take(500),
@@ -1052,7 +1052,7 @@ class AlQimmaRepository(
         val ref = db.collection("communities").document(id)
         return try {
             requireUserId()
-            val cleanCover = coverImageUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+            val cleanCover = coverImageUrl.trim().take(500).takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }.orEmpty()
             val updates = mapOf<String, Any>(
                 "name" to name.trim().take(100),
                 "description" to description.trim().take(500),
@@ -2993,7 +2993,7 @@ class AlQimmaRepository(
         attachmentType: String = "",
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
-        val cleanUrl = attachmentUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        val cleanUrl = attachmentUrl.trim().take(500).takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
         val cleanBody = body.trim().take(2000).ifBlank { attachmentLabel.trim().ifBlank { if (cleanUrl != null) "مرفق" else "" } }
         if (cleanBody.isBlank()) return Result.failure(IllegalArgumentException("الرسالة فارغة"))
         val cleanType = when (attachmentType.uppercase()) {
