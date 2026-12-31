@@ -22,19 +22,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Check project files
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Verify project files
         shell: bash
         run: |
           set -e
           for f in gradlew gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties gradle/libs.versions.toml settings.gradle.kts app/build.gradle.kts; do
             test -f "$f" || { echo "::error::$f is missing"; exit 1; }
           done
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
+          chmod +x gradlew
 
       - name: Restore Firebase configuration
         env:
@@ -78,7 +79,7 @@ jobs:
           SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
 
           if [ ! -x "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager not found at $SDKMANAGER"
+            echo "::error::sdkmanager not found: $SDKMANAGER"
             exit 1
           fi
 
@@ -86,26 +87,23 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
 
-          echo "Accepting licenses..."
           "$SDKMANAGER" --sdk_root="$SDK" --licenses </dev/null || true
 
-          echo "Checking Android SDK package availability..."
-          PACKAGE_LIST=$("$SDKMANAGER" --sdk_root="$SDK" --list --channel=3 2>&1 || true)
-          echo "$PACKAGE_LIST" | grep -E 'platforms;android-37|build-tools;36.0.0' || true
+          echo "Installing Android API 37.0..."
+          "$SDKMANAGER" --sdk_root="$SDK" --channel=3 --install \
+            "platform-tools" \
+            "platforms;android-37.0" \
+            "build-tools;36.0.0"
 
-          if ! echo "$PACKAGE_LIST" | grep -q 'platforms;android-37'; then
-            echo "::error::Android API 37 is not available from the configured SDK repositories."
+          if [ ! -d "$SDK/platforms/android-37.0" ]; then
+            echo "::error::Android API 37.0 installation failed."
             exit 1
           fi
 
-          echo "Installing Android API 37 and build tools..."
-          "$SDKMANAGER" --sdk_root="$SDK" --channel=3 --install \
-            "platform-tools" \
-            "platforms;android-37" \
-            "build-tools;36.0.0"
-
-          test -d "$SDK/platforms/android-37"
-          test -d "$SDK/build-tools/36.0.0"
+          if [ ! -d "$SDK/build-tools/36.0.0" ]; then
+            echo "::error::Android Build Tools 36.0.0 installation failed."
+            exit 1
+          fi
 
           echo "Android SDK installation verified."
 
@@ -155,12 +153,6 @@ jobs:
 
           echo "SHA-1: $SHA1"
           echo "SHA-256: $SHA256"
-
-      - name: Prepare Gradle Wrapper
-        shell: bash
-        run: |
-          chmod +x ./gradlew
-          ./gradlew --version
 
       - name: Build Debug APK
         shell: bash
