@@ -100,6 +100,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.AlQimmaNotificationHelper
 import com.example.core.UiState
 import com.example.core.attemptAutoSignIn
 import com.example.core.configureAppCheck
@@ -726,6 +727,7 @@ private fun AuthenticatedShell(
     val outgoingFriendRequestsState by vm.outgoingFriendRequestsState.collectAsStateWithLifecycle()
     val directChatsState by vm.directChatsState.collectAsStateWithLifecycle()
     val activeDirectMessagesState by vm.activeDirectMessagesState.collectAsStateWithLifecycle()
+    val blockedUsersState by vm.blockedUsersState.collectAsStateWithLifecycle()
     val shortSubmissionsState by vm.shortSubmissionsState.collectAsStateWithLifecycle()
     val activeReelCommentsState by vm.activeReelCommentsState.collectAsStateWithLifecycle()
     val competitionsState by vm.competitionsState.collectAsStateWithLifecycle()
@@ -772,7 +774,8 @@ private fun AuthenticatedShell(
     val notifDismissedIds = remember(uid, notifRefresh) { NotificationCenterStore.getDismissedIds(context, uid) }
     val realNotifications = remember(
         announcementsState, lessonsState, libraryState, examsState, myTicketsState, myQuestionsState,
-        incomingFriendRequestsState, notifPrefs, notifReadIds, notifDismissedIds,
+        incomingFriendRequestsState, outgoingFriendRequestsState, directChatsState, communitiesState,
+        uid, notifPrefs, notifReadIds, notifDismissedIds,
     ) {
         NotificationCenterEngine.buildNotifications(
             announcements = (announcementsState as? UiState.Success)?.data.orEmpty(),
@@ -785,9 +788,37 @@ private fun AuthenticatedShell(
             readIds = notifReadIds,
             dismissedIds = notifDismissedIds,
             pendingFriendRequests = (incomingFriendRequestsState as? UiState.Success)?.data.orEmpty(),
+            acceptedOutgoingRequests = (outgoingFriendRequestsState as? UiState.Success)?.data.orEmpty(),
+            directChats = (directChatsState as? UiState.Success)?.data.orEmpty(),
+            communities = (communitiesState as? UiState.Success)?.data.orEmpty(),
+            currentUid = uid,
         )
     }
     val unreadNotificationsCount = remember(realNotifications) { realNotifications.count { !it.isRead } }
+    var notifBaselineReady by remember(uid) { mutableStateOf(false) }
+    val seenNotifIds = remember(uid) { mutableSetOf<String>() }
+    LaunchedEffect(uid) {
+        AlQimmaNotificationHelper.ensureChannels(context)
+    }
+    LaunchedEffect(realNotifications, notifPrefs.deviceAlertsEnabled) {
+        val currentIds = realNotifications.map { it.id }.toSet()
+        if (!notifBaselineReady) {
+            if (realNotifications.isNotEmpty()) {
+                seenNotifIds.addAll(currentIds)
+                notifBaselineReady = true
+            }
+            return@LaunchedEffect
+        }
+        if (notifPrefs.deviceAlertsEnabled) {
+            realNotifications
+                .filter { !it.isRead && it.id !in seenNotifIds }
+                .take(3)
+                .forEach { item ->
+                    AlQimmaNotificationHelper.showNotification(context, item)
+                }
+        }
+        seenNotifIds.addAll(currentIds)
+    }
     var localMeta by remember(uid, isAdmin) {
         mutableStateOf(LocalSocialStore.loadAccountMeta(context, uid, isAdmin))
     }
@@ -887,6 +918,10 @@ private fun AuthenticatedShell(
                             vm.logAdminAction(effectiveAuthorName, "DELETE_EXAM", "EXAM", id, "حذف امتحان")
                         },
                         onCreateCommunity = vm::createCommunity,
+                        onCreateCommunityFull = vm::createCommunity,
+                        onUpdateCommunity = vm::updateCommunity,
+                        onLoadCommunityMembers = vm::loadCommunityMembers,
+                        onRemoveCommunityMember = vm::removeCommunityMember,
                         onDeleteCommunity = vm::deleteCommunity,
                         onCreateAnnouncement = { title, body, cat, grade, link ->
                             vm.createAnnouncement(title, body, cat, grade, link)
@@ -894,6 +929,7 @@ private fun AuthenticatedShell(
                         },
                         onDeleteAnnouncement = vm::deleteAnnouncement,
                         onCreateCompetition = vm::createCompetition,
+                        onUpdateCompetition = vm::updateCompetition,
                         onDeleteCompetition = vm::deleteCompetition,
                         onCreateLibrary = vm::createLibraryItem,
                         onUpdateLibrary = vm::updateLibraryItem,
@@ -1158,6 +1194,25 @@ private fun AuthenticatedShell(
                             selectDirectChat(null)
                             communitiesInitialTab = 4
                             selectedTab = TAB_COMMUNITIES
+                        },
+                        onOpenDirectChatId = { chatId ->
+                            showNotifications = false
+                            val chat = (directChatsState as? UiState.Success)?.data?.firstOrNull { it.id == chatId }
+                            if (chat != null) {
+                                openCommunity(null)
+                                selectDirectChat(chat)
+                                communitiesInitialTab = 4
+                                selectedTab = TAB_COMMUNITIES
+                            }
+                        },
+                        onOpenCommunityId = { commId ->
+                            showNotifications = false
+                            val comm = (communitiesState as? UiState.Success)?.data?.firstOrNull { it.id == commId }
+                            if (comm != null) {
+                                selectDirectChat(null)
+                                openCommunity(comm)
+                                selectedTab = TAB_COMMUNITIES
+                            }
                         },
                     )
                 }
@@ -1604,60 +1659,142 @@ private fun AuthenticatedShell(
                                                         )
                                                     }
                                                 },
+                                                onSendDirectMessageFull = { chatId, body, replySnippet, attachLabel, attachUrl, attachType ->
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        vm.sendDirectMessage(
+                                                            chatId = chatId,
+                                                            senderName = profile?.displayName?.ifBlank { displayName } ?: displayName,
+                                                            body = body,
+                                                            replyToSnippet = replySnippet,
+                                                            attachmentLabel = attachLabel,
+                                                            attachmentUrl = attachUrl,
+                                                            attachmentType = attachType,
+                                                        )
+                                                    }
+                                                },
+                                                onSendMessageWithAttachment = { comm, body, replyTo, attachLabel, attachUrl, attachType ->
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        vm.sendCommunityMessage(
+                                                            community = comm,
+                                                            authorName = profile?.displayName ?: displayName,
+                                                            authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
+                                                            body = body,
+                                                            attachmentLabel = attachLabel,
+                                                            attachmentUrl = attachUrl,
+                                                            attachmentType = attachType,
+                                                            replyToMessageId = replyTo?.id.orEmpty(),
+                                                            replyToAuthorName = replyTo?.authorName.orEmpty(),
+                                                            replyToSnippet = replyTo?.body?.trim()?.take(180).orEmpty(),
+                                                        )
+                                                    }
+                                                },
+                                                onPinMessage = { commId, notice ->
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        vm.pinCommunityMessage(commId, notice)
+                                                    }
+                                                },
+                                                blockedUsers = (blockedUsersState as? UiState.Success)?.data.orEmpty(),
+                                                onRemoveFriend = vm::removeFriend,
+                                                onBlockUser = vm::blockUser,
+                                                onMarkDirectChatRead = vm::markDirectChatRead,
                                             )
                                         }
 
-                                        TAB_ACCOUNT -> AccountScreen(
-                                            profile = profile,
-                                            isAdmin = isAdmin,
-                                            previewAsStudent = previewAsStudent,
-                                            darkTheme = darkTheme,
-                                            tasksState = tasksState,
-                                            attemptsState = attemptsState,
-                                            leaderboardState = leaderboardState,
-                                            onToggleTheme = onToggleTheme,
-                                            onTogglePreviewAsStudent = vm::togglePreviewAsStudent,
-                                            onUpdateProfile = vm::updateOwnProfile,
-                                            onOpenRedeemCode = { showRedeemDialog = true },
-                                            onOpenOwnerDashboard = { showOwnerDashboard = true },
-                                            onOpenParentMode = { showParentMode = true },
-                                            onOpenSupport = { supportInitialTab = 0 },
-                                            onAddTask = vm::addStudyTask,
-                                            onToggleTask = vm::toggleStudyTask,
-                                            onDeleteTask = vm::deleteStudyTask,
-                                            onSignOut = onSignOut,
-                                            localMeta = localMeta,
-                                            onSaveMeta = { newMeta ->
-                                                val saved = newMeta.copy(onboardingCompleted = true)
-                                                LocalSocialStore.saveAccountMeta(context, uid, saved, isOwner = isAdmin)
-                                                localMeta = saved
-                                            },
-                                            onOpenPlans = { showPlansSheet = true },
-                                            onOpenOfflineHub = { showOfflineHub = true },
-                                            onLocationSaved = { loc -> studentLocation = loc },
-                                            cloudSubmissions = (shortSubmissionsState as? UiState.Success)?.data.orEmpty(),
-                                            onCloudSubmitReel = { title, subject, grade, durationSec, takeaway, videoUrl, bioNote ->
-                                                vm.submitShortSubmission(
-                                                    creatorName = effectiveAuthorName,
-                                                    creatorUsername = effectiveUsername,
-                                                    title = title,
-                                                    subject = subject,
-                                                    grade = grade,
-                                                    durationSec = durationSec,
-                                                    keyTakeaway = takeaway,
-                                                    videoUrl = videoUrl,
-                                                    bioNote = bioNote,
-                                                )
-                                            },
-                                            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-                                            lessonsState = lessonsState,
-                                            unreadNotificationsCount = unreadNotificationsCount,
-                                            onOpenNotifications = { showNotifications = true },
-                                            onOpenTeachers = {
-                                                initialTeacherName = null
-                                                showTeachers = true
-                                            },
-                                        )
+                                        TAB_ACCOUNT -> {
+                                            val accBlocked = (blockedUsersState as? UiState.Success)?.data.orEmpty()
+                                            val accBlockedIds = accBlocked.map { it.blockedUid.ifBlank { it.id } }.toSet()
+                                            val accAccepted = buildMap<String, String> {
+                                                (incomingFriendRequestsState as? UiState.Success)?.data.orEmpty()
+                                                    .filter { it.status == "ACCEPTED" && it.fromUid.isNotBlank() && it.fromUid !in accBlockedIds }
+                                                    .forEach { put(it.fromUid, it.fromName) }
+                                                (outgoingFriendRequestsState as? UiState.Success)?.data.orEmpty()
+                                                    .filter { it.status == "ACCEPTED" && it.toUid.isNotBlank() && it.toUid !in accBlockedIds }
+                                                    .forEach { put(it.toUid, it.toName) }
+                                                (directChatsState as? UiState.Success)?.data.orEmpty().forEach { chat ->
+                                                    val otherUid = chat.participantIds.firstOrNull { it != uid }.orEmpty()
+                                                    if (otherUid.isNotBlank() && otherUid !in accBlockedIds) {
+                                                        putIfAbsent(otherUid, chat.participantNames[otherUid].orEmpty())
+                                                    }
+                                                }
+                                            }.entries.map { it.key to it.value }
+                                            AccountScreen(
+                                                profile = profile,
+                                                isAdmin = isAdmin,
+                                                previewAsStudent = previewAsStudent,
+                                                darkTheme = darkTheme,
+                                                tasksState = tasksState,
+                                                attemptsState = attemptsState,
+                                                leaderboardState = leaderboardState,
+                                                onToggleTheme = onToggleTheme,
+                                                onTogglePreviewAsStudent = vm::togglePreviewAsStudent,
+                                                onUpdateProfile = vm::updateOwnProfile,
+                                                onOpenRedeemCode = { showRedeemDialog = true },
+                                                onOpenOwnerDashboard = { showOwnerDashboard = true },
+                                                onOpenParentMode = { showParentMode = true },
+                                                onOpenSupport = { supportInitialTab = 0 },
+                                                onAddTask = vm::addStudyTask,
+                                                onToggleTask = vm::toggleStudyTask,
+                                                onDeleteTask = vm::deleteStudyTask,
+                                                onSignOut = onSignOut,
+                                                localMeta = localMeta,
+                                                onSaveMeta = { newMeta ->
+                                                    val saved = newMeta.copy(onboardingCompleted = true)
+                                                    LocalSocialStore.saveAccountMeta(context, uid, saved, isOwner = isAdmin)
+                                                    localMeta = saved
+                                                },
+                                                onOpenPlans = { showPlansSheet = true },
+                                                onOpenOfflineHub = { showOfflineHub = true },
+                                                onLocationSaved = { loc -> studentLocation = loc },
+                                                cloudSubmissions = (shortSubmissionsState as? UiState.Success)?.data.orEmpty(),
+                                                onCloudSubmitReel = { title, subject, grade, durationSec, takeaway, videoUrl, bioNote ->
+                                                    vm.submitShortSubmission(
+                                                        creatorName = effectiveAuthorName,
+                                                        creatorUsername = effectiveUsername,
+                                                        title = title,
+                                                        subject = subject,
+                                                        grade = grade,
+                                                        durationSec = durationSec,
+                                                        keyTakeaway = takeaway,
+                                                        videoUrl = videoUrl,
+                                                        bioNote = bioNote,
+                                                    )
+                                                },
+                                                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                                lessonsState = lessonsState,
+                                                unreadNotificationsCount = unreadNotificationsCount,
+                                                onOpenNotifications = { showNotifications = true },
+                                                onOpenTeachers = {
+                                                    initialTeacherName = null
+                                                    showTeachers = true
+                                                },
+                                                acceptedFriends = accAccepted,
+                                                blockedUsers = accBlocked,
+                                                onRemoveFriend = vm::removeFriend,
+                                                onBlockUser = vm::blockUser,
+                                                onUnblockUser = vm::unblockUser,
+                                                onOpenDirectChatWithFriend = { otherUid, otherName ->
+                                                    val myName = profile?.displayName?.ifBlank { displayName } ?: displayName
+                                                    vm.openOrCreateDirectChat(otherUid, otherName, myName) { chatId ->
+                                                        openCommunity(null)
+                                                        selectDirectChat(
+                                                            DirectChat(
+                                                                id = chatId,
+                                                                participantIds = listOf(uid, otherUid),
+                                                                participantNames = mapOf(uid to myName, otherUid to otherName),
+                                                            )
+                                                        )
+                                                        communitiesInitialTab = 4
+                                                        selectedTab = TAB_COMMUNITIES
+                                                    }
+                                                },
+                                            )
+                                        }
 
                                         TAB_SHORTS -> ShortsFeedContent(
                                             shortsState = shortsState,

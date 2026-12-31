@@ -202,31 +202,116 @@ fun OwnerCompetitionsTab(
     competitionsState: UiState<List<Competition>>,
     onCreateCompetition: (String, String, GradeScope, Track, Int, String, CompetitionStatus, List<ExamQuestion>) -> Unit,
     onDeleteCompetition: (String) -> Unit,
+    onUpdateCompetition: ((String, String, String, GradeScope, Track, Int, String, CompetitionStatus, String, List<ExamQuestion>) -> Unit)? = null,
 ) {
     var showCreate by remember { mutableStateOf(false) }
+    var editingComp by remember { mutableStateOf<Competition?>(null) }
     val list = (competitionsState as? UiState.Success)?.data.orEmpty()
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             AlQimmaGradientButton(
-                text = "إطلاق مسابقة جديدة متعددة الأسئلة",
+                text = "إنشاء مسابقة جديدة (يديرها المالك فقط)",
                 icon = Icons.Rounded.EmojiEvents,
                 goldAccent = true,
                 onClick = { showCreate = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("owner_create_competition_btn"),
             )
+        }
+        if (list.isEmpty()) {
+            item {
+                AlQimmaEmptyState(
+                    title = "لا توجد مسابقات حالياً",
+                    message = "لن تظهر أي مسابقة للطلاب إلا بعد أن تنشئها وتنشرها بنفسك من هنا.",
+                    icon = Icons.Rounded.EmojiEvents,
+                )
+            }
         }
         items(list, key = { it.id }) { c ->
             AlQimmaCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        AlQimmaBadge(text = c.subject)
-                        Spacer(Modifier.height(4.dp))
-                        Text(c.title, style = MaterialTheme.typography.titleSmall)
-                        Text("${c.questionCount} سؤال • ${c.durationMinutes} د • ${c.participantCount} مشارك", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AlQimmaBadge(text = c.subject)
+                                AlQimmaBadge(
+                                    text = c.statusEnum.labelAr,
+                                    containerColor = when (c.statusEnum) {
+                                        CompetitionStatus.ACTIVE -> StatusSuccessDark.copy(0.2f)
+                                        CompetitionStatus.UPCOMING -> StatusWarningDark.copy(0.2f)
+                                        CompetitionStatus.ENDED -> StatusDangerDark.copy(0.18f)
+                                    },
+                                    contentColor = when (c.statusEnum) {
+                                        CompetitionStatus.ACTIVE -> StatusSuccessDark
+                                        CompetitionStatus.UPCOMING -> StatusWarningDark
+                                        CompetitionStatus.ENDED -> StatusDangerDark
+                                    },
+                                )
+                                if (c.visibility == "DRAFT") {
+                                    AlQimmaBadge(text = "مسودة", containerColor = QimmaElectric.copy(0.2f), contentColor = QimmaElectric)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(c.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${c.gradeScopeEnum.labelAr} • ${Track.safeParse(c.track).labelAr} • ${c.questionCount} سؤال • ${c.durationMinutes} د • ${c.participantCount} مشارك",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row {
+                            if (onUpdateCompetition != null) {
+                                IconButton(
+                                    onClick = { editingComp = c },
+                                    modifier = Modifier.testTag("owner_edit_comp_${c.id}"),
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "تعديل المسابقة", tint = QimmaElectric)
+                                }
+                            }
+                            IconButton(
+                                onClick = { onDeleteCompetition(c.id) },
+                                modifier = Modifier.testTag("owner_delete_comp_${c.id}"),
+                            ) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "حذف المسابقة", tint = StatusDangerDark)
+                            }
+                        }
                     }
-                    IconButton(onClick = { onDeleteCompetition(c.id) }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)
+                    if (onUpdateCompetition != null) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(CompetitionStatus.entries) { st ->
+                                FilterChip(
+                                    selected = c.statusEnum == st,
+                                    onClick = {
+                                        onUpdateCompetition(
+                                            c.id, c.title, c.subject, c.gradeScopeEnum, Track.safeParse(c.track),
+                                            c.durationMinutes.toInt(), c.prizeBadge, st, c.visibility, c.questions,
+                                        )
+                                    },
+                                    label = { Text(st.labelAr) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = c.visibility == "PUBLISHED",
+                                    onClick = {
+                                        val nextVis = if (c.visibility == "PUBLISHED") "DRAFT" else "PUBLISHED"
+                                        onUpdateCompetition(
+                                            c.id, c.title, c.subject, c.gradeScopeEnum, Track.safeParse(c.track),
+                                            c.durationMinutes.toInt(), c.prizeBadge, c.statusEnum, nextVis, c.questions,
+                                        )
+                                    },
+                                    label = { Text(if (c.visibility == "PUBLISHED") "منشورة ✓" else "نشر الآن") },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -234,17 +319,154 @@ fun OwnerCompetitionsTab(
     }
 
     if (showCreate) {
-        MultiQuestionExamDialog(
-            dialogTitle = "مسابقة جديدة",
-            initialDuration = 5,
-            showPrizeField = true,
+        CompetitionFullEditorDialog(
+            dialogTitle = "إنشاء مسابقة جديدة",
             onDismiss = { showCreate = false },
-            onSave = { title, subj, mins, prize, qs ->
-                onCreateCompetition(title, subj, GradeScope.ALL, Track.GENERAL, mins, prize, CompetitionStatus.ACTIVE, qs)
+            onSave = { title, subj, grade, track, mins, prize, status, _, qs ->
+                onCreateCompetition(title, subj, grade, track, mins, prize, status, qs)
                 showCreate = false
             },
         )
     }
+
+    editingComp?.let { existing ->
+        if (onUpdateCompetition != null) {
+            CompetitionFullEditorDialog(
+                dialogTitle = "تعديل المسابقة",
+                initial = existing,
+                onDismiss = { editingComp = null },
+                onSave = { title, subj, grade, track, mins, prize, status, visibility, qs ->
+                    onUpdateCompetition(existing.id, title, subj, grade, track, mins, prize, status, visibility, qs)
+                    editingComp = null
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompetitionFullEditorDialog(
+    dialogTitle: String,
+    initial: Competition? = null,
+    onDismiss: () -> Unit,
+    onSave: (String, String, GradeScope, Track, Int, String, CompetitionStatus, String, List<ExamQuestion>) -> Unit,
+) {
+    var title by remember { mutableStateOf(initial?.title.orEmpty()) }
+    var subject by remember { mutableStateOf(initial?.subject ?: EGYPTIAN_SUBJECTS.first()) }
+    var grade by remember { mutableStateOf(initial?.gradeScopeEnum ?: GradeScope.ALL) }
+    var track by remember { mutableStateOf(initial?.let { Track.safeParse(it.track) } ?: Track.GENERAL) }
+    var mins by remember { mutableStateOf((initial?.durationMinutes ?: 10L).toString()) }
+    var prize by remember { mutableStateOf(initial?.prizeBadge ?: "وسام التفوق 🏆 +200 XP") }
+    var status by remember { mutableStateOf(initial?.statusEnum ?: CompetitionStatus.ACTIVE) }
+    var visibility by remember { mutableStateOf(initial?.visibility ?: "PUBLISHED") }
+    val questions = remember {
+        mutableStateListOf<ExamQuestion>().apply { if (initial != null) addAll(initial.questions) }
+    }
+
+    var qText by remember { mutableStateOf("") }
+    var opt0 by remember { mutableStateOf("") }
+    var opt1 by remember { mutableStateOf("") }
+    var opt2 by remember { mutableStateOf("") }
+    var opt3 by remember { mutableStateOf("") }
+    var correctIdx by remember { mutableIntStateOf(0) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialogTitle) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان المسابقة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("المادة", style = MaterialTheme.typography.labelSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(EGYPTIAN_SUBJECTS.take(10)) { s ->
+                        FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                Text("الصف المستهدف", style = MaterialTheme.typography.labelSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(GradeScope.entries) { g ->
+                        FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                Text("المسار المستهدف", style = MaterialTheme.typography.labelSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(Track.entries) { t ->
+                        FilterChip(selected = track == t, onClick = { track = t }, label = { Text(t.labelAr) }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                Text("الحالة والنشر", style = MaterialTheme.typography.labelSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(CompetitionStatus.entries) { st ->
+                        FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st.labelAr) }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                    item {
+                        FilterChip(
+                            selected = visibility == "PUBLISHED",
+                            onClick = { visibility = if (visibility == "PUBLISHED") "DRAFT" else "PUBLISHED" },
+                            label = { Text(if (visibility == "PUBLISHED") "منشورة للطلاب" else "مسودة") },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = mins, onValueChange = { mins = it.filter(Char::isDigit).take(3) }, label = { Text("المدة (دقيقة)") }, singleLine = true, modifier = Modifier.weight(0.7f))
+                    OutlinedTextField(value = prize, onValueChange = { prize = it }, label = { Text("الجائزة / الوسام") }, singleLine = true, modifier = Modifier.weight(1.3f))
+                }
+                Text("الأسئلة المضافة (${questions.size})", style = MaterialTheme.typography.titleSmall, color = QimmaGold)
+                questions.forEachIndexed { idx, q ->
+                    AlQimmaCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${idx + 1}. ${q.text} (صح: ${q.correctIndex + 1})", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { questions.removeAt(idx) }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "حذف سؤال", tint = StatusDangerDark)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(value = qText, onValueChange = { qText = it }, label = { Text("نص السؤال الجديد") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = opt0, onValueChange = { opt0 = it }, label = { Text("خيار 1") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = opt1, onValueChange = { opt1 = it }, label = { Text("خيار 2") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = opt2, onValueChange = { opt2 = it }, label = { Text("خيار 3") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = opt3, onValueChange = { opt3 = it }, label = { Text("خيار 4") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items((0..3).toList()) { i ->
+                        FilterChip(selected = correctIdx == i, onClick = { correctIdx = i }, label = { Text("إجابة صحيحة: ${i + 1}") }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                OutlinedButton(
+                    enabled = qText.isNotBlank() && opt0.isNotBlank() && opt1.isNotBlank(),
+                    onClick = {
+                        val opts = listOf(opt0, opt1, opt2, opt3).map { it.trim() }.filter { it.isNotBlank() }
+                        questions.add(
+                            ExamQuestion(
+                                text = qText.trim(),
+                                options = opts,
+                                correctIndex = correctIdx.coerceIn(0, opts.lastIndex).toLong(),
+                            )
+                        )
+                        qText = ""; opt0 = ""; opt1 = ""; opt2 = ""; opt3 = ""; correctIdx = 0
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("إضافة السؤال إلى المسابقة") }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank() && questions.isNotEmpty(),
+                onClick = {
+                    onSave(title, subject, grade, track, mins.toIntOrNull()?.coerceIn(1, 180) ?: 10, prize, status, visibility, questions.toList())
+                },
+            ) { Text("حفظ المسابقة") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+    )
 }
 
 @Composable

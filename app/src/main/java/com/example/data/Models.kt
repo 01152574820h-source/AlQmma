@@ -345,6 +345,9 @@ data class Community(
     val grade: String = GradeScope.ALL.name,
     val subject: String = "عام",
     val pinnedNotice: String = "",
+    val coverImageUrl: String = "",
+    val moderatorUids: List<String> = emptyList(),
+    val requiredForContent: Boolean = false,
     val accessLevel: String = AccessLevel.FREE.name,
     val visibility: String = "PUBLIC",
     val memberCount: Long = 1L,
@@ -354,6 +357,7 @@ data class Community(
 ) {
     val typeEnum: CommunityType get() = CommunityType.safeParse(communityType)
     val gradeScopeEnum: GradeScope get() = GradeScope.safeParse(grade)
+    fun isModerator(uid: String): Boolean = uid.isNotBlank() && moderatorUids.contains(uid)
 }
 
 @Keep
@@ -368,6 +372,8 @@ data class CommunityMessage(
     val authorRole: String = UserRole.STUDENT.name,
     val body: String = "",
     val attachmentLabel: String = "",
+    val attachmentUrl: String = "",
+    val attachmentType: String = "", // IMAGE | FILE | ""
     val replyToMessageId: String = "",
     val replyToAuthorName: String = "",
     val replyToSnippet: String = "",
@@ -715,9 +721,18 @@ data class DirectChat(
     val participantNames: Map<String, String> = emptyMap(),
     val lastMessage: String = "",
     val lastSenderUid: String = "",
+    val lastMessageAt: Timestamp? = null,
+    val lastReadAt: Map<String, Timestamp> = emptyMap(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
-)
+) {
+    fun hasUnreadFor(uid: String): Boolean {
+        if (uid.isBlank() || lastMessage.isBlank() || lastSenderUid == uid) return false
+        val msgSec = lastMessageAt?.seconds ?: updatedAt?.seconds ?: return false
+        val readSec = lastReadAt[uid]?.seconds ?: 0L
+        return msgSec > readSec
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -727,7 +742,19 @@ data class DirectMessage(
     val senderUid: String = "",
     val senderName: String = "",
     val body: String = "",
+    val attachmentLabel: String = "",
+    val attachmentUrl: String = "",
+    val attachmentType: String = "", // IMAGE | FILE | ""
     val replyToSnippet: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class BlockedUser(
+    @DocumentId val id: String = "",
+    val blockedUid: String = "",
+    val blockedName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
 

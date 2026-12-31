@@ -495,13 +495,22 @@ private fun LibraryTab(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            if (item.description.isNotBlank()) {
+                                                Text(
+                                                    text = item.description.trim(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                             Text(
                                                 text = if (isRealPdfCached) {
                                                     "${item.teacherName} • ${item.pagesCount} صفحة • متاح أوفلاين بدون نت ✓"
                                                 } else {
-                                                    "${item.teacherName} • ${item.pagesCount} صفحة • عرض وتنزيل أوفلاين"
+                                                    "${item.teacherName} • ${item.pagesCount} صفحة"
                                                 },
-                                                style = MaterialTheme.typography.bodySmall,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = if (isRealPdfCached) StatusSuccessDark else MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }

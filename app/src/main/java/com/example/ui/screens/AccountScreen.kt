@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DarkMode
@@ -42,6 +43,8 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Security
@@ -159,6 +162,12 @@ fun AccountScreen(
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
     onOpenTeachers: () -> Unit = {},
+    acceptedFriends: List<Pair<String, String>> = emptyList(),
+    blockedUsers: List<com.example.data.BlockedUser> = emptyList(),
+    onRemoveFriend: (String) -> Unit = {},
+    onBlockUser: (String, String) -> Unit = { _, _ -> },
+    onUnblockUser: (String) -> Unit = {},
+    onOpenDirectChatWithFriend: (String, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
@@ -166,6 +175,9 @@ fun AccountScreen(
     var showAddTask by remember { mutableStateOf(false) }
     var showVerificationDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showFriendsDialog by remember { mutableStateOf(false) }
+    var showBlockedDialog by remember { mutableStateOf(false) }
     var showCreatorSheet by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     val hasPro = profile?.hasProAccess == true
@@ -698,6 +710,28 @@ fun AccountScreen(
                                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                                 AccountMenuRow(
+                                    icon = Icons.Rounded.People,
+                                    iconTint = AccentEmerald,
+                                    title = "إدارة الأصدقاء",
+                                    subtitle = if (acceptedFriends.isEmpty()) "لا يوجد أصدقاء مضافون بعد" else "${acceptedFriends.size} صديق • مراسلة أو حذف أو حظر",
+                                    badge = if (acceptedFriends.isNotEmpty()) "${acceptedFriends.size}" else null,
+                                    badgeColor = AccentEmerald,
+                                    onClick = { showFriendsDialog = true },
+                                    testTag = "account_friends_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
+                                    icon = Icons.Rounded.Block,
+                                    iconTint = StatusDangerDark,
+                                    title = "المستخدمون المحظورون",
+                                    subtitle = if (blockedUsers.isEmpty()) "لا توجد حسابات محظورة" else "${blockedUsers.size} محظور • اضغط لإلغاء الحظر",
+                                    onClick = { showBlockedDialog = true },
+                                    testTag = "account_blocked_card",
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                                AccountMenuRow(
                                     icon = Icons.Rounded.Security,
                                     iconTint = AccentEmerald,
                                     title = "الخصوصية والأمان وكلمة المرور",
@@ -720,7 +754,7 @@ fun AccountScreen(
 
                     item {
                         Button(
-                            onClick = onSignOut,
+                            onClick = { showSignOutConfirm = true },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = StatusDangerDark,
                                 contentColor = Color.White,
@@ -997,6 +1031,144 @@ fun AccountScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) { Text("حسناً") }
+            },
+        )
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = StatusDangerDark) },
+            title = { Text("تأكيد تسجيل الخروج") },
+            text = { Text("هل تريد تسجيل الخروج من حسابك؟ ستبقى جميع بياناتك ونتائجك محفوظة بأمان على السحابة عند العودة.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutConfirm = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StatusDangerDark),
+                    modifier = Modifier.testTag("confirm_sign_out_button"),
+                ) { Text("تسجيل الخروج", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    if (showFriendsDialog) {
+        AlertDialog(
+            onDismissRequest = { showFriendsDialog = false },
+            title = { Text("إدارة الأصدقاء (${acceptedFriends.size})") },
+            text = {
+                if (acceptedFriends.isEmpty()) {
+                    Text(
+                        "لا يوجد أصدقاء مضافون حالياً. يمكنك البحث عن زملائك وإرسال طلب صداقة من قسم المجتمعات ← الأصدقاء والخاص.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        acceptedFriends.forEach { (friendUid, friendName) ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = friendName.ifBlank { "طالب القمة" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            showFriendsDialog = false
+                                            onOpenDirectChatWithFriend(friendUid, friendName)
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text("مراسلة") }
+                                    IconButton(
+                                        onClick = { onRemoveFriend(friendUid) },
+                                    ) {
+                                        Icon(Icons.Rounded.PersonRemove, contentDescription = "حذف الصديق", tint = StatusDangerDark)
+                                    }
+                                    IconButton(
+                                        onClick = { onBlockUser(friendUid, friendName) },
+                                    ) {
+                                        Icon(Icons.Rounded.Block, contentDescription = "حظر المستخدم", tint = StatusDangerDark)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFriendsDialog = false }) { Text("إغلاق") }
+            },
+        )
+    }
+
+    if (showBlockedDialog) {
+        AlertDialog(
+            onDismissRequest = { showBlockedDialog = false },
+            title = { Text("المستخدمون المحظورون (${blockedUsers.size})") },
+            text = {
+                if (blockedUsers.isEmpty()) {
+                    Text(
+                        "لا يوجد مستخدمون محظورون حالياً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        blockedUsers.forEach { bu ->
+                            val targetUid = bu.blockedUid.ifBlank { bu.id }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = bu.blockedName.ifBlank { targetUid },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = { onUnblockUser(targetUid) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text("إلغاء الحظر", color = AccentEmerald) }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBlockedDialog = false }) { Text("إغلاق") }
             },
         )
     }

@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -68,14 +70,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import java.text.SimpleDateFormat
 import java.util.Locale
 import com.example.core.UiState
 import com.example.data.AccessLevel
+import com.example.data.BlockedUser
 import com.example.data.COMMUNITY_REACTION_EMOJIS
 import com.example.data.Community
 import com.example.data.CommunityMessage
@@ -150,6 +155,13 @@ fun CommunitiesScreen(
     onRespondFriendRequest: (FriendRequest, Boolean) -> Unit = { _, _ -> },
     onOpenDirectChat: (String, String) -> Unit = { _, _ -> },
     onSendDirectMessage: (String, String, String) -> Unit = { _, _, _ -> },
+    onSendDirectMessageFull: ((String, String, String, String, String, String) -> Unit)? = null,
+    onSendMessageWithAttachment: ((Community, String, CommunityMessage?, String, String, String) -> Unit)? = null,
+    onPinMessage: ((String, String) -> Unit)? = null,
+    blockedUsers: List<BlockedUser> = emptyList(),
+    onRemoveFriend: (String) -> Unit = {},
+    onBlockUser: (String, String) -> Unit = { _, _ -> },
+    onMarkDirectChatRead: (String) -> Unit = {},
 ) {
     if (activeDirectChat != null) {
         DirectChatThreadScreen(
@@ -159,9 +171,16 @@ fun CommunitiesScreen(
             messagesState = directMessagesState,
             onRequireOnline = onRequireOnline,
             onBack = { onSelectDirectChat(null) },
-            onSendMessage = { body, replySnippet ->
-                onSendDirectMessage(activeDirectChat.id, body, replySnippet)
+            onSendMessage = { body, replySnippet, attachLabel, attachUrl, attachType ->
+                if (onSendDirectMessageFull != null) {
+                    onSendDirectMessageFull(activeDirectChat.id, body, replySnippet, attachLabel, attachUrl, attachType)
+                } else {
+                    onSendDirectMessage(activeDirectChat.id, body, replySnippet)
+                }
             },
+            onMarkChatRead = onMarkDirectChatRead,
+            onRemoveFriend = onRemoveFriend,
+            onBlockUser = onBlockUser,
         )
         return
     }
@@ -183,12 +202,21 @@ fun CommunitiesScreen(
             incomingRequests = incomingRequests,
             outgoingRequests = outgoingRequests,
             directChats = directChats,
+            blockedUsers = blockedUsers,
             onSendFriendRequest = onSendFriendRequest,
             onOpenDirectChat = onOpenDirectChat,
+            onBlockUser = onBlockUser,
+            onPinMessage = onPinMessage,
             onBack = { onOpenCommunity(null) },
             onJoin = { onJoinCommunity(activeCommunity) },
             onLeave = { onLeaveCommunity(activeCommunity.id) },
-            onSendMessage = { text, replyTo -> onSendMessage(activeCommunity, text, replyTo) },
+            onSendMessage = { text, replyTo, attachLabel, attachUrl, attachType ->
+                if (onSendMessageWithAttachment != null) {
+                    onSendMessageWithAttachment(activeCommunity, text, replyTo, attachLabel, attachUrl, attachType)
+                } else {
+                    onSendMessage(activeCommunity, text, replyTo)
+                }
+            },
             onDeleteMessage = { messageId -> onDeleteMessage(activeCommunity.id, messageId) },
         )
         return
@@ -309,6 +337,9 @@ fun CommunitiesScreen(
                 onRespondFriendRequest = onRespondFriendRequest,
                 onOpenDirectChat = onOpenDirectChat,
                 onSelectExistingChat = { onSelectDirectChat(it) },
+                blockedUsers = blockedUsers,
+                onRemoveFriend = onRemoveFriend,
+                onBlockUser = onBlockUser,
             )
             return@Column
         }
@@ -416,18 +447,28 @@ fun CommunitiesScreen(
                                             .background(accent.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(
-                                            imageVector = when {
-                                                locked -> Icons.Rounded.Lock
-                                                isSchoolGroup -> Icons.Rounded.School
-                                                isDistrictOrGov -> Icons.Rounded.LocationOn
-                                                isChannel -> Icons.Rounded.Campaign
-                                                else -> Icons.Rounded.Groups
-                                            },
-                                            contentDescription = null,
-                                            tint = accent,
-                                            modifier = Modifier.size(25.dp),
-                                        )
+                                        val coverUrl = comm.coverImageUrl.trim()
+                                        if (!locked && (coverUrl.startsWith("https://", true) || coverUrl.startsWith("http://", true))) {
+                                            AsyncImage(
+                                                model = coverUrl,
+                                                contentDescription = comm.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = when {
+                                                    locked -> Icons.Rounded.Lock
+                                                    isSchoolGroup -> Icons.Rounded.School
+                                                    isDistrictOrGov -> Icons.Rounded.LocationOn
+                                                    isChannel -> Icons.Rounded.Campaign
+                                                    else -> Icons.Rounded.Groups
+                                                },
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(25.dp),
+                                            )
+                                        }
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(
@@ -445,6 +486,14 @@ fun CommunitiesScreen(
                                                 containerColor = accent.copy(0.18f),
                                                 contentColor = accent,
                                             )
+                                            if (comm.requiredForContent) {
+                                                AlQimmaBadge(
+                                                    text = "مطلوبة",
+                                                    containerColor = QimmaGold.copy(0.2f),
+                                                    contentColor = QimmaGold,
+                                                    icon = Icons.Rounded.Lock,
+                                                )
+                                            }
                                             if (!isSchoolGroup && !isDistrictOrGov) {
                                                 AlQimmaBadge(text = comm.subject)
                                             }
@@ -656,12 +705,15 @@ private fun CommunityChatScreen(
     incomingRequests: List<FriendRequest> = emptyList(),
     outgoingRequests: List<FriendRequest> = emptyList(),
     directChats: List<DirectChat> = emptyList(),
+    blockedUsers: List<BlockedUser> = emptyList(),
     onSendFriendRequest: (String, String) -> Unit = { _, _ -> },
     onOpenDirectChat: (String, String) -> Unit = { _, _ -> },
+    onBlockUser: (String, String) -> Unit = { _, _ -> },
+    onPinMessage: ((String, String) -> Unit)? = null,
     onBack: () -> Unit,
     onJoin: () -> Unit,
     onLeave: () -> Unit,
-    onSendMessage: (String, CommunityMessage?) -> Unit,
+    onSendMessage: (String, CommunityMessage?, String, String, String) -> Unit,
     onDeleteMessage: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -669,10 +721,16 @@ private fun CommunityChatScreen(
     var pendingLeaveConfirm by remember { mutableStateOf(false) }
     var reactionPickerMsgId by remember { mutableStateOf<String?>(null) }
     var replyTarget by remember(community.id) { mutableStateOf<CommunityMessage?>(null) }
+    var showAttachDialog by remember { mutableStateOf(false) }
+    var selectedSender by remember { mutableStateOf<CommunityMessage?>(null) }
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
+    val blockedIds = remember(blockedUsers) {
+        blockedUsers.map { it.blockedUid.ifBlank { it.id } }.filter { it.isNotBlank() }.toSet()
+    }
     val isChannel = community.typeEnum == CommunityType.CHANNEL
-    val canPost = !isGuestMode && (isAdmin || !isChannel)
+    val canModerate = !isGuestMode && (isAdmin || community.isModerator(currentUid))
+    val canPost = !isGuestMode && (canModerate || !isChannel)
 
     // Auto-join students into official channels so membership is mandatory and seamless.
     LaunchedEffect(community.id, isChannel, isMember, isGuestMode, isOnline) {
@@ -710,12 +768,22 @@ private fun CommunityChatScreen(
                         .background((if (isChannel) QimmaGold else AccentCyan).copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
-                        contentDescription = null,
-                        tint = if (isChannel) QimmaGold else AccentCyan,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    val headerCover = community.coverImageUrl.trim()
+                    if (headerCover.startsWith("https://", true) || headerCover.startsWith("http://", true)) {
+                        AsyncImage(
+                            model = headerCover,
+                            contentDescription = community.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
+                            contentDescription = null,
+                            tint = if (isChannel) QimmaGold else AccentCyan,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -839,14 +907,16 @@ private fun CommunityChatScreen(
                             )
                         }
                     } else {
+                        val visibleMessages = messagesState.data.filter { it.authorUid !in blockedIds }
                         LazyColumn(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(messagesState.data, key = { it.id }) { msg ->
+                            items(visibleMessages, key = { it.id }) { msg ->
                                 val isMine = currentUid.isNotBlank() && msg.authorUid == currentUid
                                 val isAdminMsg = msg.authorRole == UserRole.ADMIN.name
-                                val canDelete = !isGuestMode && (isMine || isAdmin)
+                                val isModMsg = community.isModerator(msg.authorUid)
+                                val canDelete = !isGuestMode && (isMine || canModerate)
                                 val msgReactions = reactionsByMessage[msg.id].orEmpty()
                                 val myEmoji = myReactions[msg.id]
                                 val pickerOpen = reactionPickerMsgId == msg.id
@@ -918,7 +988,11 @@ private fun CommunityChatScreen(
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        modifier = Modifier.weight(1f),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .clickable(enabled = !isMine && !isAdminMsg && msg.authorUid.isNotBlank() && !isGuestMode) {
+                                                                selectedSender = msg
+                                                            },
                                                     ) {
                                                         Text(
                                                             text = msg.authorName,
@@ -934,23 +1008,44 @@ private fun CommunityChatScreen(
                                                         )
                                                         if (isAdminMsg) {
                                                             TelegramVerifiedCircle(size = 15.dp)
+                                                        } else if (isModMsg) {
+                                                            AlQimmaBadge(
+                                                                text = "مشرف",
+                                                                containerColor = AccentEmerald.copy(0.18f),
+                                                                contentColor = AccentEmerald,
+                                                            )
                                                         }
                                                     }
-                                                    if (canDelete) {
-                                                        IconButton(
-                                                            onClick = { onDeleteMessage(msg.id) },
-                                                            modifier = Modifier.testTag("delete_msg_${msg.id}"),
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                                contentDescription = "حذف الرسالة",
-                                                                tint = if (isMine && !isAdminMsg) {
-                                                                    Color.White.copy(alpha = 0.8f)
-                                                                } else {
-                                                                    StatusDangerDark
-                                                                },
-                                                                modifier = Modifier.size(18.dp),
-                                                            )
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        if (canModerate && onPinMessage != null) {
+                                                            IconButton(
+                                                                onClick = { onPinMessage(community.id, msg.body.take(180)) },
+                                                                modifier = Modifier.testTag("pin_msg_${msg.id}"),
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.PushPin,
+                                                                    contentDescription = "تثبيت الرسالة",
+                                                                    tint = if (isMine && !isAdminMsg) Color.White.copy(0.85f) else QimmaGold,
+                                                                    modifier = Modifier.size(18.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        if (canDelete) {
+                                                            IconButton(
+                                                                onClick = { onDeleteMessage(msg.id) },
+                                                                modifier = Modifier.testTag("delete_msg_${msg.id}"),
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                                    contentDescription = "حذف الرسالة",
+                                                                    tint = if (isMine && !isAdminMsg) {
+                                                                        Color.White.copy(alpha = 0.8f)
+                                                                    } else {
+                                                                        StatusDangerDark
+                                                                    },
+                                                                    modifier = Modifier.size(18.dp),
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -1000,11 +1095,22 @@ private fun CommunityChatScreen(
                                                     }
                                                 }
                                                 Spacer(Modifier.height(2.dp))
-                                                Text(
-                                                    text = msg.body,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = if (isMine && !isAdminMsg) Color.White else MaterialTheme.colorScheme.onSurface,
-                                                )
+                                                if (msg.attachmentUrl.isNotBlank()) {
+                                                    MessageAttachmentBubble(
+                                                        label = msg.attachmentLabel,
+                                                        url = msg.attachmentUrl,
+                                                        type = msg.attachmentType,
+                                                        onDarkSurface = isMine && !isAdminMsg,
+                                                    )
+                                                    Spacer(Modifier.height(6.dp))
+                                                }
+                                                if (msg.body.isNotBlank()) {
+                                                    Text(
+                                                        text = msg.body,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = if (isMine && !isAdminMsg) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                    )
+                                                }
                                                 val timeLabel = msg.createdAt?.toDate()?.let { d ->
                                                     runCatching { timeFormatter.format(d) }.getOrNull()
                                                 }
@@ -1238,10 +1344,23 @@ private fun CommunityChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        IconButton(
+                            onClick = {
+                                if (!isOnline) onRequireOnline()
+                                else showAttachDialog = true
+                            },
+                            modifier = Modifier.testTag("community_attach_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AttachFile,
+                                contentDescription = "إرفاق صورة أو ملف",
+                                tint = accentTextColor(),
+                            )
+                        }
                         OutlinedTextField(
                             value = text,
                             onValueChange = { text = it },
@@ -1267,7 +1386,7 @@ private fun CommunityChatScreen(
                                 if (!isOnline) {
                                     onRequireOnline()
                                 } else if (text.isNotBlank()) {
-                                    onSendMessage(text, replyTarget)
+                                    onSendMessage(text, replyTarget, "", "", "")
                                     text = ""
                                     replyTarget = null
                                 }
@@ -1358,6 +1477,85 @@ private fun CommunityChatScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingLeaveConfirm = false }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    if (showAttachDialog) {
+        AttachmentComposerDialog(
+            onDismiss = { showAttachDialog = false },
+            onSend = { caption, label, url, type ->
+                showAttachDialog = false
+                onSendMessage(
+                    caption.ifBlank { if (type == "IMAGE") "صورة مرفقة" else label.ifBlank { "ملف مرفق" } },
+                    replyTarget,
+                    label,
+                    url,
+                    type,
+                )
+                replyTarget = null
+            },
+        )
+    }
+
+    val senderMsg = selectedSender
+    if (senderMsg != null) {
+        val pairId = canonicalPairId(currentUid, senderMsg.authorUid)
+        val isFriend = pairId in acceptedPairIds
+        val isPending = pairId in pendingOutPairIds
+        AlertDialog(
+            onDismissRequest = { selectedSender = null },
+            title = { Text(senderMsg.authorName.ifBlank { "طالب القمة" }, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isFriend) "أنتما صديقان في القمة." else "أرسل طلب صداقة لفتح محادثة خاصة، أو احظر المستخدم لإخفاء رسائله.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else {
+                                onBlockUser(senderMsg.authorUid, senderMsg.authorName)
+                                selectedSender = null
+                            }
+                        },
+                        border = BorderStroke(1.dp, StatusDangerDark.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusDangerDark),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("حظر المستخدم")
+                    }
+                }
+            },
+            confirmButton = {
+                if (isFriend) {
+                    TextButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else {
+                                onOpenDirectChat(senderMsg.authorUid, senderMsg.authorName)
+                                selectedSender = null
+                            }
+                        },
+                    ) { Text("فتح المحادثة") }
+                } else if (!isPending) {
+                    TextButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else {
+                                onSendFriendRequest(senderMsg.authorUid, senderMsg.authorName)
+                                selectedSender = null
+                            }
+                        },
+                    ) { Text("طلب صداقة") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedSender = null }) { Text("إغلاق") }
             },
         )
     }

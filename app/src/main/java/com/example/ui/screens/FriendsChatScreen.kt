@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,17 +26,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,16 +68,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.core.UiState
+import com.example.data.BlockedUser
 import com.example.data.DirectChat
 import com.example.data.DirectMessage
 import com.example.data.FriendRequest
 import com.example.data.Grade
 import com.example.data.LeaderboardEntry
+import com.example.data.Track
 import com.example.data.canonicalPairId
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
@@ -106,6 +124,9 @@ fun FriendsChatContent(
     onRespondFriendRequest: (FriendRequest, Boolean) -> Unit,
     onOpenDirectChat: (otherUid: String, otherName: String) -> Unit,
     onSelectExistingChat: (DirectChat) -> Unit,
+    blockedUsers: List<BlockedUser> = emptyList(),
+    onRemoveFriend: (String) -> Unit = {},
+    onBlockUser: (String, String) -> Unit = { _, _ -> },
 ) {
     if (isGuestMode || currentUid.isBlank()) {
         Box(
@@ -140,26 +161,33 @@ fun FriendsChatContent(
     }
 
     var section by remember { mutableIntStateOf(0) }
-    val pendingIncoming = remember(incomingRequests) {
-        incomingRequests.filter { it.status == "PENDING" }
+    var previewStudent by remember { mutableStateOf<LeaderboardEntry?>(null) }
+    val blockedIds = remember(blockedUsers) {
+        blockedUsers.map { it.blockedUid.ifBlank { it.id } }.filter { it.isNotBlank() }.toSet()
     }
-    val acceptedPairIds = remember(incomingRequests, outgoingRequests, directChats) {
+    val pendingIncoming = remember(incomingRequests, blockedIds) {
+        incomingRequests.filter { it.status == "PENDING" && it.fromUid !in blockedIds }
+    }
+    val acceptedPairIds = remember(incomingRequests, outgoingRequests, directChats, blockedIds) {
         val set = mutableSetOf<String>()
-        incomingRequests.filter { it.status == "ACCEPTED" }.forEach { set.add(it.id) }
-        outgoingRequests.filter { it.status == "ACCEPTED" }.forEach { set.add(it.id) }
-        directChats.forEach { set.add(it.id) }
+        incomingRequests.filter { it.status == "ACCEPTED" && it.fromUid !in blockedIds }.forEach { set.add(it.id) }
+        outgoingRequests.filter { it.status == "ACCEPTED" && it.toUid !in blockedIds }.forEach { set.add(it.id) }
+        directChats.filter { chat ->
+            val otherUid = chat.participantIds.firstOrNull { it != currentUid }.orEmpty()
+            otherUid !in blockedIds
+        }.forEach { set.add(it.id) }
         set
     }
-    val pendingOutPairIds = remember(outgoingRequests) {
-        outgoingRequests.filter { it.status == "PENDING" }.map { it.id }.toSet()
+    val pendingOutPairIds = remember(outgoingRequests, blockedIds) {
+        outgoingRequests.filter { it.status == "PENDING" && it.toUid !in blockedIds }.map { it.id }.toSet()
     }
     val pendingInByPairId = remember(pendingIncoming) {
         pendingIncoming.associateBy { it.id }
     }
     val q = searchQuery.trim()
-    val directory = remember(leaderboardEntries, currentUid, q) {
+    val directory = remember(leaderboardEntries, currentUid, q, blockedIds) {
         leaderboardEntries
-            .filter { it.userId.isNotBlank() && it.userId != currentUid }
+            .filter { it.userId.isNotBlank() && it.userId != currentUid && it.userId !in blockedIds }
             .distinctBy { it.userId }
             .filter {
                 q.isEmpty() || it.displayName.contains(q, ignoreCase = true) ||
@@ -167,13 +195,17 @@ fun FriendsChatContent(
             }
             .sortedByDescending { it.xp }
     }
-    val filteredChats = remember(directChats, currentUid, q) {
+    val filteredChats = remember(directChats, currentUid, q, blockedIds) {
         directChats.filter { chat ->
-            if (q.isEmpty()) return@filter true
             val otherUid = chat.participantIds.firstOrNull { it != currentUid }.orEmpty()
+            if (otherUid in blockedIds) return@filter false
+            if (q.isEmpty()) return@filter true
             val otherName = chat.participantNames[otherUid].orEmpty()
             otherName.contains(q, ignoreCase = true) || chat.lastMessage.contains(q, ignoreCase = true)
         }
+    }
+    val unreadChatsCount = remember(filteredChats, currentUid) {
+        filteredChats.count { it.hasUnreadFor(currentUid) }
     }
 
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
@@ -191,7 +223,12 @@ fun FriendsChatContent(
                 FilterChip(
                     selected = section == 0,
                     onClick = { section = 0 },
-                    label = { Text("المحادثات (${directChats.size})") },
+                    label = {
+                        Text(
+                            if (unreadChatsCount > 0) "المحادثات ($unreadChatsCount جديد)" else "المحادثات (${filteredChats.size})",
+                            fontWeight = if (unreadChatsCount > 0) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("friends_filter_chats"),
@@ -243,11 +280,13 @@ fun FriendsChatContent(
                         items(filteredChats, key = { it.id }) { chat ->
                             val otherUid = chat.participantIds.firstOrNull { it != currentUid }.orEmpty()
                             val otherName = chat.participantNames[otherUid]?.ifBlank { "طالب القمة" } ?: "طالب القمة"
-                            val timeLabel = chat.updatedAt?.toDate()?.let { d ->
+                            val isUnread = chat.hasUnreadFor(currentUid)
+                            val timeLabel = (chat.lastMessageAt ?: chat.updatedAt)?.toDate()?.let { d ->
                                 runCatching { timeFmt.format(d) }.getOrNull()
                             }.orEmpty()
                             AlQimmaCard(
                                 onClick = { onSelectExistingChat(chat) },
+                                borderColor = if (isUnread) QimmaGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant,
                                 modifier = Modifier.testTag("direct_chat_item_${chat.id}"),
                             ) {
                                 Row(
@@ -278,24 +317,39 @@ fun FriendsChatContent(
                                             Text(
                                                 text = otherName,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = if (isUnread) FontWeight.ExtraBold else FontWeight.Bold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
                                             )
-                                            if (timeLabel.isNotBlank()) {
-                                                Text(
-                                                    text = timeLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                if (isUnread) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(10.dp)
+                                                            .clip(CircleShape)
+                                                            .background(QimmaGold),
+                                                    )
+                                                }
+                                                if (timeLabel.isNotBlank()) {
+                                                    Text(
+                                                        text = timeLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isUnread) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
+                                                    )
+                                                }
                                             }
                                         }
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             text = chat.lastMessage.ifBlank { "صديق جديد — اضغط لبدء المحادثة الخاصة" },
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isUnread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -438,6 +492,7 @@ fun FriendsChatContent(
                                 else -> FriendDirectoryStatus.NONE
                             }
                             AlQimmaCard(
+                                onClick = { previewStudent = entry },
                                 modifier = Modifier.testTag("directory_student_${entry.userId}"),
                             ) {
                                 Row(
@@ -545,6 +600,147 @@ fun FriendsChatContent(
             }
         }
     }
+
+    val selectedEntry = previewStudent
+    if (selectedEntry != null) {
+        val pairId = canonicalPairId(currentUid, selectedEntry.userId)
+        val incoming = pendingInByPairId[pairId]
+        val status = when {
+            pairId in acceptedPairIds -> FriendDirectoryStatus.ACCEPTED
+            incoming != null -> FriendDirectoryStatus.PENDING_IN
+            pairId in pendingOutPairIds -> FriendDirectoryStatus.PENDING_OUT
+            else -> FriendDirectoryStatus.NONE
+        }
+        AlertDialog(
+            onDismissRequest = { previewStudent = null },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(QimmaPrimary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = selectedEntry.displayName.firstOrNull()?.toString() ?: "ط",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accentTextColor(),
+                        )
+                    }
+                    Column {
+                        Text(selectedEntry.displayName.ifBlank { "طالب القمة" }, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${Grade.safeParse(selectedEntry.grade).labelAr} • ${Track.safeParse(selectedEntry.track).labelAr}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlQimmaBadge(
+                            text = "${selectedEntry.xp} XP",
+                            containerColor = QimmaGold.copy(alpha = 0.18f),
+                            contentColor = QimmaGold,
+                        )
+                        if (selectedEntry.streakDays > 0) {
+                            AlQimmaBadge(
+                                text = "سلسلة ${selectedEntry.streakDays} يوم",
+                                containerColor = AccentEmerald.copy(alpha = 0.16f),
+                                contentColor = AccentEmerald,
+                            )
+                        }
+                    }
+                    Text(
+                        text = when (status) {
+                            FriendDirectoryStatus.ACCEPTED -> "أنتما صديقان — يمكنك فتح المحادثة الخاصة أو إزالة الصداقة."
+                            FriendDirectoryStatus.PENDING_IN -> "أرسل لك طلب صداقة — يمكنك القبول أو الرفض."
+                            FriendDirectoryStatus.PENDING_OUT -> "تم إرسال طلب الصداقة وبانتظار موافقته."
+                            FriendDirectoryStatus.NONE -> "لا يمكن بدء محادثة خاصة إلا بعد قبول طلب الصداقة."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (status == FriendDirectoryStatus.ACCEPTED) {
+                        OutlinedButton(
+                            onClick = {
+                                if (!isOnline) onRequireOnline()
+                                else {
+                                    onRemoveFriend(selectedEntry.userId)
+                                    previewStudent = null
+                                }
+                            },
+                            border = BorderStroke(1.dp, StatusDangerDark.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusDangerDark),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.PersonRemove, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("حذف من الأصدقاء")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else {
+                                onBlockUser(selectedEntry.userId, selectedEntry.displayName)
+                                previewStudent = null
+                            }
+                        },
+                        border = BorderStroke(1.dp, StatusDangerDark.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusDangerDark),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("حظر المستخدم")
+                    }
+                }
+            },
+            confirmButton = {
+                when (status) {
+                    FriendDirectoryStatus.ACCEPTED -> TextButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else {
+                                onOpenDirectChat(selectedEntry.userId, selectedEntry.displayName)
+                                previewStudent = null
+                            }
+                        },
+                    ) { Text("فتح المحادثة") }
+                    FriendDirectoryStatus.PENDING_IN -> TextButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else {
+                                incoming?.let { onRespondFriendRequest(it, true) }
+                                previewStudent = null
+                            }
+                        },
+                    ) { Text("قبول الطلب") }
+                    FriendDirectoryStatus.NONE -> TextButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else {
+                                onSendFriendRequest(selectedEntry.userId, selectedEntry.displayName)
+                                previewStudent = null
+                            }
+                        },
+                    ) { Text("إرسال طلب صداقة") }
+                    FriendDirectoryStatus.PENDING_OUT -> TextButton(onClick = { previewStudent = null }) { Text("حسناً") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { previewStudent = null }) { Text("إغلاق") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -555,18 +751,32 @@ fun DirectChatThreadScreen(
     messagesState: UiState<List<DirectMessage>>,
     onRequireOnline: () -> Unit,
     onBack: () -> Unit,
-    onSendMessage: (body: String, replyToSnippet: String) -> Unit,
+    onSendMessage: (body: String, replyToSnippet: String, attachmentLabel: String, attachmentUrl: String, attachmentType: String) -> Unit,
+    onMarkChatRead: (String) -> Unit = {},
+    onRemoveFriend: (String) -> Unit = {},
+    onBlockUser: (String, String) -> Unit = { _, _ -> },
 ) {
     BackHandler(onBack = onBack)
     var text by remember(chat.id) { mutableStateOf("") }
     var replyTarget by remember(chat.id) { mutableStateOf<DirectMessage?>(null) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showRemoveConfirm by remember { mutableStateOf(false) }
+    var showBlockConfirm by remember { mutableStateOf(false) }
+    var showAttachDialog by remember { mutableStateOf(false) }
     val otherUid = remember(chat, currentUid) {
         chat.participantIds.firstOrNull { it != currentUid }.orEmpty()
     }
     val otherName = remember(chat, otherUid) {
         chat.participantNames[otherUid]?.ifBlank { "طالب القمة" } ?: "طالب القمة"
     }
+    val otherLastReadSec = chat.lastReadAt[otherUid]?.seconds ?: 0L
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.US) }
+
+    LaunchedEffect(chat.id, isOnline, chat.lastMessageAt?.seconds) {
+        if (isOnline && chat.id.isNotBlank()) {
+            onMarkChatRead(chat.id)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
@@ -623,12 +833,35 @@ fun DirectChatThreadScreen(
                         )
                     }
                 }
-                AlQimmaBadge(
-                    text = "خاص",
-                    containerColor = QimmaGold.copy(alpha = 0.18f),
-                    contentColor = QimmaGold,
-                    icon = Icons.Rounded.Lock,
-                )
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.testTag("dm_options_menu_button"),
+                    ) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "خيارات المحادثة")
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("حذف الصديق") },
+                            leadingIcon = { Icon(Icons.Rounded.PersonRemove, contentDescription = null, tint = StatusDangerDark) },
+                            onClick = {
+                                showMenu = false
+                                showRemoveConfirm = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("حظر المستخدم", color = StatusDangerDark) },
+                            leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null, tint = StatusDangerDark) },
+                            onClick = {
+                                showMenu = false
+                                showBlockConfirm = true
+                            },
+                        )
+                    }
+                }
             }
         }
 
@@ -694,22 +927,49 @@ fun DirectChatThreadScreen(
                                                     )
                                                 }
                                             }
-                                            Text(
-                                                text = msg.body,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface,
-                                            )
+                                            if (msg.attachmentUrl.isNotBlank()) {
+                                                MessageAttachmentBubble(
+                                                    label = msg.attachmentLabel,
+                                                    url = msg.attachmentUrl,
+                                                    type = msg.attachmentType,
+                                                    onDarkSurface = isMine,
+                                                )
+                                                Spacer(Modifier.height(6.dp))
+                                            }
+                                            if (msg.body.isNotBlank()) {
+                                                Text(
+                                                    text = msg.body,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
                                             val timeLabel = msg.createdAt?.toDate()?.let { d ->
                                                 runCatching { timeFormatter.format(d) }.getOrNull()
                                             }
-                                            if (!timeLabel.isNullOrBlank()) {
+                                            val isSeen = isMine && msg.createdAt != null && otherLastReadSec >= msg.createdAt.seconds
+                                            if (!timeLabel.isNullOrBlank() || isMine) {
                                                 Spacer(Modifier.height(3.dp))
-                                                Text(
-                                                    text = timeLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (isMine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                Row(
                                                     modifier = Modifier.align(Alignment.End),
-                                                )
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    if (!timeLabel.isNullOrBlank()) {
+                                                        Text(
+                                                            text = timeLabel,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (isMine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                        )
+                                                    }
+                                                    if (isMine) {
+                                                        Icon(
+                                                            imageVector = if (isSeen) Icons.Rounded.DoneAll else Icons.Rounded.Check,
+                                                            contentDescription = if (isSeen) "تمت القراءة" else "تم الإرسال",
+                                                            tint = if (isSeen) QimmaGold else Color.White.copy(alpha = 0.65f),
+                                                            modifier = Modifier.size(15.dp),
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -776,10 +1036,23 @@ fun DirectChatThreadScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    IconButton(
+                        onClick = {
+                            if (!isOnline) onRequireOnline()
+                            else showAttachDialog = true
+                        },
+                        modifier = Modifier.testTag("dm_attach_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AttachFile,
+                            contentDescription = "إرفاق صورة أو ملف",
+                            tint = accentTextColor(),
+                        )
+                    }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
@@ -801,7 +1074,7 @@ fun DirectChatThreadScreen(
                             if (!isOnline) {
                                 onRequireOnline()
                             } else if (text.isNotBlank()) {
-                                onSendMessage(text.trim(), replyTarget?.body?.trim()?.take(140).orEmpty())
+                                onSendMessage(text.trim(), replyTarget?.body?.trim()?.take(140).orEmpty(), "", "", "")
                                 text = ""
                                 replyTarget = null
                             }
@@ -826,6 +1099,226 @@ fun DirectChatThreadScreen(
             }
         }
     }
+
+    if (showAttachDialog) {
+        AttachmentComposerDialog(
+            onDismiss = { showAttachDialog = false },
+            onSend = { caption, label, url, type ->
+                showAttachDialog = false
+                onSendMessage(
+                    caption.ifBlank { if (type == "IMAGE") "صورة مرفقة" else label.ifBlank { "ملف مرفق" } },
+                    replyTarget?.body?.trim()?.take(140).orEmpty(),
+                    label,
+                    url,
+                    type,
+                )
+                replyTarget = null
+            },
+        )
+    }
+
+    if (showRemoveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemoveConfirm = false },
+            title = { Text("حذف الصديق؟") },
+            text = { Text("سيتم إزالة $otherName من قائمة أصدقائك ولن تتمكنا من إرسال رسائل خاصة حتى يقبل طلب صداقة جديد.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveConfirm = false
+                        onRemoveFriend(otherUid)
+                        onBack()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StatusDangerDark),
+                ) { Text("حذف الصديق") }
+            },
+            dismissButton = { TextButton(onClick = { showRemoveConfirm = false }) { Text("إلغاء") } },
+        )
+    }
+
+    if (showBlockConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBlockConfirm = false },
+            title = { Text("حظر $otherName؟") },
+            text = { Text("سيتم إخفاء المحادثة وإيقاف طلبات الصداقة بينكما، ويمكنك إلغاء الحظر لاحقاً من الإعدادات.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBlockConfirm = false
+                        onBlockUser(otherUid, otherName)
+                        onBack()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StatusDangerDark),
+                ) { Text("حظر") }
+            },
+            dismissButton = { TextButton(onClick = { showBlockConfirm = false }) { Text("إلغاء") } },
+        )
+    }
+}
+
+@Composable
+internal fun MessageAttachmentBubble(
+    label: String,
+    url: String,
+    type: String,
+    onDarkSurface: Boolean,
+) {
+    val uriHandler = LocalUriHandler.current
+    val safeUrl = url.trim()
+    val validHttp = safeUrl.startsWith("https://", ignoreCase = true) || safeUrl.startsWith("http://", ignoreCase = true)
+    if (!validHttp) return
+    val isImage = type.equals("IMAGE", ignoreCase = true) ||
+        safeUrl.substringBefore("?").lowercase(Locale.US).let {
+            it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") || it.endsWith(".webp")
+        }
+    if (isImage) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { runCatching { uriHandler.openUri(safeUrl) } },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AsyncImage(
+                model = safeUrl,
+                contentDescription = label.ifBlank { "صورة مرفقة" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.08f)),
+            )
+            if (label.isNotBlank()) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (onDarkSurface) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    } else {
+        Surface(
+            onClick = { runCatching { uriHandler.openUri(safeUrl) } },
+            shape = RoundedCornerShape(12.dp),
+            color = if (onDarkSurface) Color.White.copy(alpha = 0.16f) else QimmaPrimary.copy(alpha = 0.1f),
+            border = BorderStroke(
+                1.dp,
+                if (onDarkSurface) QimmaGold.copy(alpha = 0.55f) else QimmaPrimary.copy(alpha = 0.35f),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.InsertDriveFile,
+                    contentDescription = null,
+                    tint = if (onDarkSurface) QimmaGold else accentTextColor(),
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = label.ifBlank { "فتح الملف المرفق" },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (onDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "فتح الرابط",
+                    tint = if (onDarkSurface) QimmaGold else accentTextColor(),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AttachmentComposerDialog(
+    onDismiss: () -> Unit,
+    onSend: (caption: String, label: String, url: String, type: String) -> Unit,
+) {
+    var attachType by remember { mutableStateOf("IMAGE") }
+    var url by remember { mutableStateOf("") }
+    var label by remember { mutableStateOf("") }
+    var caption by remember { mutableStateOf("") }
+    val cleanUrl = url.trim()
+    val urlValid = cleanUrl.startsWith("https://", ignoreCase = true) || cleanUrl.startsWith("http://", ignoreCase = true)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("إرفاق صورة أو ملف") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = attachType == "IMAGE",
+                        onClick = { attachType = "IMAGE" },
+                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text("صورة") },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                    FilterChip(
+                        selected = attachType == "FILE",
+                        onClick = { attachType = "FILE" },
+                        leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text("ملف / PDF") },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(if (attachType == "IMAGE") "رابط الصورة المباشر (https://...)" else "رابط الملف المباشر (https://...)") },
+                    singleLine = true,
+                    isError = cleanUrl.isNotBlank() && !urlValid,
+                    supportingText = if (cleanUrl.isNotBlank() && !urlValid) {
+                        { Text("يجب أن يبدأ الرابط بـ https:// أو http://") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth().testTag("attach_url_input"),
+                )
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text(if (attachType == "IMAGE") "وصف مختصر للصورة (اختياري)" else "اسم الملف (مثال: ملخص الفصل 1.pdf)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = { caption = it },
+                    label = { Text("تعليق مع المرفق (اختياري)") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "ملاحظة: يتم عرض الصور وفتح الملفات مباشرة من الرابط الخارجي الآمن (https://) لعدم تفعيل تخزين ملفات سحابي ثنائي في المشروع الحالي.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSend(caption.trim(), label.trim(), cleanUrl, attachType) },
+                enabled = urlValid,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("attach_send_button"),
+            ) {
+                Text("إرسال المرفق")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        },
+    )
 }
 
 @Composable

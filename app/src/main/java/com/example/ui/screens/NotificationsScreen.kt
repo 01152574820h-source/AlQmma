@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,13 +23,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -52,10 +60,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.AlQimmaNotificationHelper
 import com.example.data.AppNotificationCategory
 import com.example.data.AppNotificationItem
 import com.example.data.NotificationPreferences
@@ -84,8 +94,22 @@ fun NotificationsScreen(
     onOpenExamId: (String) -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenFriends: () -> Unit = {},
+    onOpenDirectChatId: (String) -> Unit = {},
+    onOpenCommunityId: (String) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    var hasOsPermission by remember {
+        mutableStateOf(AlQimmaNotificationHelper.hasNotificationPermission(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasOsPermission = granted || AlQimmaNotificationHelper.hasNotificationPermission(context)
+        if (hasOsPermission) {
+            AlQimmaNotificationHelper.ensureChannels(context)
+        }
+    }
     var selectedCategory by remember { mutableStateOf<AppNotificationCategory?>(null) }
     var showPrefs by remember { mutableStateOf(false) }
 
@@ -162,6 +186,47 @@ fun NotificationsScreen(
             }
         }
 
+        if (!hasOsPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = QimmaGold.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = QimmaGold,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "إشعارات الهاتف متوقفة",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "فعّل الإذن لتصلك الرسائل وطلبات الصداقة ومنشورات القنوات فوراً.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(
+                        onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("enable_device_notifications_button"),
+                    ) {
+                        Text("تفعيل", fontWeight = FontWeight.ExtraBold, color = QimmaGold)
+                    }
+                }
+            }
+        }
+
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 AlQimmaEmptyState(
@@ -184,12 +249,16 @@ fun NotificationsScreen(
                         AppNotificationCategory.APP_UPDATE -> Icons.Rounded.SystemUpdate to AccentEmerald
                         AppNotificationCategory.STUDY_REMINDER -> Icons.Rounded.Schedule to QimmaPrimary
                         AppNotificationCategory.FRIENDS -> Icons.Rounded.PersonAdd to QimmaGold
+                        AppNotificationCategory.DIRECT_MESSAGE -> Icons.AutoMirrored.Rounded.Chat to AccentEmerald
+                        AppNotificationCategory.COMMUNITY -> Icons.Rounded.Campaign to QimmaGold
                     }
 
                     Surface(
                         onClick = {
                             onMarkRead(item.id)
                             when {
+                                item.targetDirectChatId != null -> onOpenDirectChatId(item.targetDirectChatId)
+                                item.targetCommunityId != null -> onOpenCommunityId(item.targetCommunityId)
                                 item.targetFriendsTab -> onOpenFriends()
                                 item.targetLessonId != null -> onOpenLessonId(item.targetLessonId)
                                 item.targetExamId != null -> onOpenExamId(item.targetExamId)
@@ -283,7 +352,25 @@ fun NotificationsScreen(
             onDismissRequest = { showPrefs = false },
             title = { Text("التحكم في أنواع الإشعارات") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NotificationPrefRow("تنبيهات على الهاتف (إشعارات النظام)", draft.deviceAlertsEnabled) { enabled ->
+                        draft = draft.copy(deviceAlertsEnabled = enabled)
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasOsPermission) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                    NotificationPrefRow("الرسائل الخاصة من الأصدقاء", draft.directMessagesEnabled) {
+                        draft = draft.copy(directMessagesEnabled = it)
+                    }
+                    NotificationPrefRow("طلبات الصداقة وقبولها", draft.friendsEnabled) {
+                        draft = draft.copy(friendsEnabled = it)
+                    }
+                    NotificationPrefRow("منشورات القنوات والمجموعات المثبتة", draft.communityPostsEnabled) {
+                        draft = draft.copy(communityPostsEnabled = it)
+                    }
                     NotificationPrefRow("إشعارات المحاضرات الجديدة", draft.lecturesEnabled) {
                         draft = draft.copy(lecturesEnabled = it)
                     }
@@ -301,9 +388,6 @@ fun NotificationsScreen(
                     }
                     NotificationPrefRow("تذكيرات الدراسة الاختيارية", draft.studyRemindersEnabled) {
                         draft = draft.copy(studyRemindersEnabled = it)
-                    }
-                    NotificationPrefRow("طلبات الصداقة الواردة", draft.friendsEnabled) {
-                        draft = draft.copy(friendsEnabled = it)
                     }
                 }
             },

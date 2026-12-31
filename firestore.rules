@@ -191,6 +191,9 @@ service cloud.firestore {
              isValidGradeScope(data.grade) &&
              data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
              isValidOptionalString(data, 'pinnedNotice', 500) &&
+             isValidOptionalString(data, 'coverImageUrl', 500) &&
+             (!('moderatorUids' in data) || data.moderatorUids == null || (data.moderatorUids is list && data.moderatorUids.size() <= 20)) &&
+             (!('requiredForContent' in data) || data.requiredForContent is bool) &&
              data.accessLevel in ['FREE', 'PRO'] &&
              data.visibility in ['PUBLIC', 'ARCHIVED'] &&
              data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 1000000 &&
@@ -208,6 +211,8 @@ service cloud.firestore {
              data.authorRole in ['STUDENT', 'TEACHER', 'ADMIN'] &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
              isValidOptionalString(data, 'attachmentLabel', 140) &&
+             isValidOptionalString(data, 'attachmentUrl', 500) &&
+             (!('attachmentType' in data) || data.attachmentType == null || data.attachmentType in ['', 'IMAGE', 'FILE']) &&
              isValidOptionalString(data, 'replyToMessageId', 128) &&
              isValidOptionalString(data, 'replyToAuthorName', 80) &&
              isValidOptionalString(data, 'replyToSnippet', 180) &&
@@ -505,6 +510,20 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['sessionId', 'goal', 'status', 'planJson', 'summary', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
       }
+
+      match /blocked_users/{blockedUid} {
+        allow get: if isValidId(userId) && isValidId(blockedUid) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(blockedUid) && isOwner(userId) &&
+                         userId != blockedUid &&
+                         incoming().blockedUid == blockedUid &&
+                         isValidOptionalString(incoming(), 'blockedName', 80) &&
+                         isValidPastOrNowTimestamp(incoming().createdAt) &&
+                         incoming().keys().hasAll(['blockedUid', 'createdAt']) &&
+                         incoming().keys().hasOnly(['blockedUid', 'blockedName', 'createdAt']);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(blockedUid) && isOwner(userId);
+      }
     }
 
     // --- 3. LEADERBOARD ---
@@ -602,7 +621,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(communityId) && isValidCommunity(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
                        incoming().keys().hasAll(['name', 'description', 'communityType', 'grade', 'subject', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'coverImageUrl', 'moderatorUids', 'requiredForContent', 'accessLevel', 'visibility', 'memberCount', 'createdByUid', 'createdAt', 'updatedAt']) &&
                        (
                          isAdmin() ||
                          (communityId.matches('^loc_(gov|dist|school)_[a-zA-Z0-9_]+$') &&
@@ -614,7 +633,9 @@ service cloud.firestore {
       allow update: if isSignedIn() && isValidId(communityId) && isValidCommunity(incoming()) &&
                        incoming().createdByUid == existing().createdByUid &&
                        incoming().createdAt == existing().createdAt && (
-                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'accessLevel', 'visibility', 'memberCount', 'updatedAt'])) ||
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'communityType', 'grade', 'subject', 'pinnedNotice', 'coverImageUrl', 'moderatorUids', 'requiredForContent', 'accessLevel', 'visibility', 'memberCount', 'updatedAt'])) ||
+                         (('moderatorUids' in existing()) && (request.auth.uid in existing().moderatorUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['pinnedNotice', 'updatedAt'])) ||
                          (existing().visibility == 'PUBLIC' &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']) &&
                           (
@@ -657,7 +678,7 @@ service cloud.firestore {
                          incoming().communityId == communityId &&
                          incoming().authorUid == request.auth.uid &&
                          incoming().keys().hasAll(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'createdAt']) &&
-                         incoming().keys().hasOnly(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'attachmentLabel', 'replyToMessageId', 'replyToAuthorName', 'replyToSnippet', 'createdAt']) &&
+                         incoming().keys().hasOnly(['communityId', 'communityType', 'communityVisibility', 'authorUid', 'authorName', 'authorRole', 'body', 'attachmentLabel', 'attachmentUrl', 'attachmentType', 'replyToMessageId', 'replyToAuthorName', 'replyToSnippet', 'createdAt']) &&
                          exists(/databases/$(database)/documents/communities/$(communityId)) &&
                          get(/databases/$(database)/documents/communities/$(communityId)).data.visibility == incoming().communityVisibility &&
                          get(/databases/$(database)/documents/communities/$(communityId)).data.communityType == incoming().communityType &&
@@ -948,6 +969,8 @@ service cloud.firestore {
              data.participantNames is map &&
              isValidOptionalString(data, 'lastMessage', 2000) &&
              isValidOptionalString(data, 'lastSenderUid', 128) &&
+             (!('lastMessageAt' in data) || data.lastMessageAt == null || data.lastMessageAt is timestamp) &&
+             (!('lastReadAt' in data) || data.lastReadAt == null || data.lastReadAt is map) &&
              isValidPastOrNowTimestamp(data.createdAt) &&
              isValidPastOrNowTimestamp(data.updatedAt);
     }
@@ -957,6 +980,9 @@ service cloud.firestore {
              data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             isValidOptionalString(data, 'attachmentLabel', 140) &&
+             isValidOptionalString(data, 'attachmentUrl', 500) &&
+             (!('attachmentType' in data) || data.attachmentType == null || data.attachmentType in ['', 'IMAGE', 'FILE']) &&
              isValidOptionalString(data, 'replyToSnippet', 180) &&
              isValidPastOrNowTimestamp(data.createdAt);
     }
@@ -1004,12 +1030,12 @@ service cloud.firestore {
                        exists(/databases/$(database)/documents/friend_requests/$(chatId)) &&
                        get(/databases/$(database)/documents/friend_requests/$(chatId)).data.status == 'ACCEPTED' &&
                        incoming().keys().hasAll(['participantIds', 'participantNames', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['participantIds', 'participantNames', 'lastMessage', 'lastSenderUid', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['participantIds', 'participantNames', 'lastMessage', 'lastSenderUid', 'lastMessageAt', 'lastReadAt', 'createdAt', 'updatedAt']);
       allow update: if isSignedIn() && isValidId(chatId) && isValidDirectChat(incoming()) &&
                        (request.auth.uid in existing().participantIds) &&
                        incoming().participantIds == existing().participantIds &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['participantNames', 'lastMessage', 'lastSenderUid', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['participantNames', 'lastMessage', 'lastSenderUid', 'lastMessageAt', 'lastReadAt', 'updatedAt']);
       allow delete: if false;
 
       match /messages/{messageId} {
@@ -1026,7 +1052,7 @@ service cloud.firestore {
                          exists(/databases/$(database)/documents/direct_chats/$(chatId)) &&
                          (request.auth.uid in get(/databases/$(database)/documents/direct_chats/$(chatId)).data.participantIds) &&
                          incoming().keys().hasAll(['chatId', 'senderUid', 'senderName', 'body', 'createdAt']) &&
-                         incoming().keys().hasOnly(['chatId', 'senderUid', 'senderName', 'body', 'replyToSnippet', 'createdAt']);
+                         incoming().keys().hasOnly(['chatId', 'senderUid', 'senderName', 'body', 'attachmentLabel', 'attachmentUrl', 'attachmentType', 'replyToSnippet', 'createdAt']);
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && existing().senderUid == request.auth.uid;
       }

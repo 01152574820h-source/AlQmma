@@ -151,6 +151,11 @@ fun OwnerDashboardScreen(
     onDeleteApprovedSource: (String) -> Unit = {},
     adminAuditLogsState: UiState<List<com.example.data.AdminAuditLog>> = UiState.Success(emptyList()),
     aiUsageLogsState: UiState<List<com.example.data.AiUsageLog>> = UiState.Success(emptyList()),
+    onCreateCommunityFull: ((String, String, CommunityType, GradeScope, String, String, AccessLevel, String, Boolean) -> Unit)? = null,
+    onUpdateCommunity: ((String, String, String, CommunityType, GradeScope, String, String, AccessLevel, String, List<String>, Boolean) -> Unit)? = null,
+    onLoadCommunityMembers: ((String, (List<com.example.data.CommunityMember>) -> Unit) -> Unit)? = null,
+    onRemoveCommunityMember: ((String, String, () -> Unit) -> Unit)? = null,
+    onUpdateCompetition: ((String, String, String, GradeScope, Track, Int, String, CompetitionStatus, String, List<ExamQuestion>) -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -254,6 +259,7 @@ fun OwnerDashboardScreen(
                 competitionsState = competitionsState,
                 onCreateCompetition = onCreateCompetition,
                 onDeleteCompetition = onDeleteCompetition,
+                onUpdateCompetition = onUpdateCompetition,
             )
 
             6 -> OwnerLibraryAndShortsTab(
@@ -288,8 +294,17 @@ fun OwnerDashboardScreen(
 
             8 -> OwnerCommunitiesTab(
                 communitiesState = communitiesState,
-                onCreateCommunity = onCreateCommunity,
+                onCreateCommunity = { name, desc, type, grade, subject, pinned, access, cover, required ->
+                    if (onCreateCommunityFull != null) {
+                        onCreateCommunityFull(name, desc, type, grade, subject, pinned, access, cover, required)
+                    } else {
+                        onCreateCommunity(name, desc, type, grade, subject, pinned, access)
+                    }
+                },
                 onDeleteCommunity = onDeleteCommunity,
+                onUpdateCommunity = onUpdateCommunity,
+                onLoadMembers = onLoadCommunityMembers,
+                onRemoveMember = onRemoveCommunityMember,
             )
 
             9 -> OwnerUsersTab(

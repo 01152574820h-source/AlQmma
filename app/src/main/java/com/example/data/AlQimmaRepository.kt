@@ -581,6 +581,8 @@ class AlQimmaRepository(
         authorRole: UserRole,
         body: String,
         attachmentLabel: String = "",
+        attachmentUrl: String = "",
+        attachmentType: String = "",
         replyToMessageId: String = "",
         replyToAuthorName: String = "",
         replyToSnippet: String = "",
@@ -590,7 +592,14 @@ class AlQimmaRepository(
         return try {
             ensureLocalCommunityExists(community).getOrThrow()
             val cleanBody = body.trim().take(2000)
-            require(cleanBody.isNotEmpty()) { "اكتب نص الرسالة أولاً" }
+            require(cleanBody.isNotEmpty() || attachmentUrl.isNotBlank()) { "اكتب نص الرسالة أو أرفق ملفاً" }
+            val safeBody = cleanBody.ifBlank { attachmentLabel.trim().ifBlank { "مرفق" } }
+            val cleanUrl = attachmentUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            val cleanType = when (attachmentType.uppercase()) {
+                "IMAGE" -> "IMAGE"
+                "FILE" -> "FILE"
+                else -> if (cleanUrl != null) "FILE" else null
+            }
             val payload = mapOf<String, Any?>(
                 "communityId" to community.id,
                 "communityType" to community.communityType,
@@ -598,8 +607,10 @@ class AlQimmaRepository(
                 "authorUid" to uid,
                 "authorName" to authorName.trim().take(80).ifBlank { "عضو القمة" },
                 "authorRole" to authorRole.name,
-                "body" to cleanBody,
+                "body" to safeBody,
                 "attachmentLabel" to attachmentLabel.trim().take(140).ifBlank { null },
+                "attachmentUrl" to cleanUrl,
+                "attachmentType" to cleanType,
                 "replyToMessageId" to replyToMessageId.trim().take(128).ifBlank { null },
                 "replyToAuthorName" to replyToAuthorName.trim().take(80).ifBlank { null },
                 "replyToSnippet" to replyToSnippet.trim().take(180).ifBlank { null },
@@ -991,10 +1002,13 @@ class AlQimmaRepository(
         subject: String,
         pinnedNotice: String,
         accessLevel: AccessLevel,
+        coverImageUrl: String = "",
+        requiredForContent: Boolean = false,
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
         val ref = db.collection("communities").document()
         return try {
+            val cleanCover = coverImageUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }
             val payload = mapOf<String, Any?>(
                 "name" to name.trim().take(100),
                 "description" to description.trim().take(500),
@@ -1002,6 +1016,9 @@ class AlQimmaRepository(
                 "grade" to grade.name,
                 "subject" to subject.trim().take(80).ifBlank { "عام" },
                 "pinnedNotice" to pinnedNotice.trim().take(500).ifBlank { null },
+                "coverImageUrl" to cleanCover,
+                "moderatorUids" to emptyList<String>(),
+                "requiredForContent" to requiredForContent,
                 "accessLevel" to accessLevel.name,
                 "visibility" to "PUBLIC",
                 "memberCount" to 0L,
@@ -1015,6 +1032,111 @@ class AlQimmaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCommunity(
+        id: String,
+        name: String,
+        description: String,
+        type: CommunityType,
+        grade: GradeScope,
+        subject: String,
+        pinnedNotice: String,
+        accessLevel: AccessLevel,
+        coverImageUrl: String = "",
+        moderatorUids: List<String> = emptyList(),
+        requiredForContent: Boolean = false,
+    ): Result<Unit> {
+        val ref = db.collection("communities").document(id)
+        return try {
+            requireUserId()
+            val cleanCover = coverImageUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+            val updates = mapOf<String, Any>(
+                "name" to name.trim().take(100),
+                "description" to description.trim().take(500),
+                "communityType" to type.name,
+                "grade" to grade.name,
+                "subject" to subject.trim().take(80).ifBlank { "عام" },
+                "pinnedNotice" to pinnedNotice.trim().take(500),
+                "coverImageUrl" to cleanCover,
+                "moderatorUids" to moderatorUids.distinct().take(20),
+                "requiredForContent" to requiredForContent,
+                "accessLevel" to accessLevel.name,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            ref.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun pinCommunityMessage(communityId: String, pinnedNotice: String): Result<Unit> {
+        val ref = db.collection("communities").document(communityId)
+        return try {
+            requireUserId()
+            ref.update(
+                mapOf(
+                    "pinnedNotice" to pinnedNotice.trim().take(500),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun listCommunityMembers(communityId: String): Result<List<CommunityMember>> {
+        val path = "communities/$communityId/members"
+        return try {
+            requireUserId()
+            val snap = db.collection("communities").document(communityId)
+                .collection("members").get().await()
+            Result.success(
+                snap.toObjects(CommunityMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeCommunityMember(communityId: String, userId: String): Result<Unit> {
+        val commRef = db.collection("communities").document(communityId)
+        val memberRef = commRef.collection("members").document(userId)
+        return try {
+            requireUserId()
+            db.runTransaction { tx ->
+                val commSnap = tx.get(commRef)
+                val memberSnap = tx.get(memberRef)
+                if (memberSnap.exists()) {
+                    tx.delete(memberRef)
+                    val cur = commSnap.getLong("memberCount") ?: 0L
+                    tx.update(
+                        commRef,
+                        mapOf(
+                            "memberCount" to (cur - 1L).coerceAtLeast(0L),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        )
+                    )
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, memberRef.path)
             Result.failure(e)
         }
     }
@@ -2866,10 +2988,19 @@ class AlQimmaRepository(
         senderName: String,
         body: String,
         replyToSnippet: String = "",
+        attachmentLabel: String = "",
+        attachmentUrl: String = "",
+        attachmentType: String = "",
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
-        val cleanBody = body.trim().take(2000)
+        val cleanUrl = attachmentUrl.trim().take(500).takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        val cleanBody = body.trim().take(2000).ifBlank { attachmentLabel.trim().ifBlank { if (cleanUrl != null) "مرفق" else "" } }
         if (cleanBody.isBlank()) return Result.failure(IllegalArgumentException("الرسالة فارغة"))
+        val cleanType = when (attachmentType.uppercase()) {
+            "IMAGE" -> "IMAGE"
+            "FILE" -> "FILE"
+            else -> if (cleanUrl != null) "FILE" else null
+        }
         val chatRef = db.collection("direct_chats").document(chatId)
         val msgRef = chatRef.collection("messages").document()
         return try {
@@ -2880,9 +3011,10 @@ class AlQimmaRepository(
                 "body" to cleanBody,
                 "createdAt" to FieldValue.serverTimestamp(),
             )
-            if (replyToSnippet.isNotBlank()) {
-                payload["replyToSnippet"] = replyToSnippet.trim().take(180)
-            }
+            if (replyToSnippet.isNotBlank()) payload["replyToSnippet"] = replyToSnippet.trim().take(180)
+            if (attachmentLabel.isNotBlank()) payload["attachmentLabel"] = attachmentLabel.trim().take(140)
+            if (cleanUrl != null) payload["attachmentUrl"] = cleanUrl
+            if (cleanType != null) payload["attachmentType"] = cleanType
             val batch = db.batch()
             batch.set(msgRef, payload)
             batch.update(
@@ -2890,6 +3022,8 @@ class AlQimmaRepository(
                 mapOf(
                     "lastMessage" to cleanBody.take(180),
                     "lastSenderUid" to uid,
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "lastReadAt.$uid" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
             )
@@ -2899,6 +3033,140 @@ class AlQimmaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, msgRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markDirectChatRead(chatId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val chatRef = db.collection("direct_chats").document(chatId)
+        return try {
+            chatRef.update(
+                mapOf(
+                    "lastReadAt.$uid" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, chatRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeFriend(otherUid: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val pairId = canonicalPairId(uid, otherUid)
+        val ref = db.collection("friend_requests").document(pairId)
+        return try {
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeBlockedUsers(uid: String): Flow<List<BlockedUser>> = flow {
+        emitAll(
+            db.collection("users").document(uid).collection("blocked_users")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(BlockedUser::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "users/$uid/blocked_users", uid)
+        )
+    }
+
+    suspend fun blockUser(blockedUid: String, blockedName: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val cleanTarget = blockedUid.trim()
+        if (cleanTarget.isBlank() || cleanTarget == uid) {
+            return Result.failure(IllegalArgumentException("مستخدم غير صالح"))
+        }
+        val ref = db.collection("users").document(uid).collection("blocked_users").document(cleanTarget)
+        val reqRef = db.collection("friend_requests").document(canonicalPairId(uid, cleanTarget))
+        return try {
+            ref.set(
+                mapOf(
+                    "blockedUid" to cleanTarget,
+                    "blockedName" to blockedName.trim().take(80).ifBlank { "طالب" },
+                    "createdAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            runCatching { reqRef.delete().await() }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unblockUser(blockedUid: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val ref = db.collection("users").document(uid).collection("blocked_users").document(blockedUid.trim())
+        return try {
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCompetition(
+        id: String,
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        track: Track,
+        durationMinutes: Int,
+        prizeBadge: String,
+        status: CompetitionStatus,
+        visibility: String,
+        questions: List<ExamQuestion>,
+    ): Result<Unit> {
+        val ref = db.collection("competitions").document(id)
+        return try {
+            requireUserId()
+            require(questions.isNotEmpty()) { "أضف سؤالاً واحداً على الأقل" }
+            val qMaps = questions.take(30).map { q ->
+                mapOf(
+                    "text" to q.text.trim(),
+                    "options" to q.options.map { it.trim() },
+                    "correctIndex" to q.correctIndex,
+                    "explanation" to q.explanation.trim(),
+                )
+            }
+            ref.update(
+                mapOf(
+                    "title" to title.trim().take(140),
+                    "subject" to subject.trim().take(80),
+                    "grade" to grade.name,
+                    "track" to track.name,
+                    "durationMinutes" to durationMinutes.coerceIn(1, 180).toLong(),
+                    "prizeBadge" to prizeBadge.trim().take(80).ifBlank { "وسام التفوق" },
+                    "status" to status.name,
+                    "visibility" to if (visibility == "DRAFT") "DRAFT" else "PUBLISHED",
+                    "questionCount" to qMaps.size.toLong(),
+                    "questions" to qMaps,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
             Result.failure(e)
         }
     }

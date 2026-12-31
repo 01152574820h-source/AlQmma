@@ -215,6 +215,9 @@ class MainViewModel(
             else repository.observeDirectMessages(uid, chatId)
         }.toUiState("تعذر تحميل الرسائل الخاصة")
 
+    val blockedUsersState: StateFlow<UiState<List<com.example.data.BlockedUser>>> =
+        repository.observeBlockedUsers(uid).toUiState("تعذر تحميل قائمة المحظورين")
+
     val allEssaySubmissionsState: StateFlow<UiState<List<EssaySubmission>>> =
         isAdminState.flatMapLatest { admin ->
             if (!admin) flowOf(emptyList()) else repository.observeAllEssaySubmissions(uid)
@@ -417,6 +420,8 @@ class MainViewModel(
         authorRole: UserRole,
         body: String,
         attachmentLabel: String = "",
+        attachmentUrl: String = "",
+        attachmentType: String = "",
         replyToMessageId: String = "",
         replyToAuthorName: String = "",
         replyToSnippet: String = "",
@@ -428,6 +433,8 @@ class MainViewModel(
                 authorRole = authorRole,
                 body = body,
                 attachmentLabel = attachmentLabel,
+                attachmentUrl = attachmentUrl,
+                attachmentType = attachmentType,
                 replyToMessageId = replyToMessageId,
                 replyToAuthorName = replyToAuthorName,
                 replyToSnippet = replyToSnippet,
@@ -541,9 +548,54 @@ class MainViewModel(
         subject: String,
         pinnedNotice: String,
         accessLevel: AccessLevel,
+        coverImageUrl: String = "",
+        requiredForContent: Boolean = false,
     ) {
         runMutation("تم إنشاء ${type.labelAr} بنجاح") {
-            repository.createCommunity(name, description, type, grade, subject, pinnedNotice, accessLevel)
+            repository.createCommunity(name, description, type, grade, subject, pinnedNotice, accessLevel, coverImageUrl, requiredForContent)
+        }
+    }
+
+    fun updateCommunity(
+        id: String,
+        name: String,
+        description: String,
+        type: CommunityType,
+        grade: GradeScope,
+        subject: String,
+        pinnedNotice: String,
+        accessLevel: AccessLevel,
+        coverImageUrl: String = "",
+        moderatorUids: List<String> = emptyList(),
+        requiredForContent: Boolean = false,
+    ) {
+        runMutation("تم تحديث إعدادات ${type.labelAr} ✓") {
+            repository.updateCommunity(id, name, description, type, grade, subject, pinnedNotice, accessLevel, coverImageUrl, moderatorUids, requiredForContent)
+        }
+    }
+
+    fun pinCommunityMessage(communityId: String, pinnedNotice: String) {
+        runMutation(if (pinnedNotice.isBlank()) "تم إلغاء تثبيت الرسالة" else "تم تثبيت الرسالة أعلى المحادثة 📌") {
+            repository.pinCommunityMessage(communityId, pinnedNotice)
+        }
+    }
+
+    fun loadCommunityMembers(communityId: String, onLoaded: (List<com.example.data.CommunityMember>) -> Unit) {
+        viewModelScope.launch {
+            repository.listCommunityMembers(communityId)
+                .onSuccess { onLoaded(it) }
+                .onFailure { _toastMessage.value = it.friendlyArabicMessage() }
+        }
+    }
+
+    fun removeCommunityMember(communityId: String, userId: String, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.removeCommunityMember(communityId, userId)
+                .onSuccess {
+                    _toastMessage.value = "تم إزالة العضو"
+                    onDone()
+                }
+                .onFailure { _toastMessage.value = it.friendlyArabicMessage() }
         }
     }
 
@@ -953,6 +1005,23 @@ class MainViewModel(
         }
     }
 
+    fun updateCompetition(
+        id: String,
+        title: String,
+        subject: String,
+        grade: GradeScope,
+        track: Track,
+        durationMinutes: Int,
+        prizeBadge: String,
+        status: CompetitionStatus,
+        visibility: String,
+        questions: List<ExamQuestion>,
+    ) {
+        runMutation("تم تحديث المسابقة ✓") {
+            repository.updateCompetition(id, title, subject, grade, track, durationMinutes, prizeBadge, status, visibility, questions)
+        }
+    }
+
     fun deleteCompetition(id: String) {
         runMutation("تم حذف المسابقة") { repository.deleteCompetition(id) }
     }
@@ -1127,12 +1196,52 @@ class MainViewModel(
         }
     }
 
-    fun sendDirectMessage(chatId: String, senderName: String, body: String, replyToSnippet: String = "") {
+    fun sendDirectMessage(
+        chatId: String,
+        senderName: String,
+        body: String,
+        replyToSnippet: String = "",
+        attachmentLabel: String = "",
+        attachmentUrl: String = "",
+        attachmentType: String = "",
+    ) {
         viewModelScope.launch {
-            val res = repository.sendDirectMessage(chatId, senderName, body, replyToSnippet)
+            val res = repository.sendDirectMessage(
+                chatId = chatId,
+                senderName = senderName,
+                body = body,
+                replyToSnippet = replyToSnippet,
+                attachmentLabel = attachmentLabel,
+                attachmentUrl = attachmentUrl,
+                attachmentType = attachmentType,
+            )
             res.onFailure { err ->
                 _toastMessage.value = err.message ?: "تعذر إرسال الرسالة الخاصة — تحقق من الاتصال بالإنترنت"
             }
+        }
+    }
+
+    fun markDirectChatRead(chatId: String) {
+        viewModelScope.launch {
+            repository.markDirectChatRead(chatId)
+        }
+    }
+
+    fun removeFriend(otherUid: String) {
+        runMutation("تم حذف الصديق") {
+            repository.removeFriend(otherUid)
+        }
+    }
+
+    fun blockUser(blockedUid: String, blockedName: String) {
+        runMutation("تم حظر المستخدم") {
+            repository.blockUser(blockedUid, blockedName)
+        }
+    }
+
+    fun unblockUser(blockedUid: String) {
+        runMutation("تم إلغاء الحظر ✓") {
+            repository.unblockUser(blockedUid)
         }
     }
 }

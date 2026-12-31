@@ -11,19 +11,27 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,10 +41,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.core.UiState
 import com.example.data.AccessLevel
 import com.example.data.Community
+import com.example.data.CommunityMember
 import com.example.data.CommunityType
 import com.example.data.EGYPTIAN_SUBJECTS
 import com.example.data.EgyptLocations
@@ -185,10 +198,17 @@ fun OwnerContentTab(
 @Composable
 fun OwnerCommunitiesTab(
     communitiesState: UiState<List<Community>>,
-    onCreateCommunity: (String, String, CommunityType, GradeScope, String, String, AccessLevel) -> Unit,
+    onCreateCommunity: (String, String, CommunityType, GradeScope, String, String, AccessLevel, String, Boolean) -> Unit,
     onDeleteCommunity: (String) -> Unit,
+    onUpdateCommunity: ((String, String, String, CommunityType, GradeScope, String, String, AccessLevel, String, List<String>, Boolean) -> Unit)? = null,
+    onLoadMembers: ((String, (List<CommunityMember>) -> Unit) -> Unit)? = null,
+    onRemoveMember: ((String, String, () -> Unit) -> Unit)? = null,
 ) {
     var showCreate by remember { mutableStateOf(false) }
+    var editingCommunity by remember { mutableStateOf<Community?>(null) }
+    var membersCommunity by remember { mutableStateOf<Community?>(null) }
+    var loadedMembers by remember { mutableStateOf<List<CommunityMember>>(emptyList()) }
+    var membersLoading by remember { mutableStateOf(false) }
     val list = (communitiesState as? UiState.Success)?.data.orEmpty()
 
     LazyColumn(
@@ -206,25 +226,76 @@ fun OwnerCommunitiesTab(
         items(list, key = { it.id }) { comm ->
             val isChannel = comm.typeEnum == CommunityType.CHANNEL
             AlQimmaCard {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
-                        contentDescription = null,
-                        tint = if (isChannel) QimmaGold else QimmaElectric,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(comm.name, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${comm.typeEnum.labelAr} • ${comm.subject} • ${EgyptLocations.formatArabicMembers(comm.memberCount)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (comm.coverImageUrl.startsWith("http")) {
+                            AsyncImage(
+                                model = comm.coverImageUrl,
+                                contentDescription = comm.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            )
+                        } else {
+                            Icon(
+                                if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
+                                contentDescription = null,
+                                tint = if (isChannel) QimmaGold else QimmaElectric,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(comm.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                                if (comm.requiredForContent || isChannel) {
+                                    Icon(Icons.Rounded.Lock, contentDescription = "قناة إلزامية", tint = QimmaGold, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            Text(
+                                "${comm.typeEnum.labelAr} • ${comm.subject} • ${EgyptLocations.formatArabicMembers(comm.memberCount)} • مشرفون: ${comm.moderatorUids.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row {
+                            if (onLoadMembers != null) {
+                                IconButton(
+                                    onClick = {
+                                        membersCommunity = comm
+                                        membersLoading = true
+                                        onLoadMembers(comm.id) { res ->
+                                            loadedMembers = res
+                                            membersLoading = false
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.ManageAccounts, contentDescription = "الأعضاء والمشرفون", tint = QimmaGold)
+                                }
+                            }
+                            if (onUpdateCommunity != null) {
+                                IconButton(onClick = { editingCommunity = comm }) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "تعديل المجموعة", tint = QimmaElectric)
+                                }
+                            }
+                            IconButton(onClick = { onDeleteCommunity(comm.id) }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)
+                            }
+                        }
                     }
-                    IconButton(onClick = { onDeleteCommunity(comm.id) }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = StatusDangerDark)
+                    if (comm.pinnedNotice.isNotBlank()) {
+                        Text(
+                            text = "المثبتة: ${comm.pinnedNotice}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QimmaGold,
+                            maxLines = 2,
+                        )
                     }
                 }
             }
@@ -232,50 +303,154 @@ fun OwnerCommunitiesTab(
     }
 
     if (showCreate) {
-        var name by remember { mutableStateOf("") }
-        var desc by remember { mutableStateOf("") }
-        var type by remember { mutableStateOf(CommunityType.GROUP) }
-        var grade by remember { mutableStateOf(GradeScope.THIRD) }
-        var subject by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
-        var pinned by remember { mutableStateOf("") }
-        var access by remember { mutableStateOf(AccessLevel.FREE) }
+        CommunityEditorDialog(
+            dialogTitle = "إنشاء مجموعة / قناة",
+            onDismiss = { showCreate = false },
+            onSave = { name, desc, type, grade, subject, pinned, access, cover, required ->
+                onCreateCommunity(name, desc, type, grade, subject, pinned, access, cover, required)
+                showCreate = false
+            },
+        )
+    }
 
+    editingCommunity?.let { existing ->
+        if (onUpdateCommunity != null) {
+            CommunityEditorDialog(
+                dialogTitle = "إدارة: ${existing.name}",
+                initial = existing,
+                onDismiss = { editingCommunity = null },
+                onSave = { name, desc, type, grade, subject, pinned, access, cover, required ->
+                    onUpdateCommunity(existing.id, name, desc, type, grade, subject, pinned, access, cover, existing.moderatorUids, required)
+                    editingCommunity = null
+                },
+            )
+        }
+    }
+
+    membersCommunity?.let { comm ->
         AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text("إنشاء مجموعة / قناة") },
+            onDismissRequest = { membersCommunity = null },
+            title = { Text("أعضاء ومشرفو: ${comm.name}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CommunityType.entries.forEach { t ->
-                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelAr) })
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (membersLoading) {
+                        Text("جاري تحميل الأعضاء...", style = MaterialTheme.typography.bodySmall)
+                    } else if (loadedMembers.isEmpty()) {
+                        Text("لا يوجد أعضاء مسجلون بعد في هذه المجموعة.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        loadedMembers.forEach { m ->
+                            val isMod = comm.moderatorUids.contains(m.userId)
+                            AlQimmaCard {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(m.displayName.ifBlank { "طالب" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                        Text(if (isMod) "مشرف ✓" else "عضو", style = MaterialTheme.typography.labelSmall, color = if (isMod) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (onUpdateCommunity != null) {
+                                        IconButton(
+                                            onClick = {
+                                                val nextMods = if (isMod) comm.moderatorUids - m.userId else (comm.moderatorUids + m.userId).distinct()
+                                                onUpdateCommunity(
+                                                    comm.id, comm.name, comm.description, comm.typeEnum, comm.gradeScopeEnum,
+                                                    comm.subject, comm.pinnedNotice, AccessLevel.safeParse(comm.accessLevel),
+                                                    comm.coverImageUrl, nextMods, comm.requiredForContent,
+                                                )
+                                                membersCommunity = comm.copy(moderatorUids = nextMods)
+                                            },
+                                        ) {
+                                            Icon(Icons.Rounded.Shield, contentDescription = "ترقية/إزالة مشرف", tint = if (isMod) QimmaGold else QimmaElectric)
+                                        }
+                                    }
+                                    if (onRemoveMember != null) {
+                                        IconButton(
+                                            onClick = {
+                                                onRemoveMember(comm.id, m.userId) {
+                                                    loadedMembers = loadedMembers.filterNot { it.userId == m.userId }
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Rounded.PersonRemove, contentDescription = "إزالة العضو", tint = StatusDangerDark)
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("الوصف") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = pinned, onValueChange = { pinned = it }, label = { Text("رسالة مثبتة (اختياري)") }, modifier = Modifier.fillMaxWidth())
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(GradeScope.entries) { g -> FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) }) }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("عام") + EGYPTIAN_SUBJECTS.take(6)) { s -> FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AccessLevel.entries.forEach { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }) }
                     }
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = name.isNotBlank() && desc.isNotBlank(),
-                    onClick = {
-                        onCreateCommunity(name, desc, type, grade, subject, pinned, access)
-                        showCreate = false
-                    },
-                ) { Text("إنشاء") }
+                TextButton(onClick = { membersCommunity = null }) { Text("إغلاق") }
             },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("إلغاء") } },
         )
     }
+}
+
+@Composable
+private fun CommunityEditorDialog(
+    dialogTitle: String,
+    initial: Community? = null,
+    onDismiss: () -> Unit,
+    onSave: (String, String, CommunityType, GradeScope, String, String, AccessLevel, String, Boolean) -> Unit,
+) {
+    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    var desc by remember { mutableStateOf(initial?.description.orEmpty()) }
+    var type by remember { mutableStateOf(initial?.typeEnum ?: CommunityType.GROUP) }
+    var grade by remember { mutableStateOf(initial?.gradeScopeEnum ?: GradeScope.THIRD) }
+    var subject by remember { mutableStateOf(initial?.subject ?: EGYPTIAN_SUBJECTS.first()) }
+    var pinned by remember { mutableStateOf(initial?.pinnedNotice.orEmpty()) }
+    var coverUrl by remember { mutableStateOf(initial?.coverImageUrl.orEmpty()) }
+    var required by remember { mutableStateOf(initial?.requiredForContent ?: (initial?.typeEnum == CommunityType.CHANNEL)) }
+    var access by remember { mutableStateOf(initial?.let { AccessLevel.safeParse(it.accessLevel) } ?: AccessLevel.FREE) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialogTitle) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CommunityType.entries.forEach { t ->
+                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelAr) }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("الوصف") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = coverUrl, onValueChange = { coverUrl = it }, label = { Text("رابط صورة الغلاف (https://...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = pinned, onValueChange = { pinned = it }, label = { Text("رسالة مثبتة (اختياري)") }, modifier = Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("قناة إلزامية للوصول للمحتوى", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Switch(checked = required, onCheckedChange = { required = it })
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(GradeScope.entries) { g -> FilterChip(selected = grade == g, onClick = { grade = g }, label = { Text(g.labelAr) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("عام") + EGYPTIAN_SUBJECTS.take(8)) { s -> FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AccessLevel.entries.forEach { a -> FilterChip(selected = access == a, onClick = { access = a }, label = { Text(a.labelAr) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && desc.isNotBlank(),
+                onClick = {
+                    onSave(name, desc, type, grade, subject, pinned, access, coverUrl, required)
+                },
+            ) { Text("حفظ") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+    )
 }
 
 @Composable

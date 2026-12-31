@@ -10,6 +10,8 @@ enum class AppNotificationCategory(val labelAr: String) {
     APP_UPDATE("تحديثات التطبيق"),
     STUDY_REMINDER("تذكيرات الدراسة"),
     FRIENDS("طلبات الصداقة"),
+    DIRECT_MESSAGE("الرسائل الخاصة"),
+    COMMUNITY("القنوات والمجموعات"),
 }
 
 data class AppNotificationItem(
@@ -22,6 +24,8 @@ data class AppNotificationItem(
     val targetExamId: String? = null,
     val targetLibraryId: String? = null,
     val targetFriendsTab: Boolean = false,
+    val targetDirectChatId: String? = null,
+    val targetCommunityId: String? = null,
     val isRead: Boolean = false,
 )
 
@@ -33,6 +37,9 @@ data class NotificationPreferences(
     val appUpdatesEnabled: Boolean = true,
     val studyRemindersEnabled: Boolean = false,
     val friendsEnabled: Boolean = true,
+    val directMessagesEnabled: Boolean = true,
+    val communityPostsEnabled: Boolean = true,
+    val deviceAlertsEnabled: Boolean = true,
 ) {
     fun allows(category: AppNotificationCategory): Boolean = when (category) {
         AppNotificationCategory.LECTURE -> lecturesEnabled
@@ -42,6 +49,8 @@ data class NotificationPreferences(
         AppNotificationCategory.APP_UPDATE -> appUpdatesEnabled
         AppNotificationCategory.STUDY_REMINDER -> studyRemindersEnabled
         AppNotificationCategory.FRIENDS -> friendsEnabled
+        AppNotificationCategory.DIRECT_MESSAGE -> directMessagesEnabled
+        AppNotificationCategory.COMMUNITY -> communityPostsEnabled
     }
 }
 
@@ -61,6 +70,10 @@ object NotificationCenterEngine {
         readIds: Set<String>,
         dismissedIds: Set<String>,
         pendingFriendRequests: List<FriendRequest> = emptyList(),
+        acceptedOutgoingRequests: List<FriendRequest> = emptyList(),
+        directChats: List<DirectChat> = emptyList(),
+        communities: List<Community> = emptyList(),
+        currentUid: String = "",
     ): List<AppNotificationItem> {
         val out = LinkedHashMap<String, AppNotificationItem>()
 
@@ -172,6 +185,56 @@ object NotificationCenterEngine {
                     isRead = id in readIds,
                 )
             }
+            acceptedOutgoingRequests.filter { it.status == "ACCEPTED" }.forEach { req ->
+                val id = "fr_acc_${req.id}"
+                if (id in dismissedIds) return@forEach
+                out[id] = AppNotificationItem(
+                    id = id,
+                    category = AppNotificationCategory.FRIENDS,
+                    title = "تم قبول طلب الصداقة من ${req.toName.ifBlank { "صديقك" }}",
+                    body = "أصبحتما صديقين الآن — يمكنك بدء المحادثة الخاصة فوراً.",
+                    timestampMs = req.updatedAt?.toDate()?.time ?: req.createdAt?.toDate()?.time ?: 0L,
+                    targetFriendsTab = true,
+                    isRead = id in readIds,
+                )
+            }
+        }
+
+        if (currentUid.isNotBlank() && preferences.allows(AppNotificationCategory.DIRECT_MESSAGE)) {
+            directChats.filter { it.hasUnreadFor(currentUid) }.forEach { chat ->
+                val otherUid = chat.participantIds.firstOrNull { it != currentUid }.orEmpty()
+                val otherName = chat.participantNames[otherUid]?.ifBlank { "صديقك" } ?: "صديقك"
+                val id = "dm_${chat.id}_${chat.lastMessageAt?.seconds ?: chat.updatedAt?.seconds ?: 0L}"
+                if (id in dismissedIds) return@forEach
+                out[id] = AppNotificationItem(
+                    id = id,
+                    category = AppNotificationCategory.DIRECT_MESSAGE,
+                    title = "رسالة خاصة من $otherName",
+                    body = chat.lastMessage.take(160),
+                    timestampMs = (chat.lastMessageAt ?: chat.updatedAt)?.toDate()?.time ?: 0L,
+                    targetDirectChatId = chat.id,
+                    isRead = id in readIds,
+                )
+            }
+        }
+
+        if (preferences.allows(AppNotificationCategory.COMMUNITY)) {
+            communities
+                .filter { it.typeEnum == CommunityType.CHANNEL && it.pinnedNotice.isNotBlank() }
+                .take(5)
+                .forEach { ch ->
+                    val id = "ch_pin_${ch.id}_${ch.pinnedNotice.hashCode()}"
+                    if (id in dismissedIds) return@forEach
+                    out[id] = AppNotificationItem(
+                        id = id,
+                        category = AppNotificationCategory.COMMUNITY,
+                        title = "منشور مثبت في ${ch.name}",
+                        body = ch.pinnedNotice,
+                        timestampMs = ch.updatedAt?.toDate()?.time ?: ch.createdAt?.toDate()?.time ?: 0L,
+                        targetCommunityId = ch.id,
+                        isRead = id in readIds,
+                    )
+                }
         }
 
         return out.values.sortedByDescending { it.timestampMs }
@@ -227,6 +290,9 @@ object NotificationCenterStore {
             appUpdatesEnabled = prefs.getBoolean(prefKey(accountKey, "updates"), true),
             studyRemindersEnabled = prefs.getBoolean(prefKey(accountKey, "reminders"), false),
             friendsEnabled = prefs.getBoolean(prefKey(accountKey, "friends"), true),
+            directMessagesEnabled = prefs.getBoolean(prefKey(accountKey, "dms"), true),
+            communityPostsEnabled = prefs.getBoolean(prefKey(accountKey, "communities"), true),
+            deviceAlertsEnabled = prefs.getBoolean(prefKey(accountKey, "device_alerts"), true),
         )
     }
 
@@ -239,6 +305,9 @@ object NotificationCenterStore {
             .putBoolean(prefKey(accountKey, "updates"), value.appUpdatesEnabled)
             .putBoolean(prefKey(accountKey, "reminders"), value.studyRemindersEnabled)
             .putBoolean(prefKey(accountKey, "friends"), value.friendsEnabled)
+            .putBoolean(prefKey(accountKey, "dms"), value.directMessagesEnabled)
+            .putBoolean(prefKey(accountKey, "communities"), value.communityPostsEnabled)
+            .putBoolean(prefKey(accountKey, "device_alerts"), value.deviceAlertsEnabled)
             .apply()
     }
 }
