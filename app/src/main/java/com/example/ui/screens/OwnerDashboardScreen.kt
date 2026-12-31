@@ -150,10 +150,11 @@ fun OwnerDashboardScreen(
     onUpsertApprovedSource: (String?, String, String, String, String, GradeScope, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
     onDeleteApprovedSource: (String) -> Unit = {},
     adminAuditLogsState: UiState<List<com.example.data.AdminAuditLog>> = UiState.Success(emptyList()),
+    aiUsageLogsState: UiState<List<com.example.data.AiUsageLog>> = UiState.Success(emptyList()),
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("نظرة عامة", "التحليلات والترند", "مولد الأكواد", "المحتوى", "تصحيح المقالي", "المسابقات", "المكتبة/Shorts", "الأسئلة والدعم", "المجموعات", "الطلاب")
+    val tabs = listOf("نظرة عامة", "التحليلات والترند", "مولد الأكواد", "المحتوى", "تصحيح المقالي", "المسابقات", "المكتبة/Shorts", "الأسئلة والدعم", "المجموعات", "الطلاب", "الذكاء الاصطناعي")
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
@@ -294,6 +295,10 @@ fun OwnerDashboardScreen(
             9 -> OwnerUsersTab(
                 usersState = usersState,
                 onUpdateUser = onUpdateUser,
+            )
+
+            10 -> OwnerAiMonitorTab(
+                usageLogsState = aiUsageLogsState,
             )
         }
     }

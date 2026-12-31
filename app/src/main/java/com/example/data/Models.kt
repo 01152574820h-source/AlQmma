@@ -652,4 +652,46 @@ data class AdminAuditLog(
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
 
+@Keep
+@IgnoreExtraProperties
+data class AiSession(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val mode: String = "AGENT", // CHAT | AGENT | PDF
+    val grade: String = Grade.THIRD.name,
+    val messageCount: Long = 0L,
+    val messagesJson: String = "[]",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AiAgentTask(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val sessionId: String = "",
+    val goal: String = "",
+    val status: String = "PENDING", // PENDING | RUNNING | WAITING_APPROVAL | COMPLETED | FAILED | CANCELLED
+    val planJson: String = "[]",
+    val summary: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AiUsageLog(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val feature: String = "", // CHAT | IMAGE_QA | PDF_ANALYZE | QUIZ | FLASHCARDS | STUDY_PLAN | ANSWER_EVAL | AGENT_PLAN
+    val modelName: String = "",
+    val status: String = "SUCCESS", // SUCCESS | ERROR | TIMEOUT | CANCELLED
+    val latencyMs: Long = 0L,
+    val errorCode: String = "",
+    val grade: String = Grade.THIRD.name,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
 const val OWNER_EMAIL = "01152574820h@gmail.com"

@@ -396,6 +396,54 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorUid", "actorName", "action", "targetType", "summary", "createdAt"]
+    },
+    "AiSession": {
+      "title": "AiSession",
+      "description": "Private per-student AI Agent conversation session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "mode": { "type": "string", "enum": ["CHAT", "AGENT", "PDF"] },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "messageCount": { "type": "integer" },
+        "messagesJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "mode", "grade", "messageCount", "messagesJson", "createdAt", "updatedAt"]
+    },
+    "AiAgentTask": {
+      "title": "AiAgentTask",
+      "description": "Private per-student resumable multi-step AI Agent task run.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "goal": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "RUNNING", "WAITING_APPROVAL", "COMPLETED", "FAILED", "CANCELLED"] },
+        "planJson": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "goal", "status", "planJson", "createdAt", "updatedAt"]
+    },
+    "AiUsageLog": {
+      "title": "AiUsageLog",
+      "description": "Immutable non-PII AI usage metric for owner monitoring.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "feature": { "type": "string" },
+        "modelName": { "type": "string" },
+        "status": { "type": "string", "enum": ["SUCCESS", "ERROR", "TIMEOUT", "CANCELLED"] },
+        "latencyMs": { "type": "integer" },
+        "errorCode": { "type": "string" },
+        "grade": { "type": "string", "enum": ["FIRST", "SECOND", "THIRD"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "feature", "modelName", "status", "latencyMs", "grade", "createdAt"]
     }
   },
   "firestore": {
@@ -494,6 +542,18 @@
     "/admin_audit_logs/{logId}": {
       "schema": { "$ref": "AdminAuditLog" },
       "description": "Immutable admin operation audit logs."
+    },
+    "/users/{userId}/ai_sessions/{sessionId}": {
+      "schema": { "$ref": "AiSession" },
+      "description": "Owner-isolated AI Agent conversation sessions."
+    },
+    "/users/{userId}/ai_tasks/{taskId}": {
+      "schema": { "$ref": "AiAgentTask" },
+      "description": "Owner-isolated resumable AI Agent task runs."
+    },
+    "/ai_usage_logs/{logId}": {
+      "schema": { "$ref": "AiUsageLog" },
+      "description": "Immutable non-PII AI telemetry logs readable only by admins."
     }
   }
 }

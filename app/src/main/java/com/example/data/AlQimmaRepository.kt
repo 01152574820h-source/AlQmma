@@ -2495,4 +2495,193 @@ class AlQimmaRepository(
             Result.failure(e)
         }
     }
+
+    // --- ALQIMMA AI AGENT PERSISTENCE & TELEMETRY ---
+    fun observeAiSessions(uid: String): Flow<List<AiSession>> = flow {
+        emitAll(
+            db.collection("users").document(uid).collection("ai_sessions")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AiSession::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+                        .take(30)
+                }
+                .logAndRethrow(OperationType.LIST, "users/$uid/ai_sessions", uid)
+        )
+    }
+
+    suspend fun saveAiSession(
+        sessionId: String,
+        title: String,
+        mode: String,
+        grade: Grade,
+        messageCount: Int,
+        messagesJson: String,
+        isNew: Boolean,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val safeId = sessionId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(120)
+            .ifBlank { "sess_${System.currentTimeMillis()}" }
+        val ref = db.collection("users").document(uid).collection("ai_sessions").document(safeId)
+        val safeMode = if (mode in setOf("CHAT", "AGENT", "PDF")) mode else "AGENT"
+        return try {
+            val payload = mutableMapOf<String, Any?>(
+                "title" to title.trim().take(140).ifBlank { "محادثة نِبراس" },
+                "mode" to safeMode,
+                "grade" to grade.name,
+                "messageCount" to messageCount.coerceIn(0, 500),
+                "messagesJson" to messagesJson.take(115_000).ifBlank { "[]" },
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            if (isNew) {
+                payload["userId"] = uid
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload).await()
+            } else {
+                val snap = ref.get().await()
+                if (snap.exists()) {
+                    ref.update(payload).await()
+                } else {
+                    payload["userId"] = uid
+                    payload["createdAt"] = FieldValue.serverTimestamp()
+                    ref.set(payload).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (isNew) OperationType.CREATE else OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAiSession(sessionId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val ref = db.collection("users").document(uid).collection("ai_sessions").document(sessionId)
+        return try {
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAiTasks(uid: String): Flow<List<AiAgentTask>> = flow {
+        emitAll(
+            db.collection("users").document(uid).collection("ai_tasks")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AiAgentTask::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+                        .take(25)
+                }
+                .logAndRethrow(OperationType.LIST, "users/$uid/ai_tasks", uid)
+        )
+    }
+
+    suspend fun saveAiTask(
+        taskId: String,
+        sessionId: String,
+        goal: String,
+        status: String,
+        planJson: String,
+        summary: String,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val safeId = taskId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(120)
+            .ifBlank { "task_${System.currentTimeMillis()}" }
+        val ref = db.collection("users").document(uid).collection("ai_tasks").document(safeId)
+        val safeStatus = if (status in setOf("PENDING", "RUNNING", "WAITING_APPROVAL", "COMPLETED", "FAILED", "CANCELLED")) {
+            status
+        } else {
+            "PENDING"
+        }
+        return try {
+            val payload = mutableMapOf<String, Any?>(
+                "sessionId" to sessionId.take(128),
+                "goal" to goal.trim().take(500).ifBlank { "مهمة ذكية" },
+                "status" to safeStatus,
+                "planJson" to planJson.take(75_000).ifBlank { "[]" },
+                "summary" to summary.trim().take(2000),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            val snap = ref.get().await()
+            if (snap.exists()) {
+                ref.update(payload).await()
+            } else {
+                payload["userId"] = uid
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                ref.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAiTask(taskId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val ref = db.collection("users").document(uid).collection("ai_tasks").document(taskId)
+        return try {
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun logAiUsage(
+        feature: String,
+        modelName: String,
+        status: String,
+        latencyMs: Long,
+        errorCode: String,
+        grade: Grade,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val ref = db.collection("ai_usage_logs").document()
+        val safeStatus = if (status in setOf("SUCCESS", "ERROR", "TIMEOUT", "CANCELLED")) status else "ERROR"
+        return try {
+            val payload = mutableMapOf<String, Any?>(
+                "userId" to uid,
+                "feature" to feature.trim().take(64).ifBlank { "CHAT" },
+                "modelName" to modelName.trim().take(80).ifBlank { "gemini-4-hydrogen" },
+                "status" to safeStatus,
+                "latencyMs" to latencyMs.coerceIn(0L, 300_000L),
+                "grade" to grade.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+            )
+            if (errorCode.isNotBlank()) payload["errorCode"] = errorCode.trim().take(80)
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAiUsageLogs(uid: String): Flow<List<AiUsageLog>> = flow {
+        emitAll(
+            db.collection("ai_usage_logs")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AiUsageLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                        .take(250)
+                }
+                .logAndRethrow(OperationType.LIST, "ai_usage_logs", uid)
+        )
+    }
 }

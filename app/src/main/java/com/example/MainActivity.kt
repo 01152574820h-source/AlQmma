@@ -718,6 +718,9 @@ private fun AuthenticatedShell(
     val shortReportsState by vm.shortReportsState.collectAsStateWithLifecycle()
     val approvedSourcesState by vm.approvedSourcesState.collectAsStateWithLifecycle()
     val adminAuditLogsState by vm.adminAuditLogsState.collectAsStateWithLifecycle()
+    val aiSessionsState by vm.aiSessionsState.collectAsStateWithLifecycle()
+    val aiTasksState by vm.aiTasksState.collectAsStateWithLifecycle()
+    val aiUsageLogsState by vm.aiUsageLogsState.collectAsStateWithLifecycle()
     val shortSubmissionsState by vm.shortSubmissionsState.collectAsStateWithLifecycle()
     val activeReelCommentsState by vm.activeReelCommentsState.collectAsStateWithLifecycle()
     val competitionsState by vm.competitionsState.collectAsStateWithLifecycle()
@@ -980,6 +983,7 @@ private fun AuthenticatedShell(
                         onUpsertApprovedSource = vm::upsertApprovedSource,
                         onDeleteApprovedSource = vm::deleteApprovedSource,
                         adminAuditLogsState = adminAuditLogsState,
+                        aiUsageLogsState = aiUsageLogsState,
                     )
                 }
             } else if (showCompetitions) {
@@ -1356,11 +1360,70 @@ private fun AuthenticatedShell(
                                             },
                                         )
 
-                                        TAB_NIBRAS -> NibrasScreen(
-                                            profile = profile,
-                                            aiViewModel = aiVm,
-                                            onApplyAiStudyPlan = { tasks, done -> vm.applyAiStudyPlan(tasks, done) },
-                                        )
+                                        TAB_NIBRAS -> {
+                                            val currentGrade = profile?.gradeEnum ?: Grade.THIRD
+                                            LaunchedEffect(aiVm, currentGrade) {
+                                                aiVm.attachHooks(
+                                                    com.example.data.AiPersistenceHooks(
+                                                        grade = currentGrade,
+                                                        onSaveSession = { sId, title, mode, cnt, json, isNew ->
+                                                            vm.saveAiSession(sId, title, mode, currentGrade, cnt, json, isNew)
+                                                        },
+                                                        onSaveTask = { tId, sId, goal, status, planJson, summary ->
+                                                            vm.saveAiTask(tId, sId, goal, status, planJson, summary)
+                                                        },
+                                                        onLogUsage = { feature, model, status, latencyMs, errCode ->
+                                                            vm.logAiUsage(feature, model, status, latencyMs, errCode, currentGrade)
+                                                        },
+                                                    )
+                                                )
+                                            }
+                                            val agentCtx = remember(
+                                                profile, lessonsState, examsState, libraryState, shortsState,
+                                                attemptsState, tasksState, realNotifications, uid,
+                                            ) {
+                                                com.example.data.AgentAppContext(
+                                                    profile = profile,
+                                                    lessons = (lessonsState as? UiState.Success)?.data.orEmpty(),
+                                                    exams = (examsState as? UiState.Success)?.data.orEmpty(),
+                                                    library = (libraryState as? UiState.Success)?.data.orEmpty(),
+                                                    shorts = (shortsState as? UiState.Success)?.data.orEmpty(),
+                                                    attempts = (attemptsState as? UiState.Success)?.data.orEmpty(),
+                                                    tasks = (tasksState as? UiState.Success)?.data.orEmpty(),
+                                                    notifications = realNotifications.map { n ->
+                                                        com.example.data.AgentNotificationSummary(
+                                                            id = n.id,
+                                                            title = n.title,
+                                                            isUnread = !n.isRead,
+                                                            category = n.category.labelAr,
+                                                        )
+                                                    },
+                                                    watchedLessonIds = com.example.data.WatchAndDownloadStore.getWatchedLessonIds(context, uid),
+                                                    followedTeachers = com.example.data.TeachersStore.getFollowedTeachers(context, uid),
+                                                )
+                                            }
+                                            NibrasScreen(
+                                                profile = profile,
+                                                aiViewModel = aiVm,
+                                                agentContext = agentCtx,
+                                                savedSessions = (aiSessionsState as? UiState.Success)?.data.orEmpty(),
+                                                savedTasks = (aiTasksState as? UiState.Success)?.data.orEmpty(),
+                                                onApplyAiStudyPlan = { tasks, done -> vm.applyAiStudyPlan(tasks, done) },
+                                                onMarkAllNotificationsRead = {
+                                                    NotificationCenterStore.markAllRead(context, uid, realNotifications.map { it.id })
+                                                    notifRefresh++
+                                                },
+                                                onOpenLesson = { lesson ->
+                                                    activeLesson = lesson
+                                                    selectedTab = TAB_VIDEOS
+                                                },
+                                                onOpenTeacher = { teacher ->
+                                                    initialTeacherName = teacher
+                                                    showTeachers = true
+                                                },
+                                                onDeleteSession = vm::deleteAiSession,
+                                            )
+                                        }
 
                                         TAB_COMMUNITIES -> {
                                             val mergedList = when (val st = communitiesState) {

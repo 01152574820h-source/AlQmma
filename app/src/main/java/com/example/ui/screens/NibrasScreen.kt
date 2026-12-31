@@ -11,7 +11,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,7 +35,10 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Style
@@ -73,11 +75,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AgentAppContext
+import com.example.data.AgentApprovalAction
+import com.example.data.AgentMode
+import com.example.data.AiAgentTask
+import com.example.data.AiSession
 import com.example.data.EGYPTIAN_SUBJECTS
+import com.example.data.Lesson
 import com.example.data.NibrasAiViewModel
 import com.example.data.NibrasFlashcardsState
 import com.example.data.NibrasQuizState
 import com.example.data.NibrasStudyPlanState
+import com.example.data.PdfPageExtractor
 import com.example.data.StudyPlanSuggestion
 import com.example.data.UserProfile
 import com.example.ui.components.AlQimmaBadge
@@ -85,7 +94,7 @@ import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.accentTextColor
-import com.example.ui.theme.QimmaElectric
+import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.StatusDangerDark
@@ -100,7 +109,14 @@ import kotlinx.coroutines.withContext
 fun NibrasScreen(
     profile: UserProfile?,
     aiViewModel: NibrasAiViewModel,
+    agentContext: AgentAppContext = AgentAppContext(profile = profile),
+    savedSessions: List<AiSession> = emptyList(),
+    savedTasks: List<AiAgentTask> = emptyList(),
     onApplyAiStudyPlan: (List<StudyPlanSuggestion>, () -> Unit) -> Unit = { _, cb -> cb() },
+    onMarkAllNotificationsRead: () -> Unit = {},
+    onOpenLesson: (Lesson) -> Unit = {},
+    onOpenTeacher: (String) -> Unit = {},
+    onDeleteSession: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val messages by aiViewModel.messages.collectAsState()
@@ -109,18 +125,27 @@ fun NibrasScreen(
     val quizState by aiViewModel.quizState.collectAsState()
     val flashcardsState by aiViewModel.flashcardsState.collectAsState()
     val planState by aiViewModel.studyPlanState.collectAsState()
+    val evalState by aiViewModel.evalState.collectAsState()
+    val agentMode by aiViewModel.agentMode.collectAsState()
+    val activePlan by aiViewModel.activePlan.collectAsState()
+    val pendingApproval by aiViewModel.pendingApproval.collectAsState()
 
     var input by remember { mutableStateOf("") }
     var activeToolSheet by remember { mutableStateOf<String?>(null) }
+    var showSessionsSheet by remember { mutableStateOf(false) }
     var toolSubject by remember { mutableStateOf(EGYPTIAN_SUBJECTS.first()) }
     var toolTopic by remember { mutableStateOf("") }
     var quizCount by remember { mutableIntStateOf(5) }
     var quizDiff by remember { mutableStateOf("متوسط") }
     var planHours by remember { mutableIntStateOf(4) }
     var copiedMsgId by remember { mutableStateOf<String?>(null) }
+    var pdfExtracting by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+    val gradeLabel = profile?.gradeEnum?.labelAr ?: "الثالث الثانوي"
+    val trackLabel = profile?.trackEnum?.labelAr ?: "علمي علوم"
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length, activePlan?.steps?.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
         }
@@ -133,10 +158,9 @@ fun NibrasScreen(
         }
     }
 
-    val gradeLabel = profile?.gradeEnum?.labelAr ?: "الثالث الثانوي"
-    val trackLabel = profile?.trackEnum?.labelAr ?: "علمي علوم"
-
     val scope = rememberCoroutineScope()
+
+    // Zero-permission Photo Picker
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -144,23 +168,13 @@ fun NibrasScreen(
             scope.launch {
                 val bitmap = withContext(Dispatchers.IO) {
                     runCatching {
-                        val bounds = android.graphics.BitmapFactory.Options().apply {
-                            inJustDecodeBounds = true
-                        }
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            BitmapFactory.decodeStream(stream, null, bounds)
-                        }
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                         val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
                         var sample = 1
-                        while (maxSide / sample > 1280) {
-                            sample *= 2
-                        }
-                        val decodeOpts = android.graphics.BitmapFactory.Options().apply {
-                            inSampleSize = sample
-                        }
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            BitmapFactory.decodeStream(stream, null, decodeOpts)
-                        }
+                        while (maxSide / sample > 1280) sample *= 2
+                        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
                     }.getOrNull()
                 }
                 if (bitmap != null) {
@@ -171,39 +185,84 @@ fun NibrasScreen(
         }
     }
 
-    val quickPrompts = listOf(
-        "اشرح قانون كيرشوف الثاني بمثال محلول",
-        "لخّص الفارق بين الدعامة الفسيولوجية والتركيبية",
-        "إزاي أحل أسئلة المشتقات في النحو بسهولة؟",
-        "اديني أهم قوانين الباب الأول كيمياء",
-    )
+    // Zero-permission System Document Picker for PDF analysis
+    val pdfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && !isSending) {
+            pdfExtracting = true
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    PdfPageExtractor.extractPages(context, uri, maxPages = 3, maxDimPx = 1024)
+                }
+                pdfExtracting = false
+                res.onSuccess { payload ->
+                    aiViewModel.setAgentMode(AgentMode.PDF)
+                    aiViewModel.analyzePdfDocument(payload, input, gradeLabel, trackLabel)
+                    input = ""
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(
+                        context,
+                        err.message ?: "تعذر قراءة ملف PDF",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    val quickPrompts = when (agentMode) {
+        AgentMode.AGENT -> listOf(
+            "حلّل تقدمي وجهّز خطة مذاكرة لليوم",
+            "ابحث عن دروس الفيزياء المتاحة والمدرسين",
+            "ما المواد التي أحتاج مراجعتها حسب امتحاناتي؟",
+            "اعرض إشعاراتي غير المقروءة وميّزها كمقروءة",
+        )
+        AgentMode.CHAT -> listOf(
+            "اشرح قانون كيرشوف الثاني بمثال محلول",
+            "لخّص الفارق بين الدعامة الفسيولوجية والتركيبية",
+            "إزاي أحل أسئلة المشتقات في النحو بسهولة؟",
+            "اديني أهم قوانين الباب الأول كيمياء",
+        )
+        AgentMode.PDF -> listOf(
+            "لخّص الملف في نقاط مركّزة للحفظ",
+            "استخرج أهم القوانين والتعريفات من الصفحات",
+            "كوّن 3 أسئلة امتحان من هذا الملف مع الحل",
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Header
+        // Header + Mode Switcher + Agent Tools
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Surface(
                         shape = CircleShape,
-                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.65f)),
                     ) {
                         AlQimmaDrawableImage(
                             resId = R.drawable.img_nibras_ai_1798324065257,
-                            contentDescription = "نِبراس المساعد الذكي",
+                            contentDescription = "وكيل القمة الذكي",
                             modifier = Modifier.size(44.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("نِبراس الذكي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("نِبراس • وكيل القمة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            "معلمك الفوري لـ $gradeLabel • حل بالصورة والشرح",
+                            "$gradeLabel • ${agentMode.labelAr} • 11 أداة ذكية",
                             style = MaterialTheme.typography.labelSmall,
                             color = QimmaGold,
                         )
+                    }
+                    IconButton(
+                        onClick = { showSessionsSheet = true },
+                        modifier = Modifier.testTag("nibras_sessions_button"),
+                    ) {
+                        Icon(Icons.Rounded.History, contentDescription = "الجلسات والمهام المحفوظة", tint = AccentCyan)
                     }
                     IconButton(
                         onClick = { aiViewModel.clearChat() },
@@ -212,16 +271,23 @@ fun NibrasScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = "مسح المحادثة",
+                            contentDescription = "بدء جلسة جديدة",
                             tint = if (messages.size > 1) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outlineVariant,
                         )
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                AgentModeSwitcher(selected = agentMode, onSelect = aiViewModel::setAgentMode)
+                Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         NibrasToolChip("اختبار ذكي", Icons.Rounded.Quiz, QimmaGold, "nibras_quiz_button") {
                             activeToolSheet = "quiz"
+                        }
+                    }
+                    item {
+                        NibrasToolChip("تقييم إجابة", Icons.Rounded.FactCheck, AccentCyan, "nibras_eval_button") {
+                            activeToolSheet = "eval"
                         }
                     }
                     item {
@@ -232,6 +298,11 @@ fun NibrasScreen(
                     item {
                         NibrasToolChip("خطة مذاكرة", Icons.Rounded.CalendarMonth, StatusSuccessDark, "nibras_plan_button") {
                             activeToolSheet = "plan"
+                        }
+                    }
+                    item {
+                        NibrasToolChip("تحليل PDF", Icons.Rounded.Description, QimmaGold, "nibras_pdf_chip") {
+                            pdfPickerLauncher.launch(arrayOf("application/pdf"))
                         }
                     }
                 }
@@ -245,7 +316,13 @@ fun NibrasScreen(
         ) {
             items(quickPrompts) { prompt ->
                 Surface(
-                    onClick = { aiViewModel.sendMessage(prompt, gradeLabel, trackLabel) },
+                    onClick = {
+                        when (agentMode) {
+                            AgentMode.AGENT -> aiViewModel.runAgentTask(prompt, agentContext, gradeLabel, trackLabel)
+                            AgentMode.CHAT -> aiViewModel.sendMessage(prompt, gradeLabel, trackLabel)
+                            AgentMode.PDF -> input = prompt
+                        }
+                    },
                     shape = RoundedCornerShape(100.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -263,7 +340,7 @@ fun NibrasScreen(
             }
         }
 
-        // Chat list
+        // Chat & Agent Execution list
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -272,6 +349,18 @@ fun NibrasScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            activePlan?.let { plan ->
+                item(key = "active_plan_${plan.taskId}") {
+                    AgentTaskExecutionCard(
+                        plan = plan,
+                        onRetry = { aiViewModel.retryFailedStep(agentContext, gradeLabel, trackLabel) },
+                        onDismiss = { aiViewModel.dismissActivePlan() },
+                        onOpenLesson = onOpenLesson,
+                        onOpenTeacher = onOpenTeacher,
+                    )
+                }
+            }
+
             items(messages, key = { it.id }) { msg ->
                 val isCopied = copiedMsgId == msg.id
                 Row(
@@ -303,7 +392,7 @@ fun NibrasScreen(
                         Column(modifier = Modifier.padding(14.dp)) {
                             if (msg.imageAttached) {
                                 AlQimmaBadge(
-                                    text = "تم إرفاق صورة مسألة",
+                                    text = "مرفق صورة / صفحات PDF",
                                     containerColor = Color.White.copy(0.2f),
                                     contentColor = Color.White,
                                     icon = Icons.Rounded.Image,
@@ -351,7 +440,7 @@ fun NibrasScreen(
                 }
             }
 
-            if (isSending) {
+            if (isSending || pdfExtracting) {
                 item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -359,7 +448,13 @@ fun NibrasScreen(
                         modifier = Modifier.padding(6.dp),
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = QimmaGold)
-                        Text("نِبراس يحلل ويكتب الإجابة...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (pdfExtracting) "جارٍ تجهيز صفحات PDF للتحليل..."
+                            else if (agentMode == AgentMode.AGENT) "الوكيل يخطط وينفذ الخطوات..."
+                            else "نِبراس يحلل ويكتب الإجابة...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -386,12 +481,12 @@ fun NibrasScreen(
             }
         }
 
-        // Composer with zero-permission Photo Picker
+        // Composer with Photo Picker + PDF Picker
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -401,7 +496,7 @@ fun NibrasScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    enabled = !isSending,
+                    enabled = !isSending && !pdfExtracting,
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
@@ -410,10 +505,30 @@ fun NibrasScreen(
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = "رفع صورة سؤال", tint = QimmaGold)
                 }
+                IconButton(
+                    onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
+                    enabled = !isSending && !pdfExtracting,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .testTag("nibras_pdf_button"),
+                ) {
+                    Icon(Icons.Rounded.Description, contentDescription = "رفع ملف PDF لتحليله", tint = AccentCyan)
+                }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("اكتب سؤالك أو ارفع صورة...") },
+                    placeholder = {
+                        Text(
+                            when (agentMode) {
+                                AgentMode.AGENT -> "اكتب هدفك الدراسي للوكيل..."
+                                AgentMode.CHAT -> "اكتب سؤالك أو ارفع صورة..."
+                                AgentMode.PDF -> "ماذا تريد من ملف PDF؟"
+                            },
+                            maxLines = 1,
+                        )
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("nibras_input"),
@@ -423,11 +538,15 @@ fun NibrasScreen(
                 IconButton(
                     onClick = {
                         if (input.isNotBlank() && !isSending) {
-                            aiViewModel.sendMessage(input, gradeLabel, trackLabel)
-                            input = ""
+                            when (agentMode) {
+                                AgentMode.AGENT -> aiViewModel.runAgentTask(input, agentContext, gradeLabel, trackLabel)
+                                AgentMode.CHAT -> aiViewModel.sendMessage(input, gradeLabel, trackLabel)
+                                AgentMode.PDF -> pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                            }
+                            if (agentMode != AgentMode.PDF) input = ""
                         }
                     },
-                    enabled = input.isNotBlank() && !isSending,
+                    enabled = input.isNotBlank() && !isSending && !pdfExtracting,
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
@@ -442,6 +561,48 @@ fun NibrasScreen(
                 }
             }
         }
+    }
+
+    // Explicit User Approval Dialog for sensitive/mutating agent actions
+    pendingApproval?.let { approval ->
+        AgentApprovalDialog(
+            approval = approval,
+            onApprove = {
+                when (val act = approval.action) {
+                    is AgentApprovalAction.ApplyStudyPlan -> {
+                        onApplyAiStudyPlan(act.tasks) {
+                            aiViewModel.markApprovalResolved(accepted = true)
+                        }
+                    }
+                    is AgentApprovalAction.MarkNotificationsRead -> {
+                        onMarkAllNotificationsRead()
+                        aiViewModel.markApprovalResolved(accepted = true)
+                    }
+                }
+            },
+            onReject = { aiViewModel.markApprovalResolved(accepted = false) },
+        )
+    }
+
+    if (showSessionsSheet) {
+        AgentSessionsSheet(
+            sessions = savedSessions,
+            tasks = savedTasks,
+            onLoadSession = { aiViewModel.loadSavedSession(it) },
+            onDeleteSession = onDeleteSession,
+            onResumeTask = { aiViewModel.resumeSavedTask(it, agentContext, gradeLabel, trackLabel) },
+            onDismiss = { showSessionsSheet = false },
+        )
+    }
+
+    if (activeToolSheet == "eval") {
+        AnswerEvaluatorSheet(
+            evalState = evalState,
+            gradeLabel = gradeLabel,
+            onEvaluate = { q, a, s, m -> aiViewModel.evaluateStudentAnswer(q, a, s, gradeLabel, m) },
+            onReset = { aiViewModel.clearEvaluation() },
+            onDismiss = { activeToolSheet = null },
+        )
     }
 
     if (activeToolSheet == "quiz") {

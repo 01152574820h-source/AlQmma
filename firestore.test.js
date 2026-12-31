@@ -809,7 +809,7 @@ test("Upgraded Shorts fields, short_reports, and approved_sources rules", async 
       keyTakeaway: "مشتقة الخارج في مشتقة الداخل",
       youtubeUrl: "https://www.youtube.com/shorts/abcDEF12345",
       description: "تطبيق سريع على قاعدة السلسلة",
-      track: "SCIENCE_MATH",
+      track: "MATH",
       bacTrack: "ENGINEERING_CS",
       lessonId: "les_1",
       sourceType: "YOUTUBE",
@@ -916,6 +916,78 @@ test("Admin audit logs are admin-only and strictly immutable", async () => {
   await assertSucceeds(admin.collection("admin_audit_logs").doc("log_1").get());
   await assertFails(admin.collection("admin_audit_logs").doc("log_1").update({ summary: "تعديل مرفوض" }));
   await assertFails(admin.collection("admin_audit_logs").doc("log_1").delete());
+});
+
+test("AI Agent sessions and tasks are strictly owner-isolated; AI usage logs are immutable and admin-readable", async () => {
+  const admin = ownerDb();
+  const sDb = studentDb(STUDENT_UID);
+  const oDb = studentDb(OTHER_UID);
+  const now = pastDate(5000);
+
+  // Student saves own AI session
+  await assertSucceeds(
+    sDb.collection("users").doc(STUDENT_UID).collection("ai_sessions").doc("sess_1").set({
+      userId: STUDENT_UID,
+      title: "مراجعة قانون أوم",
+      mode: "AGENT",
+      grade: "THIRD",
+      messageCount: 2,
+      messagesJson: "[]",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Neither other student nor admin can read student's private AI session
+  await assertFails(oDb.collection("users").doc(STUDENT_UID).collection("ai_sessions").doc("sess_1").get());
+  await assertFails(admin.collection("users").doc(STUDENT_UID).collection("ai_sessions").doc("sess_1").get());
+
+  // Student saves own resumable AI task
+  await assertSucceeds(
+    sDb.collection("users").doc(STUDENT_UID).collection("ai_tasks").doc("task_1").set({
+      userId: STUDENT_UID,
+      sessionId: "sess_1",
+      goal: "خطة مراجعة فيزياء",
+      status: "WAITING_APPROVAL",
+      planJson: "[]",
+      summary: "بانتظار الموافقة",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(oDb.collection("users").doc(STUDENT_UID).collection("ai_tasks").doc("task_1").get());
+
+  // Student logs non-PII AI usage metric for self
+  await assertSucceeds(
+    sDb.collection("ai_usage_logs").doc("ai_1").set({
+      userId: STUDENT_UID,
+      feature: "AGENT_PLAN",
+      modelName: "gemini-4-hydrogen",
+      status: "SUCCESS",
+      latencyMs: 1450,
+      errorCode: "",
+      grade: "THIRD",
+      createdAt: now,
+    })
+  );
+
+  // Student cannot spoof another userId or read usage logs
+  await assertFails(
+    sDb.collection("ai_usage_logs").doc("ai_spoof").set({
+      userId: OTHER_UID,
+      feature: "CHAT",
+      modelName: "gemini-4-hydrogen",
+      status: "SUCCESS",
+      latencyMs: 500,
+      grade: "THIRD",
+      createdAt: now,
+    })
+  );
+  await assertFails(sDb.collection("ai_usage_logs").doc("ai_1").get());
+  // Admin CAN read AI usage logs, CANNOT modify or delete them
+  await assertSucceeds(admin.collection("ai_usage_logs").doc("ai_1").get());
+  await assertFails(admin.collection("ai_usage_logs").doc("ai_1").update({ status: "ERROR" }));
+  await assertFails(admin.collection("ai_usage_logs").doc("ai_1").delete());
 });
 
 

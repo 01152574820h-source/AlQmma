@@ -187,6 +187,17 @@ class MainViewModel(
             if (!admin) flowOf(emptyList()) else repository.observeAdminAuditLogs(uid)
         }.toUiState("تعذر تحميل سجل العمليات الإدارية")
 
+    val aiSessionsState: StateFlow<UiState<List<com.example.data.AiSession>>> =
+        repository.observeAiSessions(uid).toUiState("تعذر تحميل جلسات نِبراس")
+
+    val aiTasksState: StateFlow<UiState<List<com.example.data.AiAgentTask>>> =
+        repository.observeAiTasks(uid).toUiState("تعذر تحميل مهام نِبراس")
+
+    val aiUsageLogsState: StateFlow<UiState<List<com.example.data.AiUsageLog>>> =
+        isAdminState.flatMapLatest { admin ->
+            if (!admin) flowOf(emptyList()) else repository.observeAiUsageLogs(uid)
+        }.toUiState("تعذر تحميل إحصائيات الذكاء الاصطناعي")
+
     val allEssaySubmissionsState: StateFlow<UiState<List<EssaySubmission>>> =
         isAdminState.flatMapLatest { admin ->
             if (!admin) flowOf(emptyList()) else repository.observeAllEssaySubmissions(uid)
@@ -977,6 +988,86 @@ class MainViewModel(
                     targetType = targetType,
                     targetId = targetId,
                     summary = summary,
+                )
+            }
+        }
+    }
+
+    fun saveAiSession(
+        sessionId: String,
+        title: String,
+        mode: String,
+        grade: Grade,
+        messageCount: Int,
+        messagesJson: String,
+        isNew: Boolean,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.saveAiSession(
+                    sessionId = sessionId,
+                    title = title,
+                    mode = mode,
+                    grade = grade,
+                    messageCount = messageCount,
+                    messagesJson = messagesJson,
+                    isNew = isNew,
+                )
+            }
+        }
+    }
+
+    fun deleteAiSession(sessionId: String) {
+        viewModelScope.launch {
+            runCatching { repository.deleteAiSession(sessionId) }
+        }
+    }
+
+    fun saveAiTask(
+        taskId: String,
+        sessionId: String,
+        goal: String,
+        status: String,
+        planJson: String,
+        summary: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.saveAiTask(
+                    taskId = taskId,
+                    sessionId = sessionId,
+                    goal = goal,
+                    status = status,
+                    planJson = planJson,
+                    summary = summary,
+                )
+            }
+        }
+    }
+
+    fun deleteAiTask(taskId: String) {
+        viewModelScope.launch {
+            runCatching { repository.deleteAiTask(taskId) }
+        }
+    }
+
+    fun logAiUsage(
+        feature: String,
+        modelName: String,
+        status: String,
+        latencyMs: Long,
+        errorCode: String,
+        grade: Grade,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.logAiUsage(
+                    feature = feature,
+                    modelName = modelName,
+                    status = status,
+                    latencyMs = latencyMs,
+                    errorCode = errorCode,
+                    grade = grade,
                 )
             }
         }

@@ -473,6 +473,38 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'dueLabel', 'priority', 'completed', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(taskId) && (isOwner(userId) || isAdmin());
       }
+
+      match /ai_sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) &&
+                         isValidAiSession(incoming()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'title', 'mode', 'grade', 'messageCount', 'messagesJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'mode', 'grade', 'messageCount', 'messagesJson', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) &&
+                         isValidAiSession(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'grade', 'messageCount', 'messagesJson', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+
+      match /ai_tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(taskId) && isOwner(userId) &&
+                         isValidAiAgentTask(incoming()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'goal', 'status', 'planJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sessionId', 'goal', 'status', 'planJson', 'summary', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(userId) && isValidId(taskId) && isOwner(userId) &&
+                         isValidAiAgentTask(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['sessionId', 'goal', 'status', 'planJson', 'summary', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+      }
     }
 
     // --- 3. LEADERBOARD ---
@@ -843,6 +875,51 @@ service cloud.firestore {
                        incoming().actorUid == request.auth.uid &&
                        incoming().keys().hasAll(['actorUid', 'actorName', 'action', 'targetType', 'summary', 'createdAt']) &&
                        incoming().keys().hasOnly(['actorUid', 'actorName', 'action', 'targetType', 'targetId', 'summary', 'createdAt']);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // --- 17. ALQIMMA AI AGENT VALIDATORS & TELEMETRY (NON-PII) ---
+    function isValidAiSession(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.mode in ['CHAT', 'AGENT', 'PDF'] &&
+             isValidGrade(data.grade) &&
+             data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 500 &&
+             data.messagesJson is string && data.messagesJson.size() >= 2 && data.messagesJson.size() <= 120000 &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidAiAgentTask(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidOptionalString(data, 'sessionId', 128) &&
+             data.goal is string && data.goal.size() >= 1 && data.goal.size() <= 500 &&
+             data.status in ['PENDING', 'RUNNING', 'WAITING_APPROVAL', 'COMPLETED', 'FAILED', 'CANCELLED'] &&
+             data.planJson is string && data.planJson.size() >= 2 && data.planJson.size() <= 80000 &&
+             isValidOptionalString(data, 'summary', 2000) &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidAiUsageLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.feature is string && data.feature.size() >= 2 && data.feature.size() <= 64 &&
+             data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 80 &&
+             data.status in ['SUCCESS', 'ERROR', 'TIMEOUT', 'CANCELLED'] &&
+             data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 300000 &&
+             isValidOptionalString(data, 'errorCode', 80) &&
+             isValidGrade(data.grade) &&
+             isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    match /ai_usage_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(logId) && isValidAiUsageLog(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'feature', 'modelName', 'status', 'latencyMs', 'grade', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'feature', 'modelName', 'status', 'latencyMs', 'errorCode', 'grade', 'createdAt']);
       allow update: if false;
       allow delete: if false;
     }
