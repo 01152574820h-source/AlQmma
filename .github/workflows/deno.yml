@@ -23,17 +23,7 @@ jobs:
 
     steps:
       - name: Setup repo
-        uses: actions/checkout@v4
-
-      - name: Setup Deno
-        # uses: denoland/setup-deno@v1
-        uses: denoland/setup-deno@61fe2df320078202e33d7d5ad347e7dcfa0e8f31  # v1.1.2
-        with:
-          deno-version: v1.x
-
-      # Uncomment this step to verify the use of 'deno fmt' on each commit.
-      # - name: Verify formatting
-      #   run: deno fmt --check
+        uses: actions/checkout@v5
 
       - name: Check Node.js Firestore rules test syntax
         run: |
@@ -41,22 +31,35 @@ jobs:
             node --check firestore.test.js
           fi
 
-      - name: Run linter (if Deno files exist)
+      - name: Detect Deno files
+        id: detect
         run: |
           DENO_FILES=$(find . -maxdepth 4 \( -name "*.ts" -o -name "*.tsx" -o -name "*.mts" -o -name "*.mjs" -o -name "*.js" \) \
             ! -name "firestore.test.js" ! -path "*/node_modules/*" ! -path "*/.git/*" ! -path "*/build/*")
-          if [ -n "$DENO_FILES" ]; then
-            deno lint --ignore=firestore.test.js
-          else
-            echo "No Deno source files found; skipping deno lint."
-          fi
-
-      - name: Run tests (if Deno test files exist)
-        run: |
           DENO_TESTS=$(find . -maxdepth 4 \( -name "*_test.ts" -o -name "*.test.ts" -o -name "*_test.mjs" -o -name "*.test.mjs" -o -name "*_test.js" -o -name "*.test.js" \) \
             ! -name "firestore.test.js" ! -path "*/node_modules/*" ! -path "*/.git/*" ! -path "*/build/*")
-          if [ -n "$DENO_TESTS" ]; then
-            deno test -A --ignore=firestore.test.js
+          if [ -n "$DENO_FILES" ]; then
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No Deno test files found; skipping deno test."
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+            echo "No Deno source files found; skipping Deno checks."
           fi
+          if [ -n "$DENO_TESTS" ]; then
+            echo "has_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Deno
+        if: steps.detect.outputs.has_files == 'true'
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Run linter
+        if: steps.detect.outputs.has_files == 'true'
+        run: deno lint --ignore=firestore.test.js
+
+      - name: Run tests
+        if: steps.detect.outputs.has_tests == 'true'
+        run: deno test -A --ignore=firestore.test.js

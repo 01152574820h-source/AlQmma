@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Check core Android project files
         shell: bash
@@ -90,7 +90,7 @@ jobs:
           fi
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -162,15 +162,18 @@ jobs:
             echo "Decoded project debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
           elif [ ! -f debug.keystore ]; then
             {
-              echo "### ❌ Missing Signing Keystore (\`debug.keystore.base64\`)"
-              echo "GitHub repository is missing \`debug.keystore.base64\` (common when uploading files manually instead of syncing via AI Studio GitHub button)."
+              echo "### ❌ Missing Signing Keystore (\`DEBUG_KEYSTORE_BASE64\`)"
+              echo "GitHub does not currently have \`debug.keystore.base64\` (AI Studio GitHub sync may exclude keystore files)."
               echo ""
               echo "**How to fix (pick ONE):**"
-              echo "1. **Easiest:** Push/sync the project using AI Studio's **GitHub** button so \`debug.keystore.base64\` is included automatically."
-              echo "2. **Or:** Upload \`debug.keystore.base64\` from the project root to the root of this GitHub repository."
-              echo "3. **Or:** Add a repository secret named \`DEBUG_KEYSTORE_BASE64\` containing the contents of \`debug.keystore.base64\` under **Settings → Secrets and variables → Actions**."
+              echo "1. **Recommended (same as \`GOOGLE_SERVICES_JSON\`):** Open **Settings → Secrets and variables → Actions → New repository secret**, set Name to \`DEBUG_KEYSTORE_BASE64\`, and paste the full contents of \`debug.keystore.base64\` from AI Studio."
+              echo "2. **Or:** Upload \`debug.keystore.base64\` directly to the root folder of this GitHub repository (**Add file → Upload files**)."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::Missing debug.keystore.base64 (root or app/) and DEBUG_KEYSTORE_BASE64 secret! Upload debug.keystore.base64 or sync via AI Studio GitHub button. Refusing to generate a random keystore because it breaks Firebase Google Sign-In (ERROR_INVALID_CERT_HASH)."
+            echo "::error::Missing debug.keystore.base64 (root or app/) and DEBUG_KEYSTORE_BASE64 secret! Add the DEBUG_KEYSTORE_BASE64 repository secret (same way as GOOGLE_SERVICES_JSON) or upload debug.keystore.base64 to the repo root. Refusing to generate a random keystore because it breaks Firebase Google Sign-In (ERROR_INVALID_CERT_HASH)."
+            exit 1
+          fi
+          if [ ! -s debug.keystore ]; then
+            echo "::error::Decoded debug.keystore is empty! Check the contents of DEBUG_KEYSTORE_BASE64 / debug.keystore.base64."
             exit 1
           fi
           KS_INFO=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey)
@@ -230,7 +233,7 @@ jobs:
           echo "APK verified successfully."
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: AlQimma-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -239,7 +242,7 @@ jobs:
 
       - name: Upload build log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: AlQimma-build-log
           path: build-log.txt
