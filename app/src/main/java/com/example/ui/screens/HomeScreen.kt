@@ -91,6 +91,7 @@ import com.example.data.UserProfile
 import com.example.data.WatchAndDownloadStore
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
+import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.YouTubeThumbnailImage
 import com.example.ui.components.accentTextColor
@@ -791,7 +792,7 @@ fun HomeScreen(
                     val isWatched = continueLesson.id in watchedIds
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "CONTINUE LEARNING",
+                            text = "واصل التعلّم",
                             style = MaterialTheme.typography.labelSmall,
                             color = QimmaGold,
                             fontWeight = FontWeight.ExtraBold,
@@ -965,40 +966,96 @@ fun HomeScreen(
                 }
             }
 
-            // 5. Horizontal Subject Quick Strip
+            // 5. Horizontal Subject Art Banner Strip (matching reference subject cards)
             if (mySubjects.isNotEmpty()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "موادك الدراسية",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeaderRow(
+                            title = "موادك الدراسية",
+                            actionLabel = "كل المواد",
+                            onAction = onOpenLearn,
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(mySubjects) { subj ->
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(mySubjects, key = { "home_subj_$it" }) { subj ->
+                                val lessonCount = myLessons.count { it.subject == subj }
+                                val subjGradient = when {
+                                    subj.contains("فيزياء") -> listOf(Color(0xFF0A2463), Color(0xFF1557D0))
+                                    subj.contains("كيمياء") -> listOf(Color(0xFF4A0E4E), Color(0xFF8B1E6E))
+                                    subj.contains("أحياء") || subj.contains("احياء") -> listOf(Color(0xFF043D2C), Color(0xFF0B7A54))
+                                    subj.contains("رياض") -> listOf(Color(0xFF172554), Color(0xFF1E40AF))
+                                    subj.contains("عرب") -> listOf(Color(0xFF422006), Color(0xFF92400E))
+                                    subj.contains("إنجليز") || subj.contains("انجليز") -> listOf(Color(0xFF311056), Color(0xFF5B21B6))
+                                    else -> listOf(QimmaPrimaryDeep, QimmaPrimary)
+                                }
                                 Surface(
                                     onClick = onOpenLearn,
-                                    shape = RoundedCornerShape(100.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.3f)),
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                                    shadowElevation = 4.dp,
+                                    modifier = Modifier
+                                        .width(172.dp)
+                                        .height(92.dp)
+                                        .testTag("home_subject_card_$subj"),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Brush.horizontalGradient(subjGradient)),
                                     ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Rounded.MenuBook,
-                                            contentDescription = null,
-                                            tint = accentTextColor(),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = subj,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .fillMaxWidth(0.62f)
+                                                .fillMaxSize(),
+                                        ) {
+                                            AlQimmaDrawableImage(
+                                                resId = subjectBannerRes(subj),
+                                                contentDescription = subj,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.horizontalGradient(
+                                                            listOf(
+                                                                subjGradient.first(),
+                                                                subjGradient.first().copy(alpha = 0.35f),
+                                                                Color.Transparent,
+                                                            ),
+                                                        ),
+                                                    ),
+                                            )
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(100.dp),
+                                                color = Color.Black.copy(alpha = 0.32f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                            ) {
+                                                Text(
+                                                    text = "$lessonCount درس",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = QimmaGold,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                            Text(
+                                                text = subj,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
                             }

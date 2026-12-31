@@ -553,6 +553,7 @@ fun LearnScreen(
                                     val locked = exam.accessEnum == AccessLevel.PRO && !hasPro
                                     AlQimmaCard(
                                         onClick = { if (locked) onOpenRedeemCode() else onSelectExam(exam) },
+                                        borderColor = if (locked) QimmaGold.copy(alpha = 0.48f) else QimmaPrimary.copy(alpha = 0.28f),
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -572,13 +573,25 @@ fun LearnScreen(
                                             }
                                         }
                                         Spacer(Modifier.height(10.dp))
-                                        Text(exam.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            "${exam.questionCount} سؤال • ${exam.durationMinutes} دقيقة • درجة النجاح ${exam.passPercent}%",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Text(exam.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            AlQimmaBadge(
+                                                text = "${exam.questionCount} سؤال",
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            AlQimmaBadge(
+                                                text = "${exam.durationMinutes} دقيقة",
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            AlQimmaBadge(
+                                                text = "نجاح ${exam.passPercent}%",
+                                                containerColor = AccentEmerald.copy(alpha = 0.14f),
+                                                contentColor = StatusSuccessDark,
+                                            )
+                                        }
                                         Spacer(Modifier.height(12.dp))
                                         AlQimmaGradientButton(
                                             text = if (locked) "افتح بكود اشتراك" else "ابدأ الامتحان الآن",

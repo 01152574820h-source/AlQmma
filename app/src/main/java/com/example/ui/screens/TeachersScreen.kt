@@ -224,78 +224,127 @@ fun TeachersDirectoryScreen(
                     val initial = teacher.name.trim().take(1)
                     Surface(
                         onClick = { selectedTeacherName = teacher.name },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(
-                            1.dp,
-                            if (isFollowed) QimmaGold.copy(0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(0.6f),
+                            1.2.dp,
+                            if (isFollowed) QimmaGold.copy(0.65f) else QimmaPrimary.copy(0.24f),
                         ),
+                        shadowElevation = 2.dp,
                         modifier = Modifier.fillMaxWidth().testTag("teacher_card_${teacher.name}"),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(QimmaPrimary, QimmaPrimaryDeep))
-                                    ),
-                                contentAlignment = Alignment.Center,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text(
-                                    text = initial,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(listOf(QimmaPrimary, NavyDeep))
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(50.dp)
+                                            .clip(CircleShape)
+                                            .background(QimmaGold.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = initial,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Black,
+                                            color = QimmaGold,
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = teacher.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (isFollowed) {
+                                            Icon(Icons.Rounded.CheckCircle, contentDescription = "متابَع", tint = QimmaGold, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                     Text(
-                                        text = teacher.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        text = teacher.subjects.joinToString(" • ").ifBlank { "مادة غير محددة" },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = QimmaGold,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (isFollowed) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = "متابَع", tint = QimmaGold, modifier = Modifier.size(16.dp))
-                                    }
                                 }
-                                Text(
-                                    text = teacher.subjects.joinToString(" • ").ifBlank { "مادة غير محددة" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = QimmaElectric,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AlQimmaBadge(text = "${teacher.lessons.size} محاضرة", containerColor = QimmaPrimary.copy(0.14f), contentColor = QimmaElectric)
-                                    if (teacher.libraryItems.isNotEmpty()) {
-                                        AlQimmaBadge(text = "${teacher.libraryItems.size} ملف", containerColor = QimmaGold.copy(0.14f), contentColor = QimmaGold)
-                                    }
-                                    if (teacher.shorts.isNotEmpty()) {
-                                        AlQimmaBadge(text = "${teacher.shorts.size} ريل", containerColor = AccentRose.copy(0.14f), contentColor = AccentRose)
+                                Surface(
+                                    onClick = {
+                                        val nowFollowing = TeachersStore.toggleFollow(context, accountKey, teacher.name)
+                                        followedSet = TeachersStore.getFollowedTeachers(context, accountKey)
+                                        onNotify(if (nowFollowing) "تمت متابعة ${teacher.name} ✓" else "تم إلغاء متابعة ${teacher.name}")
+                                    },
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = if (isFollowed) QimmaGold else QimmaPrimary,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("follow_teacher_${teacher.name}"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isFollowed) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                            contentDescription = if (isFollowed) "إلغاء المتابعة" else "متابعة المدرس",
+                                            tint = if (isFollowed) NavyDeep else Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = if (isFollowed) "تتابعه" else "متابعة",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (isFollowed) NavyDeep else Color.White,
+                                        )
                                     }
                                 }
                             }
-                            IconButton(
-                                onClick = {
-                                    val nowFollowing = TeachersStore.toggleFollow(context, accountKey, teacher.name)
-                                    followedSet = TeachersStore.getFollowedTeachers(context, accountKey)
-                                    onNotify(if (nowFollowing) "تمت متابعة ${teacher.name} ✓" else "تم إلغاء متابعة ${teacher.name}")
-                                },
-                                modifier = Modifier.testTag("follow_teacher_${teacher.name}"),
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = if (isFollowed) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                    contentDescription = if (isFollowed) "إلغاء المتابعة" else "متابعة المدرس",
-                                    tint = if (isFollowed) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                AlQimmaBadge(
+                                    text = "${teacher.lessons.size} محاضرة",
+                                    containerColor = QimmaPrimary.copy(0.14f),
+                                    contentColor = QimmaElectric,
+                                    icon = Icons.Rounded.PlayCircle,
                                 )
+                                if (teacher.libraryItems.isNotEmpty()) {
+                                    AlQimmaBadge(
+                                        text = "${teacher.libraryItems.size} ملف",
+                                        containerColor = QimmaGold.copy(0.14f),
+                                        contentColor = QimmaGold,
+                                        icon = Icons.Rounded.PictureAsPdf,
+                                    )
+                                }
+                                if (teacher.shorts.isNotEmpty()) {
+                                    AlQimmaBadge(
+                                        text = "${teacher.shorts.size} ريل",
+                                        containerColor = AccentRose.copy(0.14f),
+                                        contentColor = AccentRose,
+                                        icon = Icons.Rounded.VideoLibrary,
+                                    )
+                                }
                             }
                         }
                     }

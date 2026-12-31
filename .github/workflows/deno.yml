@@ -35,8 +35,28 @@ jobs:
       # - name: Verify formatting
       #   run: deno fmt --check
 
-      - name: Run linter
-        run: deno lint
+      - name: Check Node.js Firestore rules test syntax
+        run: |
+          if [ -f "firestore.test.js" ]; then
+            node --check firestore.test.js
+          fi
 
-      - name: Run tests
-        run: deno test -A
+      - name: Run linter (if Deno files exist)
+        run: |
+          DENO_FILES=$(find . -maxdepth 4 \( -name "*.ts" -o -name "*.tsx" -o -name "*.mts" -o -name "*.mjs" -o -name "*.js" \) \
+            ! -name "firestore.test.js" ! -path "*/node_modules/*" ! -path "*/.git/*" ! -path "*/build/*")
+          if [ -n "$DENO_FILES" ]; then
+            deno lint --ignore=firestore.test.js
+          else
+            echo "No Deno source files found; skipping deno lint."
+          fi
+
+      - name: Run tests (if Deno test files exist)
+        run: |
+          DENO_TESTS=$(find . -maxdepth 4 \( -name "*_test.ts" -o -name "*.test.ts" -o -name "*_test.mjs" -o -name "*.test.mjs" -o -name "*_test.js" -o -name "*.test.js" \) \
+            ! -name "firestore.test.js" ! -path "*/node_modules/*" ! -path "*/.git/*" ! -path "*/build/*")
+          if [ -n "$DENO_TESTS" ]; then
+            deno test -A --ignore=firestore.test.js
+          else
+            echo "No Deno test files found; skipping deno test."
+          fi

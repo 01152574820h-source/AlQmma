@@ -773,16 +773,17 @@ private fun VipSubjectCard(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(100.dp),
-                            color = Color.White.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                            color = Color.Black.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
                         ) {
                             Text(
-                                text = "${summary.teachersCount} مدرس • ${summary.chaptersCount} فصل",
+                                text = "${summary.teachersCount} مدرس • ${summary.chaptersCount} فصل • ${summary.lessonsCount} درس",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
