@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          for f in gradlew gradle/wrapper/gradle-wrapper.properties settings.gradle.kts app/build.gradle.kts app/src/main/res/values/firebase_applet_config.xml; do
+          for f in gradlew gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties gradle/libs.versions.toml settings.gradle.kts app/build.gradle.kts app/src/main/res/values/firebase_applet_config.xml; do
             test -f "$f" || { echo "::error::$f is missing"; exit 1; }
           done
           echo "Core project files verified."
@@ -152,13 +152,13 @@ jobs:
         run: |
           set -e
           if [ -s debug.keystore.base64 ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+            sed '1s/^\xEF\xBB\xBF//' debug.keystore.base64 | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded project debug.keystore from debug.keystore.base64"
           elif [ -s app/debug.keystore.base64 ]; then
-            tr -d '\r\n ' < app/debug.keystore.base64 | base64 -d > debug.keystore
+            sed '1s/^\xEF\xBB\xBF//' app/debug.keystore.base64 | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded project debug.keystore from app/debug.keystore.base64"
           elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | sed '1s/^\xEF\xBB\xBF//' | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded project debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
           elif [ ! -f debug.keystore ]; then
             {
