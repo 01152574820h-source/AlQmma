@@ -916,125 +916,181 @@ private fun VipTeacherCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasProLesson = remember(teacher.lessons) {
+        teacher.lessons.any { it.accessEnum == AccessLevel.PRO }
+    }
+    val initial = remember(teacher.teacherName) {
+        teacher.teacherName
+            .replace("أ.", "")
+            .replace("د.", "")
+            .replace("م.", "")
+            .replace("Ms.", "")
+            .trim()
+            .take(1)
+            .ifBlank { "م" }
+    }
+
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 1.dp,
-        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.5.dp, if (hasProLesson) QimmaGold.copy(alpha = 0.55f) else QimmaElectric.copy(alpha = 0.52f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 148.dp)
+            .testTag("vip_teacher_card_${teacher.teacherName}"),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF06163B), QimmaPrimaryDeep, Color(0xFF1748A8))
+                    )
+                ),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // Subtle faded subject artwork along trailing edge
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(0.54f)
+                    .matchParentSize(),
             ) {
+                AlQimmaDrawableImage(
+                    resId = subjectBannerRes(teacher.subject),
+                    contentDescription = teacher.subject,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .fillMaxSize()
                         .background(
-                            Brush.linearGradient(
-                                listOf(accent.copy(alpha = 0.85f), QimmaPrimaryDeep)
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xFF0A2463),
+                                    Color(0xFF0A2463).copy(alpha = 0.65f),
+                                    Color(0xFF06163B).copy(alpha = 0.35f),
+                                )
                             )
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = teacher.teacherName
-                            .replace("أ.", "")
-                            .replace("د.", "")
-                            .replace("م.", "")
-                            .replace("Ms.", "")
-                            .trim()
-                            .take(1)
-                            .ifBlank { "م" },
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "مدرس المادة",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = teacher.teacherName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${teacher.subject} • $CURRENT_BATCH_YEAR",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                        )
+                )
             }
 
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = accent.copy(alpha = 0.1f),
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Icon(subjectIcon(teacher.subject), contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                        Text("الفصول المتاحة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = teacher.subject,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Black,
+                            color = QimmaGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "مع ${teacher.teacherName}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${teacher.chaptersCount} فصل • دفعة $CURRENT_BATCH_YEAR",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                        )
                     }
+
+                    // Golden-ring monogram badge on trailing side
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(64.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            .background(Brush.linearGradient(listOf(QimmaGold, Color(0xFFFFE58F))))
+                            .padding(2.5.dp)
+                            .clip(CircleShape)
+                            .background(NavyDeep),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "${teacher.chaptersCount}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = accent,
+                            text = initial,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                            color = QimmaGold,
                         )
                     }
                 }
-            }
 
-            Surface(
-                onClick = onClick,
-                shape = RoundedCornerShape(16.dp),
-                color = accent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp),
-            ) {
+                // Bottom pills row matching screenshot: green مجاني / amber مدفوع + crisp white count pill
                 Row(
-                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "اكتشف الفصول",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Surface(
+                        shape = RoundedCornerShape(100.dp),
+                        color = if (hasProLesson) Color(0xFFF59E0B) else AccentEmerald,
+                        shadowElevation = 2.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (hasProLesson) Icons.Rounded.Lock else Icons.Rounded.WorkspacePremium,
+                                contentDescription = null,
+                                tint = if (hasProLesson) Color.White else NavyDeep,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = if (hasProLesson) "مدفوع" else "مجاني",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Black,
+                                color = if (hasProLesson) Color.White else NavyDeep,
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(100.dp),
+                        color = Color.White,
+                        shadowElevation = 3.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "${teacher.lessonsCount} محاضرة",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NavyDeep,
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "دخول فصول ${teacher.teacherName}",
+                                tint = QimmaPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

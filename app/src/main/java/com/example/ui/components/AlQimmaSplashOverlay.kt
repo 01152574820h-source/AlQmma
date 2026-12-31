@@ -166,14 +166,14 @@ fun AlQimmaSplashOverlay(
                     // Glowing Crown & Open Book emblem
                     Box(
                         modifier = Modifier
-                            .size(164.dp)
-                            .clip(RoundedCornerShape(36.dp))
+                            .size(184.dp)
+                            .clip(RoundedCornerShape(40.dp))
                             .border(
-                                width = 2.dp,
+                                width = 2.5.dp,
                                 brush = Brush.linearGradient(
-                                    listOf(QimmaGold, QimmaGold.copy(alpha = 0.3f), QimmaElectric)
+                                    listOf(QimmaGold, Color(0xFFFFE58F), QimmaElectric)
                                 ),
-                                shape = RoundedCornerShape(36.dp),
+                                shape = RoundedCornerShape(40.dp),
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -189,7 +189,7 @@ fun AlQimmaSplashOverlay(
 
                     Text(
                         text = "القمة",
-                        fontSize = 54.sp,
+                        fontSize = 56.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White,
                         letterSpacing = (-1).sp,
@@ -200,10 +200,10 @@ fun AlQimmaSplashOverlay(
 
                     Text(
                         text = "ALQIMMA",
-                        fontSize = 26.sp,
+                        fontSize = 27.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = QimmaGold,
-                        letterSpacing = 4.sp,
+                        letterSpacing = 4.5.sp,
                         textAlign = TextAlign.Center,
                     )
 
@@ -212,8 +212,8 @@ fun AlQimmaSplashOverlay(
                     Text(
                         text = "مستقبلك يبدأ من هنا ..",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.94f),
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -230,24 +230,24 @@ fun AlQimmaSplashOverlay(
                     Text(
                         text = "جاري التحميل...",
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = Color.White.copy(alpha = 0.9f),
                         fontWeight = FontWeight.Bold,
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
+                            .height(12.dp)
                             .clip(RoundedCornerShape(100.dp))
                             .background(Color.White.copy(alpha = 0.16f)),
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(progress.coerceIn(0.04f, 1f))
-                                .height(10.dp)
+                                .fillMaxWidth(progress.coerceIn(0.05f, 1f))
+                                .height(12.dp)
                                 .clip(RoundedCornerShape(100.dp))
                                 .background(
                                     Brush.horizontalGradient(
-                                        listOf(QimmaGold, Color(0xFFFFD966), QimmaElectric)
+                                        listOf(QimmaGold, Color(0xFFFFE066), QimmaElectric)
                                     )
                                 ),
                         )

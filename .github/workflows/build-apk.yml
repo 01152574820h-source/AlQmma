@@ -166,7 +166,7 @@ jobs:
               echo "GitHub does not currently have \`debug.keystore.base64\` (AI Studio GitHub sync may exclude keystore files)."
               echo ""
               echo "**How to fix (pick ONE):**"
-              echo "1. **Recommended (same as \`GOOGLE_SERVICES_JSON\`):** Open **Settings → Secrets and variables → Actions → New repository secret**, set Name to \`DEBUG_KEYSTORE_BASE64\`, and paste the full contents of \`debug.keystore.base64\` from AI Studio."
+              echo "1. **Recommended:** Open **Settings → Secrets and variables → Actions → New repository secret**, set Name to \`DEBUG_KEYSTORE_BASE64\`, and paste the full contents of **\`debug.keystore.base64\`** (NOT \`google-services.json\` — Firebase is configured separately via \`GOOGLE_SERVICES_JSON\`)."
               echo "2. **Or:** Upload \`debug.keystore.base64\` directly to the root folder of this GitHub repository (**Add file → Upload files**)."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::Missing debug.keystore.base64 (root or app/) and DEBUG_KEYSTORE_BASE64 secret! Add the DEBUG_KEYSTORE_BASE64 repository secret (same way as GOOGLE_SERVICES_JSON) or upload debug.keystore.base64 to the repo root. Refusing to generate a random keystore because it breaks Firebase Google Sign-In (ERROR_INVALID_CERT_HASH)."
