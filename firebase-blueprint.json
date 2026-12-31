@@ -444,6 +444,49 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "feature", "modelName", "status", "latencyMs", "grade", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request gating private direct messaging between two students.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toName": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromName", "toUid", "toName", "status", "createdAt", "updatedAt"]
+    },
+    "DirectChat": {
+      "title": "DirectChat",
+      "description": "Private 1-to-1 chat room created after accepting a friend request.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array", "items": { "type": "string" } },
+        "participantNames": { "type": "object" },
+        "lastMessage": { "type": "string" },
+        "lastSenderUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "participantNames", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Private message between two accepted friends.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "body": { "type": "string" },
+        "replyToSnippet": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderUid", "senderName", "body", "createdAt"]
     }
   },
   "firestore": {
@@ -554,6 +597,18 @@
     "/ai_usage_logs/{logId}": {
       "schema": { "$ref": "AiUsageLog" },
       "description": "Immutable non-PII AI telemetry logs readable only by admins."
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "FriendRequest" },
+      "description": "Friend requests gating private direct messaging."
+    },
+    "/direct_chats/{chatId}": {
+      "schema": { "$ref": "DirectChat" },
+      "description": "Private 1-to-1 chat threads between accepted friends."
+    },
+    "/direct_chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "DirectMessage" },
+      "description": "Private messages readable only by thread participants."
     }
   }
 }

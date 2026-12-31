@@ -154,11 +154,23 @@ jobs:
           if [ -s debug.keystore.base64 ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Decoded project debug.keystore from debug.keystore.base64"
+          elif [ -s app/debug.keystore.base64 ]; then
+            tr -d '\r\n ' < app/debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Decoded project debug.keystore from app/debug.keystore.base64"
           elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded project debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
           elif [ ! -f debug.keystore ]; then
-            echo "::error::Missing debug.keystore.base64 and DEBUG_KEYSTORE_BASE64 secret! Refusing to generate a random keystore because it breaks Firebase Google Sign-In (ERROR_INVALID_CERT_HASH)."
+            {
+              echo "### ❌ Missing Signing Keystore (\`debug.keystore.base64\`)"
+              echo "GitHub repository is missing \`debug.keystore.base64\` (common when uploading files manually instead of syncing via AI Studio GitHub button)."
+              echo ""
+              echo "**How to fix (pick ONE):**"
+              echo "1. **Easiest:** Push/sync the project using AI Studio's **GitHub** button so \`debug.keystore.base64\` is included automatically."
+              echo "2. **Or:** Upload \`debug.keystore.base64\` from the project root to the root of this GitHub repository."
+              echo "3. **Or:** Add a repository secret named \`DEBUG_KEYSTORE_BASE64\` containing the contents of \`debug.keystore.base64\` under **Settings → Secrets and variables → Actions**."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Missing debug.keystore.base64 (root or app/) and DEBUG_KEYSTORE_BASE64 secret! Upload debug.keystore.base64 or sync via AI Studio GitHub button. Refusing to generate a random keystore because it breaks Firebase Google Sign-In (ERROR_INVALID_CERT_HASH)."
             exit 1
           fi
           KS_INFO=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey)

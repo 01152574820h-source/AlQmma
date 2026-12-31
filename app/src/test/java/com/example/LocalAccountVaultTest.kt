@@ -123,6 +123,6 @@ class LocalAccountVaultTest {
                     lesson.videoUrl.startsWith("https://www.youtube.com/@"),
             )
         }
-        assertNotNull(CurriculumSeed.localBundledCompetitions().firstOrNull())
+        assertTrue(CurriculumSeed.localBundledCompetitions().isEmpty())
     }
 }

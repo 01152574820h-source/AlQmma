@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
@@ -82,6 +83,7 @@ fun NotificationsScreen(
     onOpenLessonId: (String) -> Unit,
     onOpenExamId: (String) -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenFriends: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     var selectedCategory by remember { mutableStateOf<AppNotificationCategory?>(null) }
@@ -181,12 +183,14 @@ fun NotificationsScreen(
                         AppNotificationCategory.ADMIN -> Icons.Rounded.Campaign to AccentRose
                         AppNotificationCategory.APP_UPDATE -> Icons.Rounded.SystemUpdate to AccentEmerald
                         AppNotificationCategory.STUDY_REMINDER -> Icons.Rounded.Schedule to QimmaPrimary
+                        AppNotificationCategory.FRIENDS -> Icons.Rounded.PersonAdd to QimmaGold
                     }
 
                     Surface(
                         onClick = {
                             onMarkRead(item.id)
                             when {
+                                item.targetFriendsTab -> onOpenFriends()
                                 item.targetLessonId != null -> onOpenLessonId(item.targetLessonId)
                                 item.targetExamId != null -> onOpenExamId(item.targetExamId)
                                 item.targetLibraryId != null -> onOpenLibrary()
@@ -297,6 +301,9 @@ fun NotificationsScreen(
                     }
                     NotificationPrefRow("تذكيرات الدراسة الاختيارية", draft.studyRemindersEnabled) {
                         draft = draft.copy(studyRemindersEnabled = it)
+                    }
+                    NotificationPrefRow("طلبات الصداقة الواردة", draft.friendsEnabled) {
+                        draft = draft.copy(friendsEnabled = it)
                     }
                 }
             },

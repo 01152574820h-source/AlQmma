@@ -1408,30 +1408,7 @@ object CurriculumSeed {
         )
     }
 
-    @Suppress("UNCHECKED_CAST")
-    fun localBundledCompetitions(): List<Competition> = sampleCompetitions("local").map { (id, m) ->
-        val qs = (m["questions"] as? List<Map<String, Any?>>).orEmpty().map { q ->
-            ExamQuestion(
-                text = q["text"] as? String ?: "",
-                options = (q["options"] as? List<String>).orEmpty(),
-                correctIndex = (q["correctIndex"] as? Number)?.toLong() ?: 0L,
-                explanation = q["explanation"] as? String ?: "",
-            )
-        }
-        Competition(
-            id = id,
-            title = m["title"] as? String ?: "",
-            subject = m["subject"] as? String ?: "",
-            grade = m["grade"] as? String ?: GradeScope.ALL.name,
-            track = m["track"] as? String ?: Track.GENERAL.name,
-            durationMinutes = (m["durationMinutes"] as? Number)?.toLong() ?: 5L,
-            prizeBadge = m["prizeBadge"] as? String ?: "",
-            status = m["status"] as? String ?: CompetitionStatus.ACTIVE.name,
-            participantCount = (m["participantCount"] as? Number)?.toLong() ?: 0L,
-            questionCount = qs.size.toLong(),
-            questions = qs,
-        )
-    }
+    fun localBundledCompetitions(): List<Competition> = emptyList()
 
     fun localBundledShorts(): List<StudyShort> = sampleShorts("local").map { (id, m) ->
         StudyShort(

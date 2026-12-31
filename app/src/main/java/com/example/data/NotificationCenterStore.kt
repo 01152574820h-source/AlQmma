@@ -9,6 +9,7 @@ enum class AppNotificationCategory(val labelAr: String) {
     ADMIN("إعلانات الإدارة"),
     APP_UPDATE("تحديثات التطبيق"),
     STUDY_REMINDER("تذكيرات الدراسة"),
+    FRIENDS("طلبات الصداقة"),
 }
 
 data class AppNotificationItem(
@@ -20,6 +21,7 @@ data class AppNotificationItem(
     val targetLessonId: String? = null,
     val targetExamId: String? = null,
     val targetLibraryId: String? = null,
+    val targetFriendsTab: Boolean = false,
     val isRead: Boolean = false,
 )
 
@@ -30,6 +32,7 @@ data class NotificationPreferences(
     val adminEnabled: Boolean = true,
     val appUpdatesEnabled: Boolean = true,
     val studyRemindersEnabled: Boolean = false,
+    val friendsEnabled: Boolean = true,
 ) {
     fun allows(category: AppNotificationCategory): Boolean = when (category) {
         AppNotificationCategory.LECTURE -> lecturesEnabled
@@ -38,6 +41,7 @@ data class NotificationPreferences(
         AppNotificationCategory.ADMIN -> adminEnabled
         AppNotificationCategory.APP_UPDATE -> appUpdatesEnabled
         AppNotificationCategory.STUDY_REMINDER -> studyRemindersEnabled
+        AppNotificationCategory.FRIENDS -> friendsEnabled
     }
 }
 
@@ -56,6 +60,7 @@ object NotificationCenterEngine {
         preferences: NotificationPreferences,
         readIds: Set<String>,
         dismissedIds: Set<String>,
+        pendingFriendRequests: List<FriendRequest> = emptyList(),
     ): List<AppNotificationItem> {
         val out = LinkedHashMap<String, AppNotificationItem>()
 
@@ -153,6 +158,22 @@ object NotificationCenterEngine {
             }
         }
 
+        if (preferences.allows(AppNotificationCategory.FRIENDS)) {
+            pendingFriendRequests.filter { it.status == "PENDING" }.forEach { req ->
+                val id = "fr_${req.id}"
+                if (id in dismissedIds) return@forEach
+                out[id] = AppNotificationItem(
+                    id = id,
+                    category = AppNotificationCategory.FRIENDS,
+                    title = "طلب صداقة جديد من ${req.fromName.ifBlank { "طالب القمة" }}",
+                    body = "افتح قسم الأصدقاء والخاص لقبول الطلب أو رفضه وبدء المحادثة الخاصة.",
+                    timestampMs = req.createdAt?.toDate()?.time ?: 0L,
+                    targetFriendsTab = true,
+                    isRead = id in readIds,
+                )
+            }
+        }
+
         return out.values.sortedByDescending { it.timestampMs }
     }
 }
@@ -205,6 +226,7 @@ object NotificationCenterStore {
             adminEnabled = prefs.getBoolean(prefKey(accountKey, "admin"), true),
             appUpdatesEnabled = prefs.getBoolean(prefKey(accountKey, "updates"), true),
             studyRemindersEnabled = prefs.getBoolean(prefKey(accountKey, "reminders"), false),
+            friendsEnabled = prefs.getBoolean(prefKey(accountKey, "friends"), true),
         )
     }
 
@@ -216,6 +238,7 @@ object NotificationCenterStore {
             .putBoolean(prefKey(accountKey, "admin"), value.adminEnabled)
             .putBoolean(prefKey(accountKey, "updates"), value.appUpdatesEnabled)
             .putBoolean(prefKey(accountKey, "reminders"), value.studyRemindersEnabled)
+            .putBoolean(prefKey(accountKey, "friends"), value.friendsEnabled)
             .apply()
     }
 }

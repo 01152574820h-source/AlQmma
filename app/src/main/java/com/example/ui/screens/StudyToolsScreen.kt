@@ -585,6 +585,73 @@ private fun LibraryTab(
                                                 fontWeight = FontWeight.Bold,
                                             )
                                         }
+                                    } else if (!locked && !isRealPdfCached && !isSaved) {
+                                        Surface(
+                                            onClick = {
+                                                if (canRealDownload) {
+                                                    activeDownloads[item.id] = DownloadProgress(progress = 0.04f)
+                                                    scope.launch {
+                                                        OfflineMediaManager.downloadPdfToAppCache(
+                                                            context = context,
+                                                            itemId = item.id,
+                                                            rawUrl = item.pdfUrl,
+                                                            onProgressDetail = { dp ->
+                                                                activeDownloads[item.id] = dp
+                                                            },
+                                                        ).onSuccess { file ->
+                                                            activeDownloads.remove(item.id)
+                                                            cachedSizes[item.id] = file.length()
+                                                            savedFlags[item.id] = true
+                                                            WatchAndDownloadStore.saveStudySheetOffline(context, item)
+                                                            onNotify("تم تنزيل «${item.title}» (${OfflineMediaManager.formatBytes(file.length())}) • متاح أوفلاين ✓")
+                                                        }.onFailure { err ->
+                                                            activeDownloads.remove(item.id)
+                                                            WatchAndDownloadStore.saveStudySheetOffline(context, item)
+                                                            savedFlags[item.id] = true
+                                                            onNotify(err.message ?: "تعذّر تنزيل الملف مباشرة — تم حفظ الملخص أوفلاين")
+                                                        }
+                                                    }
+                                                } else {
+                                                    WatchAndDownloadStore.downloadLibraryItem(context, item)
+                                                        .onSuccess { msg ->
+                                                            savedFlags[item.id] = true
+                                                            onNotify(msg)
+                                                        }
+                                                        .onFailure {
+                                                            onNotify("تعذّر التنزيل حالياً")
+                                                        }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = StatusSuccessDark.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, StatusSuccessDark.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("library_free_download_btn_${item.id}"),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Download,
+                                                    contentDescription = null,
+                                                    tint = StatusSuccessDark,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = "تحميل مجاني للقراءة بدون نت",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = StatusSuccessDark,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

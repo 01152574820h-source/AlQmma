@@ -694,4 +694,47 @@ data class AiUsageLog(
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
 
+@Keep
+@IgnoreExtraProperties
+data class FriendRequest(
+    @DocumentId val id: String = "",
+    val fromUid: String = "",
+    val fromName: String = "",
+    val toUid: String = "",
+    val toName: String = "",
+    val status: String = "PENDING", // PENDING | ACCEPTED | REJECTED
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class DirectChat(
+    @DocumentId val id: String = "",
+    val participantIds: List<String> = emptyList(),
+    val participantNames: Map<String, String> = emptyMap(),
+    val lastMessage: String = "",
+    val lastSenderUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class DirectMessage(
+    @DocumentId val id: String = "",
+    val chatId: String = "",
+    val senderUid: String = "",
+    val senderName: String = "",
+    val body: String = "",
+    val replyToSnippet: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
+fun canonicalPairId(uidA: String, uidB: String): String {
+    val cleanA = uidA.trim().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(60)
+    val cleanB = uidB.trim().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(60)
+    return if (cleanA <= cleanB) "${cleanA}__${cleanB}" else "${cleanB}__${cleanA}"
+}
+
 const val OWNER_EMAIL = "01152574820h@gmail.com"

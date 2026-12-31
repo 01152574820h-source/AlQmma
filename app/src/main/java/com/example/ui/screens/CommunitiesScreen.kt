@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Verified
@@ -57,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,11 +80,16 @@ import com.example.data.COMMUNITY_REACTION_EMOJIS
 import com.example.data.Community
 import com.example.data.CommunityMessage
 import com.example.data.CommunityType
+import com.example.data.DirectChat
+import com.example.data.DirectMessage
 import com.example.data.EgyptLocations
+import com.example.data.FriendRequest
+import com.example.data.LeaderboardEntry
 import com.example.data.OWNER_USERNAME
 import com.example.data.StudentLocation
 import com.example.data.UserProfile
 import com.example.data.UserRole
+import com.example.data.canonicalPairId
 import com.example.ui.components.AlQimmaBadge
 import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaEmptyState
@@ -129,7 +136,36 @@ fun CommunitiesScreen(
     isGuestMode: Boolean = false,
     onRequireSignIn: (() -> Unit)? = null,
     onOpenCompetitions: (() -> Unit)? = null,
+    isOnline: Boolean = true,
+    onRequireOnline: () -> Unit = {},
+    initialTab: Int = 0,
+    leaderboardEntries: List<LeaderboardEntry> = emptyList(),
+    incomingRequests: List<FriendRequest> = emptyList(),
+    outgoingRequests: List<FriendRequest> = emptyList(),
+    directChats: List<DirectChat> = emptyList(),
+    activeDirectChat: DirectChat? = null,
+    directMessagesState: UiState<List<DirectMessage>> = UiState.Success(emptyList()),
+    onSelectDirectChat: (DirectChat?) -> Unit = {},
+    onSendFriendRequest: (String, String) -> Unit = { _, _ -> },
+    onRespondFriendRequest: (FriendRequest, Boolean) -> Unit = { _, _ -> },
+    onOpenDirectChat: (String, String) -> Unit = { _, _ -> },
+    onSendDirectMessage: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
+    if (activeDirectChat != null) {
+        DirectChatThreadScreen(
+            chat = activeDirectChat,
+            currentUid = profile?.userId.orEmpty(),
+            isOnline = isOnline,
+            messagesState = directMessagesState,
+            onRequireOnline = onRequireOnline,
+            onBack = { onSelectDirectChat(null) },
+            onSendMessage = { body, replySnippet ->
+                onSendDirectMessage(activeDirectChat.id, body, replySnippet)
+            },
+        )
+        return
+    }
+
     if (activeCommunity != null) {
         CommunityChatScreen(
             community = activeCommunity,
@@ -137,11 +173,18 @@ fun CommunitiesScreen(
             isAdmin = isAdmin,
             isGuestMode = isGuestMode,
             isMember = isMemberOfActive,
+            isOnline = isOnline,
+            onRequireOnline = onRequireOnline,
             onRequireSignIn = onRequireSignIn,
             messagesState = messagesState,
             reactionsByMessage = reactionsByMessage,
             myReactions = myReactions,
             onToggleReaction = onToggleReaction,
+            incomingRequests = incomingRequests,
+            outgoingRequests = outgoingRequests,
+            directChats = directChats,
+            onSendFriendRequest = onSendFriendRequest,
+            onOpenDirectChat = onOpenDirectChat,
             onBack = { onOpenCommunity(null) },
             onJoin = { onJoinCommunity(activeCommunity) },
             onLeave = { onLeaveCommunity(activeCommunity.id) },
@@ -151,14 +194,25 @@ fun CommunitiesScreen(
         return
     }
 
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     var searchQuery by remember { mutableStateOf("") }
     var showLocationEditor by remember { mutableStateOf(false) }
     var draftLocation by remember(studentLocation) { mutableStateOf(studentLocation) }
 
     val hasPro = profile?.hasProAccess == true
     val q = searchQuery.trim()
-    val tabLabels = listOf("الكل", "مدرستي ومنطقتي", "المواد", "القنوات")
+    val pendingIncomingCount = remember(incomingRequests) {
+        incomingRequests.count { it.status == "PENDING" }
+    }
+    val tabLabels = remember(pendingIncomingCount) {
+        listOf(
+            "الكل",
+            "مدرستي ومنطقتي",
+            "المواد",
+            "القنوات",
+            if (pendingIncomingCount > 0) "الأصدقاء والخاص ($pendingIncomingCount)" else "الأصدقاء والخاص",
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         PrimaryScrollableTabRow(
@@ -237,6 +291,26 @@ fun CommunitiesScreen(
                     }
                 }
             }
+        }
+
+        if (tab == 4) {
+            FriendsChatContent(
+                currentUid = profile?.userId.orEmpty(),
+                searchQuery = searchQuery,
+                isGuestMode = isGuestMode,
+                isOnline = isOnline,
+                onRequireOnline = onRequireOnline,
+                onRequireSignIn = onRequireSignIn,
+                leaderboardEntries = leaderboardEntries,
+                incomingRequests = incomingRequests,
+                outgoingRequests = outgoingRequests,
+                directChats = directChats,
+                onSendFriendRequest = onSendFriendRequest,
+                onRespondFriendRequest = onRespondFriendRequest,
+                onOpenDirectChat = onOpenDirectChat,
+                onSelectExistingChat = { onSelectDirectChat(it) },
+            )
+            return@Column
         }
 
         when (communitiesState) {
@@ -572,11 +646,18 @@ private fun CommunityChatScreen(
     isAdmin: Boolean,
     isGuestMode: Boolean = false,
     isMember: Boolean = false,
+    isOnline: Boolean = true,
+    onRequireOnline: () -> Unit = {},
     onRequireSignIn: (() -> Unit)? = null,
     messagesState: UiState<List<CommunityMessage>>,
     reactionsByMessage: Map<String, Map<String, Int>> = emptyMap(),
     myReactions: Map<String, String> = emptyMap(),
     onToggleReaction: (String, String) -> Unit = { _, _ -> },
+    incomingRequests: List<FriendRequest> = emptyList(),
+    outgoingRequests: List<FriendRequest> = emptyList(),
+    directChats: List<DirectChat> = emptyList(),
+    onSendFriendRequest: (String, String) -> Unit = { _, _ -> },
+    onOpenDirectChat: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onJoin: () -> Unit,
     onLeave: () -> Unit,
@@ -592,6 +673,24 @@ private fun CommunityChatScreen(
 
     val isChannel = community.typeEnum == CommunityType.CHANNEL
     val canPost = !isGuestMode && (isAdmin || !isChannel)
+
+    // Auto-join students into official channels so membership is mandatory and seamless.
+    LaunchedEffect(community.id, isChannel, isMember, isGuestMode, isOnline) {
+        if (isChannel && !isMember && !isGuestMode && isOnline) {
+            onJoin()
+        }
+    }
+
+    val acceptedPairIds = remember(incomingRequests, outgoingRequests, directChats) {
+        val set = mutableSetOf<String>()
+        incomingRequests.filter { it.status == "ACCEPTED" }.forEach { set.add(it.id) }
+        outgoingRequests.filter { it.status == "ACCEPTED" }.forEach { set.add(it.id) }
+        directChats.forEach { set.add(it.id) }
+        set
+    }
+    val pendingOutPairIds = remember(outgoingRequests) {
+        outgoingRequests.filter { it.status == "PENDING" }.map { it.id }.toSet()
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
@@ -661,7 +760,14 @@ private fun CommunityChatScreen(
                         )
                     }
                 }
-                if (isMember) {
+                if (isChannel) {
+                    AlQimmaBadge(
+                        text = "عضو رسمي إلزامي",
+                        containerColor = QimmaGold.copy(alpha = 0.16f),
+                        contentColor = QimmaGold,
+                        icon = Icons.Rounded.Lock,
+                    )
+                } else if (isMember) {
                     OutlinedButton(
                         onClick = { pendingLeaveConfirm = true },
                         border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.6f)),
@@ -673,13 +779,13 @@ private fun CommunityChatScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "مشترك",
+                            contentDescription = "منضم",
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isChannel) "مشترك" else "منضم", fontWeight = FontWeight.Bold)
+                        Text("منضم", fontWeight = FontWeight.Bold)
                     }
-                } else if (!isChannel) {
+                } else {
                     AlQimmaGradientButton(
                         text = "انضمام",
                         onClick = onJoin,
@@ -983,6 +1089,55 @@ private fun CommunityChatScreen(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
+                                            if (!isMine && !isAdminMsg && msg.authorUid.isNotBlank() && currentUid.isNotBlank()) {
+                                                val pairId = canonicalPairId(currentUid, msg.authorUid)
+                                                val isFriend = pairId in acceptedPairIds
+                                                val isPending = pairId in pendingOutPairIds
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = if (isFriend) AccentEmerald.copy(alpha = 0.14f) else QimmaGold.copy(alpha = 0.14f),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isFriend) AccentEmerald.copy(alpha = 0.5f) else QimmaGold.copy(alpha = 0.5f),
+                                                    ),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .clip(RoundedCornerShape(50))
+                                                        .clickable(enabled = !isPending) {
+                                                            if (!isOnline) {
+                                                                onRequireOnline()
+                                                            } else if (isFriend) {
+                                                                onOpenDirectChat(msg.authorUid, msg.authorName)
+                                                            } else {
+                                                                onSendFriendRequest(msg.authorUid, msg.authorName)
+                                                            }
+                                                        }
+                                                        .testTag("msg_friend_action_${msg.id}"),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.PersonAdd,
+                                                            contentDescription = null,
+                                                            tint = if (isFriend) AccentEmerald else QimmaGold,
+                                                            modifier = Modifier.size(14.dp),
+                                                        )
+                                                        Text(
+                                                            text = when {
+                                                                isFriend -> "مراسلة"
+                                                                isPending -> "مُرسل"
+                                                                else -> "طلب صداقة"
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (isFriend) AccentEmerald else QimmaGold,
+                                                            fontWeight = FontWeight.Bold,
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                         IconButton(
                                             onClick = {
@@ -1009,6 +1164,9 @@ private fun CommunityChatScreen(
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
             if (canPost) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    if (!isOnline) {
+                        OfflineMessagingBanner(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    }
                     if (!isChannel) {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -1090,12 +1248,14 @@ private fun CommunityChatScreen(
                             placeholder = {
                                 Text(
                                     when {
+                                        !isOnline -> "اتصل بالإنترنت لإرسال الرسائل والردود"
                                         isChannel -> "اكتب منشوراً للقناة..."
                                         replyTarget != null -> "اكتب ردك هنا..."
                                         else -> "اكتب رسالة للمجموعة..."
                                     }
                                 )
                             },
+                            enabled = isOnline,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("community_message_input"),
@@ -1104,18 +1264,20 @@ private fun CommunityChatScreen(
                         )
                         IconButton(
                             onClick = {
-                                if (text.isNotBlank()) {
+                                if (!isOnline) {
+                                    onRequireOnline()
+                                } else if (text.isNotBlank()) {
                                     onSendMessage(text, replyTarget)
                                     text = ""
                                     replyTarget = null
                                 }
                             },
-                            enabled = text.isNotBlank(),
+                            enabled = text.isNotBlank() || !isOnline,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (text.isNotBlank()) QimmaPrimary
+                                    if (isOnline && text.isNotBlank()) QimmaPrimary
                                     else MaterialTheme.colorScheme.surfaceContainerHigh
                                 )
                                 .testTag("community_send_button"),
@@ -1123,48 +1285,29 @@ private fun CommunityChatScreen(
                             Icon(
                                 Icons.AutoMirrored.Rounded.Send,
                                 contentDescription = "إرسال",
-                                tint = if (text.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (isOnline && text.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
             } else if (isChannel) {
-                if (!isMember) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        AlQimmaGradientButton(
-                            text = "انضمام للقناة",
-                            icon = Icons.Rounded.Campaign,
-                            goldAccent = true,
-                            onClick = onJoin,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 50.dp)
-                                .testTag("community_join_button"),
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TelegramVerifiedCircle(size = 16.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "مشترك • النشر للمالك (@$OWNER_USERNAME) فقط، تفاعل أسفل أي منشور",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TelegramVerifiedCircle(size = 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "عضو رسمي إلزامي • النشر للمالك (@$OWNER_USERNAME) فقط، تفاعل أسفل أي منشور",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             } else {
                 Row(
@@ -1194,7 +1337,7 @@ private fun CommunityChatScreen(
         }
     }
 
-    if (pendingLeaveConfirm) {
+    if (pendingLeaveConfirm && !isChannel) {
         AlertDialog(
             onDismissRequest = { pendingLeaveConfirm = false },
             icon = {

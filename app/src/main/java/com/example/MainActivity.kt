@@ -111,6 +111,7 @@ import com.example.core.suppressAutoSignInThisSession
 import com.example.data.AlQimmaRepository
 import com.example.data.Community
 import com.example.data.CurriculumFilter
+import com.example.data.DirectChat
 import com.example.data.EgyptLocations
 import com.example.data.Exam
 import com.example.data.Grade
@@ -721,6 +722,10 @@ private fun AuthenticatedShell(
     val aiSessionsState by vm.aiSessionsState.collectAsStateWithLifecycle()
     val aiTasksState by vm.aiTasksState.collectAsStateWithLifecycle()
     val aiUsageLogsState by vm.aiUsageLogsState.collectAsStateWithLifecycle()
+    val incomingFriendRequestsState by vm.incomingFriendRequestsState.collectAsStateWithLifecycle()
+    val outgoingFriendRequestsState by vm.outgoingFriendRequestsState.collectAsStateWithLifecycle()
+    val directChatsState by vm.directChatsState.collectAsStateWithLifecycle()
+    val activeDirectMessagesState by vm.activeDirectMessagesState.collectAsStateWithLifecycle()
     val shortSubmissionsState by vm.shortSubmissionsState.collectAsStateWithLifecycle()
     val activeReelCommentsState by vm.activeReelCommentsState.collectAsStateWithLifecycle()
     val competitionsState by vm.competitionsState.collectAsStateWithLifecycle()
@@ -767,7 +772,7 @@ private fun AuthenticatedShell(
     val notifDismissedIds = remember(uid, notifRefresh) { NotificationCenterStore.getDismissedIds(context, uid) }
     val realNotifications = remember(
         announcementsState, lessonsState, libraryState, examsState, myTicketsState, myQuestionsState,
-        notifPrefs, notifReadIds, notifDismissedIds,
+        incomingFriendRequestsState, notifPrefs, notifReadIds, notifDismissedIds,
     ) {
         NotificationCenterEngine.buildNotifications(
             announcements = (announcementsState as? UiState.Success)?.data.orEmpty(),
@@ -779,6 +784,7 @@ private fun AuthenticatedShell(
             preferences = notifPrefs,
             readIds = notifReadIds,
             dismissedIds = notifDismissedIds,
+            pendingFriendRequests = (incomingFriendRequestsState as? UiState.Success)?.data.orEmpty(),
         )
     }
     val unreadNotificationsCount = remember(realNotifications) { realNotifications.count { !it.isRead } }
@@ -795,10 +801,16 @@ private fun AuthenticatedShell(
     var activeExam by remember { mutableStateOf<Exam?>(null) }
     var activeLesson by remember { mutableStateOf<Lesson?>(null) }
     var activeCommunity by remember { mutableStateOf<Community?>(null) }
+    var activeDirectChat by remember { mutableStateOf<DirectChat?>(null) }
+    var communitiesInitialTab by rememberSaveable { mutableIntStateOf(0) }
 
     val openCommunity: (Community?) -> Unit = { comm ->
         activeCommunity = comm
         vm.selectCommunity(comm?.id)
+    }
+    val selectDirectChat: (DirectChat?) -> Unit = { chat ->
+        activeDirectChat = chat
+        vm.selectDirectChat(chat?.id)
     }
 
     val showOwnerOverlay = showOwnerDashboard && isAdmin
@@ -1140,6 +1152,13 @@ private fun AuthenticatedShell(
                             showNotifications = false
                             toolsInitialTab = 0
                         },
+                        onOpenFriends = {
+                            showNotifications = false
+                            openCommunity(null)
+                            selectDirectChat(null)
+                            communitiesInitialTab = 4
+                            selectedTab = TAB_COMMUNITIES
+                        },
                     )
                 }
             } else if (showTeachers) {
@@ -1463,6 +1482,20 @@ private fun AuthenticatedShell(
                                                     setOf(liveActiveCommunity.id)
                                                 } else emptySet()
                                             }
+                                            val incomingReqs = (incomingFriendRequestsState as? UiState.Success)?.data.orEmpty()
+                                            val outgoingReqs = (outgoingFriendRequestsState as? UiState.Success)?.data.orEmpty()
+                                            val directChats = (directChatsState as? UiState.Success)?.data.orEmpty()
+                                            val leaderboardList = (leaderboardState as? UiState.Success)?.data.orEmpty()
+                                            val liveActiveDirectChat = remember(activeDirectChat, directChats) {
+                                                activeDirectChat?.let { sel ->
+                                                    directChats.firstOrNull { it.id == sel.id } ?: sel
+                                                }
+                                            }
+                                            val notifyRequireOnline: () -> Unit = {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("يجب الاتصال بالإنترنت لإرسال الرسائل والردود")
+                                                }
+                                            }
                                             CommunitiesScreen(
                                                 profile = profile,
                                                 isAdmin = isAdmin && !previewAsStudent,
@@ -1475,15 +1508,19 @@ private fun AuthenticatedShell(
                                                 },
                                                 onLeaveCommunity = { commId -> vm.leaveCommunity(commId) },
                                                 onSendMessage = { comm, body, replyTo ->
-                                                    vm.sendCommunityMessage(
-                                                        community = comm,
-                                                        authorName = profile?.displayName ?: displayName,
-                                                        authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
-                                                        body = body,
-                                                        replyToMessageId = replyTo?.id.orEmpty(),
-                                                        replyToAuthorName = replyTo?.authorName.orEmpty(),
-                                                        replyToSnippet = replyTo?.body?.trim()?.take(180).orEmpty(),
-                                                    )
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        vm.sendCommunityMessage(
+                                                            community = comm,
+                                                            authorName = profile?.displayName ?: displayName,
+                                                            authorRole = if (isAdmin && !previewAsStudent) UserRole.ADMIN else UserRole.STUDENT,
+                                                            body = body,
+                                                            replyToMessageId = replyTo?.id.orEmpty(),
+                                                            replyToAuthorName = replyTo?.authorName.orEmpty(),
+                                                            replyToSnippet = replyTo?.body?.trim()?.take(180).orEmpty(),
+                                                        )
+                                                    }
                                                 },
                                                 onDeleteMessage = { commId, msgId ->
                                                     vm.deleteCommunityMessage(commId, msgId)
@@ -1510,6 +1547,63 @@ private fun AuthenticatedShell(
                                                 },
                                                 onOpenRedeemCode = { showRedeemDialog = true },
                                                 onOpenCompetitions = { showCompetitions = true },
+                                                isOnline = networkStatus.isOnline,
+                                                onRequireOnline = notifyRequireOnline,
+                                                initialTab = communitiesInitialTab,
+                                                leaderboardEntries = leaderboardList,
+                                                incomingRequests = incomingReqs,
+                                                outgoingRequests = outgoingReqs,
+                                                directChats = directChats,
+                                                activeDirectChat = liveActiveDirectChat,
+                                                directMessagesState = activeDirectMessagesState,
+                                                onSelectDirectChat = selectDirectChat,
+                                                onSendFriendRequest = { toUid, toName ->
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        vm.sendFriendRequest(
+                                                            fromName = profile?.displayName?.ifBlank { displayName } ?: displayName,
+                                                            toUid = toUid,
+                                                            toName = toName,
+                                                        )
+                                                    }
+                                                },
+                                                onRespondFriendRequest = { req, accept ->
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        vm.respondFriendRequest(req, accept)
+                                                    }
+                                                },
+                                                onOpenDirectChat = { otherUid, otherName ->
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        val myName = profile?.displayName?.ifBlank { displayName } ?: displayName
+                                                        vm.openOrCreateDirectChat(otherUid, otherName, myName) { chatId ->
+                                                            openCommunity(null)
+                                                            selectDirectChat(
+                                                                DirectChat(
+                                                                    id = chatId,
+                                                                    participantIds = listOf(uid, otherUid),
+                                                                    participantNames = mapOf(uid to myName, otherUid to otherName),
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                                onSendDirectMessage = { chatId, body, replySnippet ->
+                                                    if (!networkStatus.isOnline) {
+                                                        notifyRequireOnline()
+                                                    } else {
+                                                        vm.sendDirectMessage(
+                                                            chatId = chatId,
+                                                            senderName = profile?.displayName?.ifBlank { displayName } ?: displayName,
+                                                            body = body,
+                                                            replyToSnippet = replySnippet,
+                                                        )
+                                                    }
+                                                },
                                             )
                                         }
 

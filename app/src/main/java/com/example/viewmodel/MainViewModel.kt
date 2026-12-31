@@ -198,6 +198,23 @@ class MainViewModel(
             if (!admin) flowOf(emptyList()) else repository.observeAiUsageLogs(uid)
         }.toUiState("تعذر تحميل إحصائيات الذكاء الاصطناعي")
 
+    private val _selectedDirectChatId = MutableStateFlow<String?>(null)
+
+    val incomingFriendRequestsState: StateFlow<UiState<List<com.example.data.FriendRequest>>> =
+        repository.observeIncomingFriendRequests(uid).toUiState("تعذر تحميل طلبات الصداقة الواردة")
+
+    val outgoingFriendRequestsState: StateFlow<UiState<List<com.example.data.FriendRequest>>> =
+        repository.observeOutgoingFriendRequests(uid).toUiState("تعذر تحميل طلبات الصداقة المرسلة")
+
+    val directChatsState: StateFlow<UiState<List<com.example.data.DirectChat>>> =
+        repository.observeDirectChats(uid).toUiState("تعذر تحميل المحادثات الخاصة")
+
+    val activeDirectMessagesState: StateFlow<UiState<List<com.example.data.DirectMessage>>> =
+        _selectedDirectChatId.flatMapLatest { chatId ->
+            if (chatId.isNullOrBlank()) flowOf(emptyList())
+            else repository.observeDirectMessages(uid, chatId)
+        }.toUiState("تعذر تحميل الرسائل الخاصة")
+
     val allEssaySubmissionsState: StateFlow<UiState<List<EssaySubmission>>> =
         isAdminState.flatMapLatest { admin ->
             if (!admin) flowOf(emptyList()) else repository.observeAllEssaySubmissions(uid)
@@ -1069,6 +1086,52 @@ class MainViewModel(
                     errorCode = errorCode,
                     grade = grade,
                 )
+            }
+        }
+    }
+
+    fun selectDirectChat(chatId: String?) {
+        _selectedDirectChatId.value = chatId
+    }
+
+    fun sendFriendRequest(fromName: String, toUid: String, toName: String) {
+        runMutation("تم إرسال طلب الصداقة ✓") {
+            repository.sendFriendRequest(fromName, toUid, toName)
+        }
+    }
+
+    fun respondFriendRequest(request: com.example.data.FriendRequest, accept: Boolean) {
+        viewModelScope.launch {
+            val res = repository.respondFriendRequest(request, accept)
+            res.onSuccess { chatId ->
+                if (accept && !chatId.isNullOrBlank()) {
+                    _toastMessage.value = "تم قبول الصداقة! يمكنك المراسلة الخاصة الآن ✓"
+                } else {
+                    _toastMessage.value = "تم رفض طلب الصداقة"
+                }
+            }.onFailure { err ->
+                _toastMessage.value = err.message ?: "تعذر تحديث طلب الصداقة"
+            }
+        }
+    }
+
+    fun openOrCreateDirectChat(otherUid: String, otherName: String, myName: String, onReady: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.ensureDirectChat(otherUid, otherName, myName)
+            res.onSuccess { chatId ->
+                _selectedDirectChatId.value = chatId
+                onReady(chatId)
+            }.onFailure { err ->
+                _toastMessage.value = err.message ?: "يجب قبول طلب الصداقة أولاً لفتح المحادثة الخاصة"
+            }
+        }
+    }
+
+    fun sendDirectMessage(chatId: String, senderName: String, body: String, replyToSnippet: String = "") {
+        viewModelScope.launch {
+            val res = repository.sendDirectMessage(chatId, senderName, body, replyToSnippet)
+            res.onFailure { err ->
+                _toastMessage.value = err.message ?: "تعذر إرسال الرسالة الخاصة — تحقق من الاتصال بالإنترنت"
             }
         }
     }

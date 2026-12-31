@@ -990,6 +990,97 @@ test("AI Agent sessions and tasks are strictly owner-isolated; AI usage logs are
   await assertFails(admin.collection("ai_usage_logs").doc("ai_1").delete());
 });
 
+test("Official channels cannot be left by students; friend requests gate private direct chats", async () => {
+  const admin = ownerDb();
+  const sDb = studentDb(STUDENT_UID);
+  const oDb = studentDb(OTHER_UID);
+  const thirdDb = studentDb("student_3");
+  const now = pastDate(5000);
+
+  // Admin creates an official CHANNEL
+  await assertSucceeds(
+    admin.collection("communities").doc("ch_official").set({
+      name: "قناة القمة الرسمية",
+      description: "أخبار وتحديثات القمة",
+      communityType: "CHANNEL",
+      grade: "ALL",
+      subject: "عام",
+      accessLevel: "FREE",
+      visibility: "PUBLIC",
+      memberCount: 1,
+      createdByUid: OWNER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    sDb.collection("communities").doc("ch_official").collection("members").doc(STUDENT_UID).set({
+      communityId: "ch_official",
+      userId: STUDENT_UID,
+      displayName: "أحمد",
+      joinedAt: now,
+    })
+  );
+  // Student CANNOT leave official CHANNEL
+  await assertFails(
+    sDb.collection("communities").doc("ch_official").collection("members").doc(STUDENT_UID).delete()
+  );
+
+  // Friend request flow
+  const pairId = [STUDENT_UID, OTHER_UID].sort().join("__");
+  await assertSucceeds(
+    sDb.collection("friend_requests").doc(pairId).set({
+      fromUid: STUDENT_UID,
+      fromName: "أحمد",
+      toUid: OTHER_UID,
+      toName: "يوسف",
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  // Cannot create DM BEFORE friend request is accepted
+  await assertFails(
+    sDb.collection("direct_chats").doc(pairId).set({
+      participantIds: [STUDENT_UID, OTHER_UID].sort(),
+      participantNames: { [STUDENT_UID]: "أحمد", [OTHER_UID]: "يوسف" },
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  // Sender cannot self-accept
+  await assertFails(
+    sDb.collection("friend_requests").doc(pairId).update({ status: "ACCEPTED", updatedAt: pastDate(1000) })
+  );
+  // Recipient accepts
+  await assertSucceeds(
+    oDb.collection("friend_requests").doc(pairId).update({ status: "ACCEPTED", updatedAt: pastDate(1000) })
+  );
+  // Now DM room creation succeeds
+  await assertSucceeds(
+    oDb.collection("direct_chats").doc(pairId).set({
+      participantIds: [STUDENT_UID, OTHER_UID].sort(),
+      participantNames: { [STUDENT_UID]: "أحمد", [OTHER_UID]: "يوسف" },
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  // Third-party student CANNOT read DM
+  await assertFails(thirdDb.collection("direct_chats").doc(pairId).get());
+  // Participant CAN send private message
+  await assertSucceeds(
+    sDb.collection("direct_chats").doc(pairId).collection("messages").doc("dm_1").set({
+      chatId: pairId,
+      senderUid: STUDENT_UID,
+      senderName: "أحمد",
+      body: "أهلاً يا يوسف!",
+      createdAt: now,
+    })
+  );
+  // Third-party CANNOT read private message
+  await assertFails(thirdDb.collection("direct_chats").doc(pairId).collection("messages").doc("dm_1").get());
+});
+
 
 
 

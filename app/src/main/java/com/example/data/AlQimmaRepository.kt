@@ -535,6 +535,11 @@ class AlQimmaRepository(
         val ref = db.collection("communities").document(communityId)
         val memberRef = ref.collection("members").document(uid)
         return try {
+            val commSnap = ref.get().await()
+            val commType = commSnap.getString("communityType").orEmpty()
+            if (commType == CommunityType.CHANNEL.name) {
+                return Result.failure(IllegalStateException("لا يمكن مغادرة القنوات الرسمية لمنصة القمة"))
+            }
             val exists = memberRef.get().await().exists()
             if (!exists) return Result.success(false)
             val batch = db.batch()
@@ -1154,12 +1159,6 @@ class AlQimmaRepository(
                 map["createdAt"] = FieldValue.serverTimestamp()
                 map["updatedAt"] = FieldValue.serverTimestamp()
                 batch.set(db.collection("shorts").document(id), map)
-            }
-            CurriculumSeed.sampleCompetitions(uid).forEach { (id, fields) ->
-                val map = fields.toMutableMap().filterValues { it != null }.toMutableMap()
-                map["createdAt"] = FieldValue.serverTimestamp()
-                map["updatedAt"] = FieldValue.serverTimestamp()
-                batch.set(db.collection("competitions").document(id), map)
             }
             batch.commit().await()
             Result.success(Unit)
@@ -2683,5 +2682,224 @@ class AlQimmaRepository(
                 }
                 .logAndRethrow(OperationType.LIST, "ai_usage_logs", uid)
         )
+    }
+
+    // --- FRIEND REQUESTS & PRIVATE DIRECT CHATS ---
+    fun observeIncomingFriendRequests(uid: String): Flow<List<FriendRequest>> = flow {
+        emitAll(
+            db.collection("friend_requests")
+                .whereEqualTo("toUid", uid)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(FriendRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "friend_requests", uid)
+        )
+    }
+
+    fun observeOutgoingFriendRequests(uid: String): Flow<List<FriendRequest>> = flow {
+        emitAll(
+            db.collection("friend_requests")
+                .whereEqualTo("fromUid", uid)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(FriendRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "friend_requests", uid)
+        )
+    }
+
+    suspend fun sendFriendRequest(
+        fromName: String,
+        toUid: String,
+        toName: String,
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val target = toUid.trim()
+        if (target.isBlank() || target == uid) {
+            return Result.failure(IllegalArgumentException("لا يمكن إرسال طلب صداقة لنفسك"))
+        }
+        val reqId = canonicalPairId(uid, target)
+        val ref = db.collection("friend_requests").document(reqId)
+        return try {
+            val snap = ref.get().await()
+            if (snap.exists()) {
+                val status = snap.getString("status").orEmpty()
+                if (status == "ACCEPTED") {
+                    return Result.failure(IllegalStateException("أنتما أصدقاء بالفعل"))
+                }
+                if (status == "PENDING") {
+                    return Result.failure(IllegalStateException("يوجد طلب صداقة معلق بالفعل"))
+                }
+                // Re-send after REJECTED
+                ref.update(
+                    mapOf(
+                        "fromUid" to uid,
+                        "fromName" to fromName.trim().take(80).ifBlank { "طالب القمة" },
+                        "toUid" to target,
+                        "toName" to toName.trim().take(80).ifBlank { "طالب" },
+                        "status" to "PENDING",
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            } else {
+                ref.set(
+                    mapOf(
+                        "fromUid" to uid,
+                        "fromName" to fromName.trim().take(80).ifBlank { "طالب القمة" },
+                        "toUid" to target,
+                        "toName" to toName.trim().take(80).ifBlank { "طالب" },
+                        "status" to "PENDING",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun respondFriendRequest(
+        request: FriendRequest,
+        accept: Boolean,
+    ): Result<String?> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        if (request.toUid != uid) {
+            return Result.failure(IllegalStateException("غير مصرح بالرد على هذا الطلب"))
+        }
+        val reqId = request.id.ifBlank { canonicalPairId(request.fromUid, request.toUid) }
+        val ref = db.collection("friend_requests").document(reqId)
+        return try {
+            ref.update(
+                mapOf(
+                    "status" to if (accept) "ACCEPTED" else "REJECTED",
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            if (accept) {
+                ensureDirectChat(
+                    otherUid = request.fromUid,
+                    otherName = request.fromName,
+                    myName = request.toName,
+                ).getOrNull()
+                Result.success(reqId)
+            } else {
+                Result.success(null)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeDirectChats(uid: String): Flow<List<DirectChat>> = flow {
+        emitAll(
+            db.collection("direct_chats")
+                .whereArrayContains("participantIds", uid)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DirectChat::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "direct_chats", uid)
+        )
+    }
+
+    suspend fun ensureDirectChat(
+        otherUid: String,
+        otherName: String,
+        myName: String,
+    ): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val chatId = canonicalPairId(uid, otherUid)
+        val ref = db.collection("direct_chats").document(chatId)
+        return try {
+            val snap = ref.get().await()
+            if (!snap.exists()) {
+                val sortedIds = listOf(uid, otherUid.trim()).sorted()
+                ref.set(
+                    mapOf(
+                        "participantIds" to sortedIds,
+                        "participantNames" to mapOf(
+                            uid to myName.trim().take(80).ifBlank { "طالب القمة" },
+                            otherUid.trim() to otherName.trim().take(80).ifBlank { "صديق" },
+                        ),
+                        "lastMessage" to "",
+                        "lastSenderUid" to "",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            }
+            Result.success(chatId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeDirectMessages(uid: String, chatId: String): Flow<List<DirectMessage>> = flow {
+        emitAll(
+            db.collection("direct_chats").document(chatId).collection("messages")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DirectMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.createdAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(OperationType.LIST, "direct_chats/$chatId/messages", uid)
+        )
+    }
+
+    suspend fun sendDirectMessage(
+        chatId: String,
+        senderName: String,
+        body: String,
+        replyToSnippet: String = "",
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("غير مسجل"))
+        val cleanBody = body.trim().take(2000)
+        if (cleanBody.isBlank()) return Result.failure(IllegalArgumentException("الرسالة فارغة"))
+        val chatRef = db.collection("direct_chats").document(chatId)
+        val msgRef = chatRef.collection("messages").document()
+        return try {
+            val payload = mutableMapOf<String, Any?>(
+                "chatId" to chatId,
+                "senderUid" to uid,
+                "senderName" to senderName.trim().take(80).ifBlank { "طالب القمة" },
+                "body" to cleanBody,
+                "createdAt" to FieldValue.serverTimestamp(),
+            )
+            if (replyToSnippet.isNotBlank()) {
+                payload["replyToSnippet"] = replyToSnippet.trim().take(180)
+            }
+            val batch = db.batch()
+            batch.set(msgRef, payload)
+            batch.update(
+                chatRef,
+                mapOf(
+                    "lastMessage" to cleanBody.take(180),
+                    "lastSenderUid" to uid,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, msgRef.path)
+            Result.failure(e)
+        }
     }
 }

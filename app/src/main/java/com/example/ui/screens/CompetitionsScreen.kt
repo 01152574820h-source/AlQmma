@@ -267,8 +267,12 @@ fun CompetitionsScreen(
                 if (filtered.isEmpty()) {
                     Box(Modifier.padding(16.dp)) {
                         AlQimmaEmptyState(
-                            title = "لا توجد مسابقات مطابقة حالياً",
-                            message = "جرّب إلغاء التصفية أو انتظر إطلاق بطولة جديدة من إدارة القمة.",
+                            title = if (allComps.isEmpty()) "لا توجد مسابقات مضافة حالياً" else "لا توجد مسابقات مطابقة للتصفية",
+                            message = if (allComps.isEmpty()) {
+                                "تظهر هنا فقط المسابقات الرسمية التي يضيفها مالك منصة القمة من لوحة الإدارة."
+                            } else {
+                                "جرّب إلغاء التصفية أو اختيار «كل الصفوف» لعرض المسابقات المتاحة."
+                            },
                             icon = Icons.Rounded.EmojiEvents,
                         )
                     }
