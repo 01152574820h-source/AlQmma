@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -74,9 +74,11 @@ import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentRose
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -120,69 +122,143 @@ fun NotificationsScreen(
     val dateFmt = remember { SimpleDateFormat("dd MMM • HH:mm", Locale.forLanguageTag("ar")) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("notifications_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("الإشعارات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                        if (unreadCount > 0) {
-                            AlQimmaBadge(
-                                text = "$unreadCount جديد",
-                                containerColor = QimmaGold,
-                                contentColor = Color(0xFF06142E),
-                            )
-                        }
-                    }
-                    Text(
-                        text = "تنبيهات المحاضرات، الملفات، الامتحانات، وردود الإدارة",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
                     )
-                }
-                IconButton(
-                    onClick = onMarkAllRead,
-                    enabled = unreadCount > 0,
-                    modifier = Modifier.testTag("notifications_mark_all_read"),
+                ),
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.DoneAll, contentDescription = "تحديد الكل كمقروء")
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("notifications_back_button")) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = Color.White,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "الإشعارات",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                            if (unreadCount > 0) {
+                                AlQimmaBadge(
+                                    text = "$unreadCount جديد",
+                                    containerColor = QimmaGold,
+                                    contentColor = NavyDeep,
+                                )
+                            }
+                        }
+                        Text(
+                            text = "تنبيهات المحاضرات، الملفات، الامتحانات، وردود الإدارة",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = onMarkAllRead,
+                        enabled = unreadCount > 0,
+                        modifier = Modifier.testTag("notifications_mark_all_read"),
+                    ) {
+                        Icon(
+                            Icons.Rounded.DoneAll,
+                            contentDescription = "تحديد الكل كمقروء",
+                            tint = if (unreadCount > 0) QimmaGold else Color.White.copy(alpha = 0.35f),
+                        )
+                    }
+                    IconButton(
+                        onClick = { showPrefs = true },
+                        modifier = Modifier.testTag("notifications_prefs_button"),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Tune,
+                            contentDescription = "إعدادات الإشعارات",
+                            tint = Color.White,
+                        )
+                    }
                 }
-                IconButton(
-                    onClick = { showPrefs = true },
-                    modifier = Modifier.testTag("notifications_prefs_button"),
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = "إعدادات الإشعارات")
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(QimmaGold.copy(alpha = 0.32f)),
+                )
             }
         }
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                FilterChip(
-                    selected = selectedCategory == null,
+                val selected = selectedCategory == null
+                Surface(
                     onClick = { selectedCategory = null },
-                    label = { Text("الكل (${items.size})") },
+                    shape = RoundedCornerShape(100.dp),
+                    color = if (selected) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) QimmaGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    ),
                     modifier = Modifier.heightIn(min = 48.dp),
-                )
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "الكل (${items.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
             }
             items(AppNotificationCategory.entries) { cat ->
                 val count = items.count { it.category == cat }
-                FilterChip(
-                    selected = selectedCategory == cat,
+                val selected = selectedCategory == cat
+                Surface(
                     onClick = { selectedCategory = cat },
-                    label = { Text(if (count > 0) "${cat.labelAr} ($count)" else cat.labelAr) },
+                    shape = RoundedCornerShape(100.dp),
+                    color = if (selected) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) QimmaGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    ),
                     modifier = Modifier.heightIn(min = 48.dp),
-                )
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (count > 0) "${cat.labelAr} ($count)" else cat.labelAr,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
             }
         }
 
@@ -265,12 +341,13 @@ fun NotificationsScreen(
                                 item.targetLibraryId != null -> onOpenLibrary()
                             }
                         },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = if (item.isRead) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(
-                            width = if (item.isRead) 1.dp else 1.4.dp,
-                            color = if (item.isRead) MaterialTheme.colorScheme.outlineVariant.copy(0.55f) else tint.copy(0.6f),
+                            width = if (item.isRead) 1.dp else 1.5.dp,
+                            color = if (item.isRead) MaterialTheme.colorScheme.outlineVariant.copy(0.55f) else tint.copy(0.68f),
                         ),
+                        tonalElevation = if (item.isRead) 0.dp else 3.dp,
                         modifier = Modifier.fillMaxWidth().testTag("notification_card_${item.id}"),
                     ) {
                         Row(
@@ -278,10 +355,19 @@ fun NotificationsScreen(
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            if (!item.isRead) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(tint),
+                                )
+                            }
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(tint.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {

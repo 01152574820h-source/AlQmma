@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -95,8 +97,10 @@ import com.example.ui.components.AlQimmaDrawableImage
 import com.example.ui.components.AlQimmaGradientButton
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.StatusDangerDark
 import com.example.ui.theme.StatusSuccessDark
 import kotlinx.coroutines.Dispatchers
@@ -233,85 +237,115 @@ fun NibrasScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header + Mode Switcher + Agent Tools
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        border = BorderStroke(1.5.dp, QimmaGold.copy(alpha = 0.65f)),
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
+                    )
+                ),
+        ) {
+            Column {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        AlQimmaDrawableImage(
-                            resId = R.drawable.img_nibras_ai_1798324065257,
-                            contentDescription = "وكيل القمة الذكي",
-                            modifier = Modifier.size(44.dp),
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = NavyDeep,
+                            border = BorderStroke(2.dp, QimmaGold),
+                            shadowElevation = 6.dp,
+                        ) {
+                            AlQimmaDrawableImage(
+                                resId = R.drawable.img_nibras_ai_1798324065257,
+                                contentDescription = "وكيل القمة الذكي",
+                                modifier = Modifier.size(46.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "نِبراس • وكيل القمة",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                "$gradeLabel • ${agentMode.labelAr} • 11 أداة ذكية",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QimmaGold,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        IconButton(
+                            onClick = { showSessionsSheet = true },
+                            modifier = Modifier.testTag("nibras_sessions_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.History,
+                                contentDescription = "الجلسات والمهام المحفوظة",
+                                tint = AccentCyan,
+                            )
+                        }
+                        IconButton(
+                            onClick = { aiViewModel.clearChat() },
+                            enabled = !isSending && messages.size > 1,
+                            modifier = Modifier.testTag("nibras_clear_chat_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = "بدء جلسة جديدة",
+                                tint = if (messages.size > 1) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.3f),
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("نِبراس • وكيل القمة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(
-                            "$gradeLabel • ${agentMode.labelAr} • 11 أداة ذكية",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = QimmaGold,
-                        )
-                    }
-                    IconButton(
-                        onClick = { showSessionsSheet = true },
-                        modifier = Modifier.testTag("nibras_sessions_button"),
-                    ) {
-                        Icon(Icons.Rounded.History, contentDescription = "الجلسات والمهام المحفوظة", tint = AccentCyan)
-                    }
-                    IconButton(
-                        onClick = { aiViewModel.clearChat() },
-                        enabled = !isSending && messages.size > 1,
-                        modifier = Modifier.testTag("nibras_clear_chat_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = "بدء جلسة جديدة",
-                            tint = if (messages.size > 1) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outlineVariant,
-                        )
+                    Spacer(Modifier.height(12.dp))
+                    AgentModeSwitcher(selected = agentMode, onSelect = aiViewModel::setAgentMode)
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            NibrasToolChip("اختبار ذكي", Icons.Rounded.Quiz, QimmaGold, "nibras_quiz_button") {
+                                activeToolSheet = "quiz"
+                            }
+                        }
+                        item {
+                            NibrasToolChip("تقييم إجابة", Icons.AutoMirrored.Rounded.FactCheck, AccentCyan, "nibras_eval_button") {
+                                activeToolSheet = "eval"
+                            }
+                        }
+                        item {
+                            NibrasToolChip("بطاقات مراجعة", Icons.Rounded.Style, Color(0xFF93C5FD), "nibras_cards_button") {
+                                activeToolSheet = "cards"
+                            }
+                        }
+                        item {
+                            NibrasToolChip("خطة مذاكرة", Icons.Rounded.CalendarMonth, StatusSuccessDark, "nibras_plan_button") {
+                                activeToolSheet = "plan"
+                            }
+                        }
+                        item {
+                            NibrasToolChip("تحليل PDF", Icons.Rounded.Description, QimmaGold, "nibras_pdf_chip") {
+                                pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                AgentModeSwitcher(selected = agentMode, onSelect = aiViewModel::setAgentMode)
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        NibrasToolChip("اختبار ذكي", Icons.Rounded.Quiz, QimmaGold, "nibras_quiz_button") {
-                            activeToolSheet = "quiz"
-                        }
-                    }
-                    item {
-                        NibrasToolChip("تقييم إجابة", Icons.AutoMirrored.Rounded.FactCheck, AccentCyan, "nibras_eval_button") {
-                            activeToolSheet = "eval"
-                        }
-                    }
-                    item {
-                        NibrasToolChip("بطاقات مراجعة", Icons.Rounded.Style, accentTextColor(), "nibras_cards_button") {
-                            activeToolSheet = "cards"
-                        }
-                    }
-                    item {
-                        NibrasToolChip("خطة مذاكرة", Icons.Rounded.CalendarMonth, StatusSuccessDark, "nibras_plan_button") {
-                            activeToolSheet = "plan"
-                        }
-                    }
-                    item {
-                        NibrasToolChip("تحليل PDF", Icons.Rounded.Description, QimmaGold, "nibras_pdf_chip") {
-                            pdfPickerLauncher.launch(arrayOf("application/pdf"))
-                        }
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(QimmaGold.copy(alpha = 0.35f)),
+                )
             }
         }
 
         // Quick suggestions
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(quickPrompts) { prompt ->
@@ -324,17 +358,17 @@ fun NibrasScreen(
                         }
                     },
                     shape = RoundedCornerShape(100.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, QimmaPrimary.copy(alpha = 0.32f)),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accentTextColor(), modifier = Modifier.size(15.dp))
-                        Text(prompt, style = MaterialTheme.typography.labelSmall)
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(16.dp))
+                        Text(prompt, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -906,9 +940,9 @@ private fun NibrasToolChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = accent.copy(0.16f),
-        border = BorderStroke(1.dp, accent.copy(0.35f)),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         modifier = Modifier
             .heightIn(min = 48.dp)
             .testTag(tag),
@@ -919,7 +953,7 @@ private fun NibrasToolChip(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
 }

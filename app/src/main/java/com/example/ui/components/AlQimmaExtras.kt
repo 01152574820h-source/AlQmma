@@ -82,6 +82,7 @@ import com.example.data.Track
 import com.example.data.VerificationStatus
 import com.example.data.VideoComment
 import com.example.data.openTelegramSupport
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
@@ -290,23 +291,59 @@ fun SubscriptionPlansSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.2.dp, QimmaGold.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(QimmaPrimaryDeep, NavyDeep, Color(0xFF281F08))
+                            )
+                        ),
+                ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = QimmaGold, modifier = Modifier.size(28.dp))
-                        Text(
-                            text = "خطط اشتراك القمّة VIP",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(QimmaGold.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.WorkspacePremium,
+                                contentDescription = null,
+                                tint = QimmaGold,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "خطط اشتراك القمّة VIP",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "اختر الباقة وتواصل عبر تليجرام للتفعيل الفوري",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                            AlQimmaBadge(
+                                text = "باقتك الحالية: ${currentPlan.labelAr}",
+                                containerColor = QimmaGold,
+                                contentColor = NavyDeep,
+                            )
+                        }
                     }
-                    Text(
-                        text = "باقتك الحالية: ${currentPlan.labelAr} • اختر الباقة وتواصل عبر تليجرام للتفعيل الفوري",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             items(SUBSCRIPTION_PLAN_OFFERS, key = { it.tier.name }) { offer ->
@@ -314,9 +351,9 @@ fun SubscriptionPlansSheet(
                 val isCurrent = offer.tier == currentPlan
                 Surface(
                     onClick = { selectedTier = offer.tier },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = when {
-                        isSelected -> QimmaPrimary.copy(alpha = 0.16f)
+                        isSelected -> QimmaPrimary.copy(alpha = 0.14f)
                         offer.highlighted -> QimmaGold.copy(alpha = 0.08f)
                         else -> MaterialTheme.colorScheme.surfaceContainer
                     },
@@ -329,11 +366,12 @@ fun SubscriptionPlansSheet(
                             else -> MaterialTheme.colorScheme.outlineVariant
                         },
                     ),
+                    tonalElevation = if (isSelected || offer.highlighted) 4.dp else 0.dp,
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
@@ -354,8 +392,15 @@ fun SubscriptionPlansSheet(
                                     offer.badge?.let { badge ->
                                         AlQimmaBadge(
                                             text = badge,
-                                            containerColor = QimmaGold.copy(alpha = 0.22f),
-                                            contentColor = QimmaGold,
+                                            containerColor = QimmaGold,
+                                            contentColor = NavyDeep,
+                                        )
+                                    }
+                                    if (isCurrent) {
+                                        AlQimmaBadge(
+                                            text = "الحالية",
+                                            containerColor = QimmaPrimary.copy(alpha = 0.2f),
+                                            contentColor = QimmaPrimary,
                                         )
                                     }
                                 }
@@ -365,23 +410,29 @@ fun SubscriptionPlansSheet(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Text(
-                                text = offer.priceLabel,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (offer.tier == PlanTier.FREE) MaterialTheme.colorScheme.onSurface else QimmaGold,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (offer.tier == PlanTier.FREE) MaterialTheme.colorScheme.surfaceContainerHigh else QimmaGold.copy(alpha = 0.16f),
+                            ) {
+                                Text(
+                                    text = offer.priceLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (offer.tier == PlanTier.FREE) MaterialTheme.colorScheme.onSurface else QimmaGold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                         offer.perks.forEach { perk ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = null,
                                     tint = StatusSuccessDark,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(17.dp),
                                 )
                                 Text(perk, style = MaterialTheme.typography.bodySmall)
                             }

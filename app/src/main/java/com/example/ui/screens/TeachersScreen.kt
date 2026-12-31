@@ -155,25 +155,57 @@ fun TeachersDirectoryScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("teachers_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("المدرسون", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        text = "مدرّسون موثّقون من محتوى المنصة الفعلي فقط",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
                     )
+                ),
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("teachers_back_button")) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = Color.White,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "المدرسون",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "مدرّسون موثّقون من محتوى المنصة الفعلي فقط",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                        )
+                    }
+                    AlQimmaBadge(
+                        text = "${teachers.size}",
+                        containerColor = QimmaGold,
+                        contentColor = NavyDeep,
+                    )
+                    Spacer(Modifier.width(8.dp))
                 }
-                AlQimmaBadge(text = "${teachers.size}", containerColor = QimmaPrimary.copy(0.2f), contentColor = QimmaElectric)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(QimmaGold.copy(alpha = 0.32f)),
+                )
             }
         }
 

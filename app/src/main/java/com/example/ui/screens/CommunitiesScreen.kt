@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -109,6 +110,7 @@ import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.StatusDangerDark
 
 private val QUICK_GROUP_REPLIES = listOf(
@@ -243,25 +245,49 @@ fun CommunitiesScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PrimaryScrollableTabRow(
-            selectedTabIndex = tab,
-            containerColor = MaterialTheme.colorScheme.surface,
-            edgePadding = 12.dp,
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
+                    )
+                ),
         ) {
-            tabLabels.forEachIndexed { idx, label ->
-                Tab(
-                    selected = tab == idx,
-                    onClick = { tab = idx },
-                    text = {
-                        Text(
-                            label,
-                            fontWeight = if (tab == idx) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
+            Column {
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = tab,
+                    containerColor = Color.Transparent,
+                    contentColor = QimmaGold,
+                    edgePadding = 12.dp,
+                    divider = {},
+                ) {
+                    tabLabels.forEachIndexed { idx, label ->
+                        val selected = tab == idx
+                        Tab(
+                            selected = selected,
+                            onClick = { tab = idx },
+                            text = {
+                                Text(
+                                    label,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (selected) QimmaGold else Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("communities_tab_$idx"),
                         )
-                    },
+                    }
+                }
+                Box(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("communities_tab_$idx"),
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(QimmaGold.copy(alpha = 0.28f)),
                 )
             }
         }
@@ -277,12 +303,18 @@ fun CommunitiesScreen(
         if (onOpenCompetitions != null) {
             Surface(
                 onClick = onOpenCompetitions,
-                shape = RoundedCornerShape(16.dp),
-                color = QimmaGold.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, QimmaGold.copy(alpha = 0.42f)),
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.2.dp, QimmaGold.copy(alpha = 0.58f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(QimmaPrimaryDeep, NavyDeep)
+                        )
+                    )
                     .testTag("communities_competitions_banner"),
             ) {
                 Row(
@@ -292,29 +324,29 @@ fun CommunitiesScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(QimmaGold.copy(alpha = 0.22f)),
+                            .background(QimmaGold.copy(alpha = 0.24f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Rounded.EmojiEvents,
                             contentDescription = null,
                             tint = QimmaGold,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "المسابقات والتحديات الحية",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             color = QimmaGold,
                         )
                         Text(
                             "نافس أبطال دفعتك وارفع ترتيبك في القمة",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.82f),
                         )
                     }
                 }
@@ -751,115 +783,140 @@ private fun CommunityChatScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
+                    )
+                ),
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = Color.White,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background((if (isChannel) QimmaGold else AccentCyan).copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val headerCover = community.coverImageUrl.trim()
+                        if (headerCover.startsWith("https://", true) || headerCover.startsWith("http://", true)) {
+                            AsyncImage(
+                                model = headerCover,
+                                contentDescription = community.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
+                                contentDescription = null,
+                                tint = if (isChannel) QimmaGold else AccentCyan,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                community.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isChannel || community.id == "ch_alqimma_official") {
+                                TelegramVerifiedCircle(size = 17.dp)
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                "${community.typeEnum.labelAr} • ${EgyptLocations.formatArabicMembers(community.memberCount)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (community.memberCount > 0L) AccentEmerald else Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.WorkspacePremium,
+                                contentDescription = "المالك",
+                                tint = QimmaGold,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = "@$OWNER_USERNAME",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QimmaGold,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (isChannel) {
+                        AlQimmaBadge(
+                            text = "عضو رسمي إلزامي",
+                            containerColor = QimmaGold,
+                            contentColor = NavyDeep,
+                            icon = Icons.Rounded.Lock,
+                        )
+                    } else if (isMember) {
+                        OutlinedButton(
+                            onClick = { pendingLeaveConfirm = true },
+                            shape = RoundedCornerShape(100.dp),
+                            border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.8f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentEmerald),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("community_joined_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "منضم",
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("منضم", fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        AlQimmaGradientButton(
+                            text = "انضمام",
+                            onClick = onJoin,
+                            goldAccent = true,
+                            modifier = Modifier.testTag("community_join_button"),
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background((if (isChannel) QimmaGold else AccentCyan).copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val headerCover = community.coverImageUrl.trim()
-                    if (headerCover.startsWith("https://", true) || headerCover.startsWith("http://", true)) {
-                        AsyncImage(
-                            model = headerCover,
-                            contentDescription = community.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (isChannel) Icons.Rounded.Campaign else Icons.Rounded.Groups,
-                            contentDescription = null,
-                            tint = if (isChannel) QimmaGold else AccentCyan,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(
-                            community.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (isChannel || community.id == "ch_alqimma_official") {
-                            TelegramVerifiedCircle(size = 17.dp)
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(
-                            "${community.typeEnum.labelAr} • ${EgyptLocations.formatArabicMembers(community.memberCount)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (community.memberCount > 0L) AccentEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.WorkspacePremium,
-                            contentDescription = "المالك",
-                            tint = QimmaGold,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = "@$OWNER_USERNAME",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = QimmaGold,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (isChannel) {
-                    AlQimmaBadge(
-                        text = "عضو رسمي إلزامي",
-                        containerColor = QimmaGold.copy(alpha = 0.16f),
-                        contentColor = QimmaGold,
-                        icon = Icons.Rounded.Lock,
-                    )
-                } else if (isMember) {
-                    OutlinedButton(
-                        onClick = { pendingLeaveConfirm = true },
-                        border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentEmerald),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("community_joined_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "منضم",
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("منضم", fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    AlQimmaGradientButton(
-                        text = "انضمام",
-                        onClick = onJoin,
-                        modifier = Modifier.testTag("community_join_button"),
-                    )
-                }
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(QimmaGold.copy(alpha = 0.3f)),
+                )
             }
         }
 

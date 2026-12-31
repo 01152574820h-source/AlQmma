@@ -111,11 +111,11 @@ fun AgentModeSwitcher(
             val isSelected = selected == mode
             Surface(
                 onClick = { onSelect(mode) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(100.dp),
+                color = if (isSelected) QimmaPrimary else Color.White.copy(alpha = 0.12f),
                 border = BorderStroke(
-                    1.dp,
-                    if (isSelected) QimmaGold.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant,
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    color = if (isSelected) QimmaGold else Color.White.copy(alpha = 0.22f),
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -135,15 +135,15 @@ fun AgentModeSwitcher(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (isSelected) QimmaGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (isSelected) QimmaGold else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = mode.labelAr,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

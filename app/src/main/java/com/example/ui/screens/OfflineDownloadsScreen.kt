@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -51,8 +54,10 @@ import com.example.ui.components.AlQimmaCard
 import com.example.ui.components.AlQimmaEmptyState
 import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 
 /**
  * In-app Offline Lessons & Data-Saver Hub.
@@ -71,21 +76,53 @@ fun OfflineDownloadsScreen(
     val storageLabel = remember(savedLessons) { OfflineMediaManager.totalOfflineStorageLabel(context) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("offline_hub_back")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                    }
-                    Column {
-                        Text("المحفوظات أوفلاين", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("المساحة داخل التطبيق: $storageLabel", style = MaterialTheme.typography.labelSmall, color = QimmaGold)
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
+                    )
+                ),
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("offline_hub_back")) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "رجوع",
+                                tint = Color.White,
+                            )
+                        }
+                        Column {
+                            Text(
+                                "المحفوظات أوفلاين",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                "المساحة داخل التطبيق: $storageLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QimmaGold,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(QimmaGold.copy(alpha = 0.32f)),
+                )
             }
         }
 

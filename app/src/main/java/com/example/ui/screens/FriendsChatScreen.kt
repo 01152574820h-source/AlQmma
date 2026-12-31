@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
@@ -93,6 +94,7 @@ import com.example.ui.components.accentTextColor
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.NavyDeep
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
 import com.example.ui.theme.StatusDangerDark
@@ -779,67 +781,88 @@ fun DirectChatThreadScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("dm_back_button"),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                }
-                Box(
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
+                    )
+                ),
+        ) {
+            Column {
+                Row(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(QimmaPrimary.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = otherName.firstOrNull()?.toString() ?: "ط",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accentTextColor(),
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = otherName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isOnline) AccentEmerald else StatusDangerDark),
-                        )
-                        Text(
-                            text = if (isOnline) "محادثة خاصة • أصدقاء القمة" else "غير متصل بالإنترنت",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isOnline) AccentEmerald else StatusDangerDark,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Box {
                     IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.testTag("dm_options_menu_button"),
+                        onClick = onBack,
+                        modifier = Modifier.testTag("dm_back_button"),
                     ) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "خيارات المحادثة")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = Color.White,
+                        )
                     }
+                    Surface(
+                        shape = CircleShape,
+                        color = QimmaPrimary.copy(alpha = 0.4f),
+                        border = BorderStroke(1.5.dp, com.example.ui.theme.QimmaGold.copy(alpha = 0.7f)),
+                        modifier = Modifier.size(42.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = otherName.firstOrNull()?.toString() ?: "ط",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = otherName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isOnline) AccentEmerald else StatusDangerDark),
+                            )
+                            Text(
+                                text = if (isOnline) "محادثة خاصة • أصدقاء القمة" else "غير متصل بالإنترنت",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isOnline) AccentEmerald else StatusDangerDark,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = true },
+                            modifier = Modifier.testTag("dm_options_menu_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = "خيارات المحادثة",
+                                tint = Color.White,
+                            )
+                        }
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
@@ -862,6 +885,13 @@ fun DirectChatThreadScreen(
                         )
                     }
                 }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(com.example.ui.theme.QimmaGold.copy(alpha = 0.32f)),
+                )
             }
         }
 

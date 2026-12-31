@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +79,7 @@ import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.QimmaElectric
 import com.example.ui.theme.QimmaGold
 import com.example.ui.theme.QimmaPrimary
+import com.example.ui.theme.QimmaPrimaryDeep
 import com.example.ui.theme.StatusSuccessDark
 
 /**
@@ -131,26 +133,58 @@ fun LiveYouTubeFeedScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (onBack != null) {
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("الأكثر رواجاً لصفك الآن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                        Text(gradeLabel, style = MaterialTheme.typography.labelSmall, color = QimmaGold)
-                    }
-                    IconButton(
-                        onClick = { refreshNonce += 1 },
-                        modifier = Modifier.testTag("youtube_live_refresh"),
+            Surface(
+                color = Color.Transparent,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(QimmaPrimaryDeep, NavyDeep)
+                        )
+                    ),
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "تحديث الفيديوهات", tint = QimmaElectric)
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "رجوع",
+                                tint = Color.White,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "الأكثر رواجاً لصفك الآن",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                gradeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QimmaGold,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        IconButton(
+                            onClick = { refreshNonce += 1 },
+                            modifier = Modifier.testTag("youtube_live_refresh"),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "تحديث الفيديوهات", tint = QimmaGold)
+                        }
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.5.dp)
+                            .background(QimmaGold.copy(alpha = 0.32f)),
+                    )
                 }
             }
         }

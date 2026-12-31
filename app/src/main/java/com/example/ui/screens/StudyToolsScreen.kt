@@ -206,36 +206,75 @@ fun StudyToolsScreen(
     BackHandler(onBack = onBack)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-                }
-                Text("أدوات التفوق", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        PrimaryTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.surface,
+        Surface(
+            color = Color.Transparent,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QimmaPrimaryDeep, NavyDeep)
+                    )
+                ),
         ) {
-            listOf("مكتبة PDF", "ريلز القمة", "مؤقت التركيز").forEachIndexed { idx, label ->
-                Tab(
-                    selected = selectedTab == idx,
-                    onClick = { selectedTab = idx },
-                    text = {
-                        Text(
-                            label,
-                            maxLines = 1,
-                            fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Normal,
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = Color.White,
                         )
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "أدوات التفوق",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                        )
+                        Text(
+                            "مكتبة المذكرات، ريلز القمة، ومؤقت التركيز",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                PrimaryTabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.Transparent,
+                    contentColor = QimmaGold,
+                    divider = {},
+                ) {
+                    listOf("مكتبة PDF", "ريلز القمة", "مؤقت التركيز").forEachIndexed { idx, label ->
+                        val selected = selectedTab == idx
+                        Tab(
+                            selected = selected,
+                            onClick = { selectedTab = idx },
+                            text = {
+                                Text(
+                                    label,
+                                    maxLines = 1,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (selected) QimmaGold else Color.White.copy(alpha = 0.78f),
+                                )
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(QimmaGold.copy(alpha = 0.3f)),
                 )
             }
         }
@@ -347,37 +386,86 @@ private fun LibraryTab(
                     )
                 }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (userGrade != null) {
                         item {
-                            FilterChip(
-                                selected = filterMyGrade,
+                            Surface(
                                 onClick = {
                                     filterMyGrade = !filterMyGrade
                                     selectedSubject = "الكل"
                                 },
-                                label = { Text(if (filterMyGrade) "$gradeLabel ✓" else "كل الصفوف") },
+                                shape = RoundedCornerShape(100.dp),
+                                color = if (filterMyGrade) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (filterMyGrade) QimmaGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                ),
                                 modifier = Modifier.heightIn(min = 48.dp),
-                            )
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (filterMyGrade) "$gradeLabel ✓" else "كل الصفوف",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (filterMyGrade) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (filterMyGrade) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                         }
                     }
                     item {
-                        FilterChip(
-                            selected = showOfflineOnly,
+                        Surface(
                             onClick = { showOfflineOnly = !showOfflineOnly },
-                            label = { Text(if (showOfflineOnly) "المحفوظة ✓" else "المحفوظة") },
+                            shape = RoundedCornerShape(100.dp),
+                            color = if (showOfflineOnly) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (showOfflineOnly) QimmaGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            ),
                             modifier = Modifier.heightIn(min = 48.dp),
-                        )
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (showOfflineOnly) "المحفوظة ✓" else "المحفوظة",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (showOfflineOnly) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = if (showOfflineOnly) Color.White else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                     }
                     items(subjects) { s ->
-                        FilterChip(
-                            selected = selectedSubject == s,
+                        val selected = selectedSubject == s
+                        Surface(
                             onClick = { selectedSubject = s },
-                            label = { Text(s) },
+                            shape = RoundedCornerShape(100.dp),
+                            color = if (selected) QimmaPrimary else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) QimmaGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            ),
                             modifier = Modifier.heightIn(min = 48.dp),
-                        )
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = s,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                     }
                 }
                 if (filtered.isEmpty()) {
@@ -419,19 +507,28 @@ private fun LibraryTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Box(
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (locked) QimmaGold.copy(alpha = 0.6f) else QimmaPrimary.copy(alpha = 0.45f),
+                                            ),
+                                            shadowElevation = 4.dp,
                                             modifier = Modifier
-                                                .width(68.dp)
-                                                .height(92.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        if (locked) listOf(QimmaGold.copy(0.28f), NavyDeep)
-                                                        else listOf(QimmaPrimary.copy(0.55f), NavyDeep)
-                                                    )
-                                                ),
-                                            contentAlignment = Alignment.Center,
+                                                .width(70.dp)
+                                                .height(94.dp),
                                         ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            if (locked) listOf(QimmaGold.copy(0.28f), NavyDeep)
+                                                            else listOf(QimmaPrimaryDeep, NavyDeep)
+                                                        )
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
                                             if (coverUrl != null) {
                                                 AsyncImage(
                                                     model = coverUrl,
@@ -468,6 +565,7 @@ private fun LibraryTab(
                                                 ) {
                                                     Icon(Icons.Rounded.Lock, contentDescription = "محتوى مشتركين", tint = QimmaGold, modifier = Modifier.size(26.dp))
                                                 }
+                                            }
                                             }
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
